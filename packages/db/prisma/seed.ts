@@ -1,10 +1,17 @@
 import { scryptSync, randomBytes } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 import {
   PERMISSIONS,
   DEFAULT_ROLE_PERMISSIONS,
   type SystemRole,
 } from '@fitledger/shared';
 import { PrismaClient, CurrencyCode, TaxRegime, AccountStatus, SystemRoleType } from '../generated/client';
+
+const rootEnv = resolve(import.meta.dirname, '../../../.env');
+if (!process.env.DATABASE_URL && existsSync(rootEnv) && typeof process.loadEnvFile === 'function') {
+  process.loadEnvFile(rootEnv);
+}
 
 const prisma = new PrismaClient();
 
