@@ -3,18 +3,23 @@
 ## Milestone Status
 
 - **Done**:
-  - **M0**: Monorepo (`pnpm` + Turborepo), TypeScript strict config, ESLint, Prettier, Tailwind/design tokens (`@fitledger/ui`), shared permissions/currencies/i18n (`@fitledger/shared`), complete 124-model / 34-enum Prisma schema (`@fitledger/db`), NestJS API shell (`apps/api`), 4 Next.js app shells, Expo mobile shell, `@fitledger/sdk`, `@fitledger/device-bridge`, Docker Compose, GitHub Actions CI, and core `/docs`.
-  - **M1**: Phone OTP + password auth, JWT + rotating refresh tokens with reuse detection, 15-day trial signup, accounts, branches + scoping, customizable RBAC roles, Prisma + Postgres RLS tenant isolation (`fitledger_app`), immutable audit logs, settings, web & mobile auth shells.
-  - **M2**: Members CRUD, encrypted PII, DPDP consent, search/filters, duplicate merge, branch transfer, unified timeline, Plans, full Membership lifecycle (new, queued, renew, freeze/unfreeze, extend, upgrade proration, cancel), and CSV bulk import (dry-run, duplicate check, error CSV, commit, rollback).
-  - **M3**: Minor-unit GST (CGST/SGST/IGST) & GCC VAT billing, sequential gap-free per-branch/FY invoices, split/partial/advance payments, dues aging + promise-to-pay + write-off, refunds + credit notes, immutable ledger entries, pure-TS server-side PDF invoices, cash register open/close, expenses, and GSTR-1 CSV / Tally XML exports.
-  - **M4**: Attendance & access control (rotating signed QR, manual, geofence self check-in, reception kiosk mode, offline sync queue, device registry, rules engine with audited override, live occupancy, absent member detection).
-  - **M5**: Communications engine (WhatsApp/SMS/email/push adapters, templates, journeys, A/B campaigns, two-way shared inbox, credit wallet, opt-out compliance, idempotent send logs).
-  - **M6**: Leads CRM (stages, sources, activities, 1-click convert to member) & Scheduling (classes, bookings, automatic waitlist promotion, PT session deduction).
-  - **M7**: Owner dashboards (today collections, cash vs digital, dues, occupancy, joins/renewals), revenue/P&L, attendance peak-hour heatmap, lead funnel ROI, saved reports, and Expo mobile Staff/Owner KPIs + check-in + quick renew.
-  - **M8**: Member portal (`apps/member-web`) + `/v1/portal` API (plan status, dynamic QR pass, invoices, referrals, multi-gym lookup), Razorpay payment link/webhook adapter (HMAC verified & idempotent), UPI AutoPay mandates + dunning retries, settlement reconciliation, coupons.
-  - **M9**: Training programs, workout PR logging, diet templates, body measurements, digital PAR-Q waivers, challenges/leaderboards, retail POS + atomic stock deduction, lockers, equipment maintenance register.
-  - **M10**: Commission rules & monthly payroll runs + payslips, assistive AI (explainable churn risk scoring, weekly plain-language owner insights, AI workout/diet drafts with trainer sign-off disclaimers, WhatsApp FAQ assistant with human handoff, natural-language member search).
+  - **M0**: Monorepo (`pnpm` + Turborepo), TypeScript strict config, ESLint, Prettier, Tailwind/design tokens (`@fitledger/ui`), shared permissions/currencies/i18n (`@fitledger/shared`), 124-model / 34-enum Prisma schema (`@fitledger/db`), NestJS API shell, 4 Next.js apps, Expo mobile shell, SDK, device-bridge, Docker Compose, CI, and core `/docs`.
+  - **M1**: Phone OTP + password auth, JWT + rotating refresh tokens with reuse detection, 15-day trial signup, accounts, branches + scoping, customizable RBAC, Prisma + Postgres RLS tenant isolation, immutable audit logs, settings, web & mobile auth shells.
+  - **M2**: Members CRUD, encrypted PII, DPDP consent, search/filters, merge/transfer, timeline, Plans, full Membership lifecycle, and CSV bulk import + rollback.
+  - **M3**: Minor-unit GST/VAT billing, gap-free per-branch/FY invoices, split/partial/advance payments, dues aging/write-offs, refunds/credit notes, immutable ledger, server-side PDFs, cash register, expenses, GSTR-1/Tally exports.
+  - **M4**: Attendance & access control (rotating QR, manual, geofence, kiosk mode, offline sync, device registry, rules engine + override, live occupancy, absent detection).
+  - **M5**: Communications engine (WhatsApp/SMS/email/push adapters, templates, journeys, A/B campaigns, shared inbox, credit wallet, opt-out compliance, idempotent logs).
+  - **M6**: Leads CRM + 1-click convert, Class bookings + automatic waitlist promotion, PT session pack deduction.
+  - **M7**: Owner dashboards, revenue/P&L, peak-hour heatmap, lead funnel ROI, saved reports, and Expo mobile Staff/Owner flows.
+  - **M8**: Member portal (`apps/member-web` + `/v1/portal`), Razorpay links/HMAC webhooks, UPI AutoPay mandates/dunning, reconciliation, coupons, referrals.
+  - **M9**: Training programs, PR logs, diets, measurements, waivers, challenges, retail POS + atomic stock deduction, lockers, equipment maintenance.
+  - **M10**: Commission rules & payroll runs/payslips, assistive AI (explainable churn risk, weekly insights, workout/diet drafts, WhatsApp assistant, NL search).
+  - **M11**: SaaS billing, Super-Admin control plane (`apps/admin`), feature flags, audited impersonation, DPDP export/anonymization, onboarding wizard, help centre, SSG marketing site (`apps/marketing`).
+  - **M12**: Public API (`x-api-key` + scopes), signed HMAC webhooks, Zapier polling triggers, embeddable website widgets, white-label mobile config generator (`infra/whitelabel`), full 5-language localisation (`en`, `hi`, `ml`, `ta`, `ar` RTL).
+  - **M13**: Background job registry & DLQ replay (`/v1/platform/jobs`), k6 load test suite (`infra/load/k6-smoke.js`), 6 legal/compliance drafts (`docs/legal/`), backup/restore drill verified on Postgres 16.14, dependency security audit, and Launch-Readiness Report (`docs/QA/M11_M13_LAUNCH_READINESS.md`).
 - **In Progress**:
-  - Ready for **M11–M13** (SaaS billing & super-admin UI, marketing site, public API/webhooks/Zapier, full regional language pass, k6 load testing & hardening).
+  - None — **M0 through M13 complete** (ready for **CHECKPOINT 4** review).
+- **Next**:
+  - Production environment provisioning, external API key onboarding (WhatsApp/Razorpay/S3/Sentry), legal counsel sign-off on `/docs/legal/*`, and staging k6 load run.
 - **Known Issues**:
-  - External providers (Meta WhatsApp Cloud API, Razorpay live keys, MSG91/Resend, OpenAI/Gemini) run behind clean adapter interfaces with mock/sandbox implementations until real keys are configured in `.env`.
+  - See `docs/QA/M11_M13_LAUNCH_READINESS.md` for known risks, manual external setup items, and prioritised post-launch backlog.

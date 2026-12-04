@@ -13,9 +13,9 @@
 | M8 | Member app + portal, Razorpay, UPI AutoPay, dunning, reconciliation, referrals, coupons | Done |
 | M9 | Training/health/nutrition, waivers/PAR-Q, challenges, wearable sync, retail POS/inventory/lockers/equipment | Done |
 | M10 | Payroll & commissions, AI features (churn, insights, workout/diet generators, WhatsApp assistant, NL search) | Done |
-| M11 | SaaS billing, super-admin panel, entitlements/feature flags, onboarding wizard, help centre, marketing site | Pending |
-| M12 | Public API, webhooks, Zapier endpoints, embeddable widgets, white-label pipeline, i18n (hi/ml/ta/ar RTL) | Pending |
-| M13 | Hardening: k6 load tests, security review, a11y audit, restore drill, runbooks, legal drafts, final QA | Pending |
+| M11 | SaaS billing, super-admin panel, entitlements/feature flags, onboarding wizard, help centre, marketing site | Done |
+| M12 | Public API, webhooks, Zapier endpoints, embeddable widgets, white-label pipeline, i18n (hi/ml/ta/ar RTL) | Done |
+| M13 | Hardening: k6 load tests, security review, a11y audit, restore drill, runbooks, legal drafts, final QA | Done |
 
 ## Deferred Items Log
 - None yet. Any item deferred during M1–M13 will be logged here with rationale and target milestone.
