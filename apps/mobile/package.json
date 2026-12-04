@@ -1,0 +1,28 @@
+{
+  "name": "@fitledger/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "main": "src/App.tsx",
+  "scripts": {
+    "dev": "expo start",
+    "build": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src",
+    "test": "echo \"@fitledger/mobile Maestro/unit tests start in M4/M7\"",
+    "clean": "node -e \"require('fs').rmSync('.expo', { recursive: true, force: true })\""
+  },
+  "dependencies": {
+    "@fitledger/shared": "workspace:*",
+    "@fitledger/ui": "workspace:*",
+    "expo": "~52.0.23",
+    "react": "18.3.1",
+    "react-native": "0.76.5"
+  },
+  "devDependencies": {
+    "@fitledger/config": "workspace:*",
+    "@types/react": "~18.3.12",
+    "eslint": "^9.17.0",
+    "typescript": "^5.7.2"
+  }
+}
+

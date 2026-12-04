@@ -1,0 +1,5 @@
+{
+  "extends": "@fitledger/config/tsconfig/react-native.json",
+  "include": ["src/**/*"]
+}
+
