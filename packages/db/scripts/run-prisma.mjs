@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 
 const rootEnv = resolve(import.meta.dirname, '../../../.env');
-if (existsSync(rootEnv) && typeof process.loadEnvFile === 'function') {
+if (!process.env.DATABASE_URL && existsSync(rootEnv) && typeof process.loadEnvFile === 'function') {
   process.loadEnvFile(rootEnv);
 }
 

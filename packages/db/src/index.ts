@@ -1,6 +1,8 @@
 import { PrismaClient } from '../generated/client';
+import { createTenantScopedPrisma } from './tenant-context';
 
 export * from '../generated/client';
+export * from './tenant-context';
 
 const globalForPrisma = globalThis as unknown as {
   prisma?: PrismaClient;
@@ -12,13 +14,14 @@ export const prisma: PrismaClient =
     log: process.env.NODE_ENV === 'development' ? ['warn', 'error'] : ['error'],
   });
 
+export const tenantPrisma = createTenantScopedPrisma(prisma);
+
 if (process.env.NODE_ENV !== 'production') {
   globalForPrisma.prisma = prisma;
 }
 
 /**
  * List of Prisma model names that are strictly tenant-owned via `accountId`.
- * Enforced centrally in the M1 tenant scoping extension + Postgres RLS.
  */
 export const TENANT_SCOPED_MODELS = [
   'AccountSubscription',
@@ -132,4 +135,3 @@ export const TENANT_SCOPED_MODELS = [
   'Settings',
   'SavedReport',
 ] as const;
-

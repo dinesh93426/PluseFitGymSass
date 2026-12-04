@@ -19,7 +19,9 @@
     "build": "node scripts/run-prisma.mjs generate && tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint src",
-    "test": "node --test dist/**/*.test.js",
+    "test": "node --test dist/__tests__/*.test.js",
+    "test:unit": "echo \"@fitledger/db uses Postgres integration tests via test:integration\"",
+    "test:integration": "node --test dist/__tests__/*.integration.test.js",
     "clean": "node -e \"require('fs').rmSync('dist', { recursive: true, force: true })\""
   },
   "dependencies": {
