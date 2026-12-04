@@ -5,15 +5,24 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  Activity,
   Building2,
+  Calendar,
+  CreditCard,
+  Dumbbell,
   FileText,
   GitBranch,
   LayoutDashboard,
   LogOut,
+  MessageSquare,
   Moon,
   ShieldCheck,
   Sliders,
+  Sparkles,
   Sun,
+  Tag,
+  UserPlus,
+  Users,
 } from 'lucide-react';
 import { BRAND, LOCALES, SUPPORTED_LOCALES, type SupportedLocale } from '@fitledger/shared';
 import { apiFetch, clearStoredTokens, getStoredTokens } from '../lib/api-client';
@@ -108,38 +117,24 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   const perms = new Set(me.permissions);
+  const can = (p: string) => me.user.isPlatformAdmin || perms.has(p);
+
   const navItems = [
     { href: '/dashboard', label: t('nav.dashboard'), icon: LayoutDashboard, show: true },
-    {
-      href: '/settings/organization',
-      label: t('nav.organization'),
-      icon: Building2,
-      show: perms.has('account.settings.view'),
-    },
-    {
-      href: '/settings/branches',
-      label: t('nav.branches'),
-      icon: GitBranch,
-      show: perms.has('branch.view'),
-    },
-    {
-      href: '/settings/roles',
-      label: t('nav.roles'),
-      icon: ShieldCheck,
-      show: perms.has('role.manage'),
-    },
-    {
-      href: '/settings/preferences',
-      label: t('nav.preferences'),
-      icon: Sliders,
-      show: perms.has('account.settings.view'),
-    },
-    {
-      href: '/settings/audit-logs',
-      label: t('nav.auditLogs'),
-      icon: FileText,
-      show: perms.has('audit.view'),
-    },
+    { href: '/members', label: 'Members & Renew', icon: Users, show: can('member.view') },
+    { href: '/plans', label: 'Plans', icon: Tag, show: can('plan.view') },
+    { href: '/billing', label: 'Billing & Dues', icon: CreditCard, show: can('invoice.view') || can('payment.view') },
+    { href: '/attendance', label: 'Attendance & Kiosk', icon: Activity, show: can('attendance.view') },
+    { href: '/crm', label: 'Leads & CRM', icon: UserPlus, show: can('lead.view') },
+    { href: '/scheduling', label: 'Classes & PT', icon: Calendar, show: can('booking.manage') || can('pt.manage') },
+    { href: '/comms', label: 'WhatsApp & Inbox', icon: MessageSquare, show: can('comms.inbox.view') },
+    { href: '/operations', label: 'Training & POS', icon: Dumbbell, show: can('training.program.manage') || can('retail.pos.sell') },
+    { href: '/insights', label: 'Payroll & AI', icon: Sparkles, show: can('ai.use') || can('payroll.view') },
+    { href: '/settings/organization', label: t('nav.organization'), icon: Building2, show: can('account.settings.view') },
+    { href: '/settings/branches', label: t('nav.branches'), icon: GitBranch, show: can('branch.view') },
+    { href: '/settings/roles', label: t('nav.roles'), icon: ShieldCheck, show: can('role.manage') },
+    { href: '/settings/preferences', label: t('nav.preferences'), icon: Sliders, show: can('account.settings.view') },
+    { href: '/settings/audit-logs', label: t('nav.auditLogs'), icon: FileText, show: can('audit.view') },
   ].filter((item) => item.show);
 
   const trialDaysLeft =
@@ -157,7 +152,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </div>
 
-        <nav className="flex-1 space-y-1 p-3" aria-label="Primary Navigation">
+        <nav className="flex-1 space-y-0.5 overflow-y-auto p-3" aria-label="Primary Navigation">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = pathname === item.href;
@@ -165,7 +160,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex min-h-[44px] items-center gap-3 rounded-md px-3 text-sm font-medium transition-colors ${
+                className={`flex min-h-[40px] items-center gap-3 rounded-md px-3 text-sm font-medium transition-colors ${
                   active
                     ? 'bg-primary text-primary-foreground'
                     : 'text-muted-foreground hover:bg-muted hover:text-foreground'
@@ -186,7 +181,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <button
             type="button"
             onClick={handleLogout}
-            className="flex min-h-[44px] w-full items-center gap-2 rounded-md px-3 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="flex min-h-[40px] w-full items-center gap-2 rounded-md px-3 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             <LogOut className="h-4 w-4" />
             <span>{t('action.signOut')}</span>
@@ -254,4 +249,3 @@ export function AppShell({ children }: { children: ReactNode }) {
     </div>
   );
 }
-
