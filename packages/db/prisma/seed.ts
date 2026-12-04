@@ -383,6 +383,73 @@ async function seedDemoGym(
     }
   }
 
+  // Seed default Plans & sample Members (idempotent)
+  const existingPlans = await prisma.plan.count({ where: { accountId: account.id } });
+  if (existingPlans === 0) {
+    const monthly = await prisma.plan.create({
+      data: {
+        accountId: account.id,
+        name: 'Monthly All-Access',
+        planType: 'DURATION',
+        priceMinor: config.currency === CurrencyCode.INR ? 249900 : 39900,
+        durationMonths: 1,
+        taxInclusive: true,
+        taxRateBps: config.taxRegime === TaxRegime.INDIA_GST ? 1800 : 500,
+        hsnSac: '999723',
+        graceDays: 3,
+        maxFreezes: 1,
+        maxFreezeDays: 7,
+      },
+    });
+    await prisma.plan.create({
+      data: {
+        accountId: account.id,
+        name: 'Quarterly Pro',
+        planType: 'DURATION',
+        priceMinor: config.currency === CurrencyCode.INR ? 599900 : 99900,
+        durationMonths: 3,
+        taxInclusive: true,
+        taxRateBps: config.taxRegime === TaxRegime.INDIA_GST ? 1800 : 500,
+        hsnSac: '999723',
+        graceDays: 5,
+        maxFreezes: 2,
+        maxFreezeDays: 21,
+      },
+    });
+
+    const sampleMemberPhone = config.ownerPhone.replace(/\d{2}$/, '55');
+    const existingMember = await prisma.member.findFirst({
+      where: { accountId: account.id, phone: sampleMemberPhone },
+    });
+    if (!existingMember) {
+      const member = await prisma.member.create({
+        data: {
+          accountId: account.id,
+          branchId: primaryBranch.id,
+          memberCode: `${primaryBranch.memberCodePrefix}-1000`,
+          fullName: `${config.businessName.split(' ')[0]} Sample Member`,
+          phone: sampleMemberPhone,
+          status: 'ACTIVE',
+          qrSecret: randomBytes(16).toString('hex'),
+          lastVisitAt: new Date(),
+        },
+      });
+      await prisma.membership.create({
+        data: {
+          accountId: account.id,
+          branchId: primaryBranch.id,
+          memberId: member.id,
+          planId: monthly.id,
+          status: 'ACTIVE',
+          startDate: new Date(),
+          endDate: new Date(Date.now() + 28 * 86_400_000),
+          graceEndDate: new Date(Date.now() + 31 * 86_400_000),
+          allowedBranchIds: [primaryBranch.id],
+        },
+      });
+    }
+  }
+
   return account;
 }
 
