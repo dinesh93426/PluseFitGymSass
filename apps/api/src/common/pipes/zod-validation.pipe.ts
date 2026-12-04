@@ -1,8 +1,8 @@
 import { BadRequestException, type PipeTransform } from '@nestjs/common';
-import type { ZodSchema } from '@fitledger/shared';
+import type { ZodSchema, ZodTypeDef } from '@fitledger/shared';
 
 export class ZodValidationPipe<T> implements PipeTransform<unknown, T> {
-  constructor(private readonly schema: ZodSchema<T>) {}
+  constructor(private readonly schema: ZodSchema<T, ZodTypeDef, unknown>) {}
 
   transform(value: unknown): T {
     const parsed = this.schema.safeParse(value);
