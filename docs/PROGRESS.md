@@ -3,7 +3,7 @@
 ## Milestone Status
 
 - **Done**:
-  - **M0**: Monorepo (`pnpm` + Turborepo), TypeScript strict config, ESLint, Prettier, Tailwind/design tokens (`@fitledger/ui`), shared permissions/currencies/i18n (`@fitledger/shared`), complete 88-table Prisma schema (`@fitledger/db`), NestJS API shell (`apps/api`), 4 Next.js app shells (`web`, `member-web`, `admin`, `marketing`), Expo mobile shell (`apps/mobile`), `@fitledger/sdk`, `@fitledger/device-bridge`, Docker Compose (Postgres 16, Redis 7, MinIO, Mailpit), GitHub Actions CI, and core documentation (`/docs`).
+  - **M0**: Monorepo (`pnpm` + Turborepo), TypeScript strict config, ESLint, Prettier, Tailwind/design tokens (`@fitledger/ui`), shared permissions/currencies/i18n (`@fitledger/shared`), complete 124-model / 34-enum Prisma schema (`@fitledger/db`), NestJS API shell (`apps/api`), 4 Next.js app shells (`web`, `member-web`, `admin`, `marketing`), Expo mobile shell (`apps/mobile`), `@fitledger/sdk`, `@fitledger/device-bridge`, Docker Compose (Postgres 16, Redis 7, MinIO, Mailpit), GitHub Actions CI, and core documentation (`/docs`).
 - **In Progress**:
   - Awaiting user review & approval at **CHECKPOINT 1** before beginning **M1**.
 - **Next**:

@@ -69,7 +69,7 @@ erDiagram
     PayrollRun ||--o{ Payslip : "issues"
 ```
 
-## Domain Grouping Summary (88 Tables)
+## Domain Grouping Summary (124 Models, 34 Enums)
 1. **Platform & SaaS**: `saas_plans`, `accounts`, `account_subscriptions`, `saas_invoices`, `entitlements`, `feature_flags`, `support_tickets`, `announcements`
 2. **Org & Security**: `branches`, `users`, `roles`, `permissions`, `role_permissions`, `user_branches`, `sessions`, `mobile_devices`, `otp_challenges`
 3. **People**: `members`, `member_consents`, `member_documents`, `member_notes`, `member_tags`, `member_tag_assignments`, `family_groups`, `family_group_members`, `referral_links`, `staff`, `staff_shifts`, `staff_leaves`
