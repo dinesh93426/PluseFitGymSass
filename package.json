@@ -1,0 +1,37 @@
+{
+  "name": "fitledger-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Multi-tenant Gym Management SaaS for India and the GCC",
+  "packageManager": "pnpm@9.15.4",
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "test:unit": "turbo run test:unit",
+    "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md,yml,yaml}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json,md,yml,yaml}\"",
+    "db:generate": "pnpm --filter @fitledger/db generate",
+    "db:validate": "pnpm --filter @fitledger/db validate",
+    "db:migrate": "pnpm --filter @fitledger/db migrate:dev",
+    "db:migrate:deploy": "pnpm --filter @fitledger/db migrate:deploy",
+    "db:seed": "pnpm --filter @fitledger/db seed",
+    "infra:up": "docker compose -f infra/docker/docker-compose.yml up -d",
+    "infra:down": "docker compose -f infra/docker/docker-compose.yml down",
+    "clean": "turbo run clean"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.1",
+    "eslint": "^9.17.0",
+    "prettier": "^3.4.2",
+    "turbo": "^2.3.3",
+    "typescript": "^5.7.2"
+  }
+}
+
