@@ -9,6 +9,8 @@ build/
 out/
 .expo/
 .turbo/
+*.tsbuildinfo
+next-env.d.ts
 
 # Environment files
 .env
