@@ -2,8 +2,8 @@
 
 | Milestone | Scope | Status |
 |---|---|---|
-| M0 | Repo, tooling, CI, Docker, config, design tokens, ARCHITECTURE.md, ER diagram, full Prisma schema | Completed (Pending Checkpoint 1) |
-| M1 | Auth (OTP, JWT, sessions), accounts, branches, RBAC, tenant isolation + tests, audit log, settings | Pending |
+| M0 | Repo, tooling, CI, Docker, config, design tokens, ARCHITECTURE.md, ER diagram, full Prisma schema | Done |
+| M1 | Auth (OTP, JWT, sessions), accounts, branches, RBAC, tenant isolation + tests, audit log, settings | Done |
 | M2 | Members, plans, memberships (all actions), consent, search/filters, Excel import | Pending |
 | M3 | Billing: payments, dues, GST/VAT invoices, PDFs, cash register, expenses, refunds, ledger, exports | Pending |
 | M4 | Attendance & access control: QR, manual, kiosk mode, device adapters, rules engine, staff attendance | Pending |
