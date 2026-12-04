@@ -93,6 +93,16 @@ export class AccountsService {
 
     return updated;
   }
+
+  async updateOnboarding(accountId: string, step: number, completed?: boolean) {
+    return this.prisma.raw.account.update({
+      where: { id: accountId },
+      data: {
+        onboardingStep: Math.max(0, Math.min(6, Number(step) || 0)),
+        ...(completed !== undefined ? { onboardingCompleted: completed } : {}),
+      },
+    });
+  }
 }
 
 @ApiTags('Accounts')
@@ -127,6 +137,23 @@ export class AccountsController {
       body,
       auth.userId,
       extractRequestMeta(req),
+    );
+  }
+
+  @Patch('onboarding')
+  @Auth('account.settings.update')
+  @ApiOperation({ summary: 'Update onboarding wizard step progress' })
+  async updateOnboarding(
+    @CurrentAuth() auth: AuthPrincipal,
+    @Body() body: { onboardingStep: number; onboardingCompleted?: boolean },
+  ) {
+    if (!auth.accountId) {
+      throw new NotFoundException('No tenant account bound to this session');
+    }
+    return this.accountsService.updateOnboarding(
+      auth.accountId,
+      body.onboardingStep,
+      body.onboardingCompleted,
     );
   }
 }

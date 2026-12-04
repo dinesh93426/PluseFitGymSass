@@ -13,12 +13,15 @@ import { BranchesModule } from './modules/branches/branches.module';
 import { CommsModule } from './modules/comms/comms.module';
 import { CrmModule } from './modules/crm/crm.module';
 import { ImportsModule } from './modules/imports/imports.module';
+import { JobsModule } from './modules/jobs/jobs.module';
 import { MemberPortalModule } from './modules/member-portal/member-portal.module';
 import { MembersModule } from './modules/members/members.module';
 import { MembershipsModule } from './modules/memberships/memberships.module';
 import { PaymentsGatewayModule } from './modules/payments-gateway/payments-gateway.module';
 import { PayrollModule } from './modules/payroll/payroll.module';
 import { PlansModule } from './modules/plans/plans.module';
+import { PlatformModule } from './modules/platform/platform.module';
+import { PublicApiModule } from './modules/public-api/public-api.module';
 import { ReportsModule } from './modules/reports/reports.module';
 import { RetailModule } from './modules/retail/retail.module';
 import { RolesModule } from './modules/roles/roles.module';
@@ -51,6 +54,9 @@ import { TrainingModule } from './modules/training/training.module';
     RetailModule,
     PayrollModule,
     AiModule,
+    PlatformModule,
+    PublicApiModule,
+    JobsModule,
   ],
   controllers: [HealthController],
   providers: [
