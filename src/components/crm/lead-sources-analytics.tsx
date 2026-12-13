@@ -10,18 +10,6 @@ import { SelectField } from "@/components/ui/select";
 import { Branch, Lead } from "@/types/gym";
 import { formatINR } from "@/lib/format";
 
-const CPL_DEMO: Record<string, number> = {
-  Instagram: 420,
-  Facebook: 510,
-  Google: 680,
-  Advertisement: 790,
-  Website: 310,
-  "Walk-in": 0,
-  Referral: 250,
-  WhatsApp: 180,
-  Other: 350,
-};
-
 export function LeadSourcesAnalyticsView({
   leads,
   branches,
@@ -38,7 +26,7 @@ export function LeadSourcesAnalyticsView({
   const sourceStats = useMemo(() => {
     const map: Record<string, { leads: number; converted: number; revenue: number; cpl: number }> = {};
     leads.forEach((l) => {
-      const cur = map[l.source] ?? { leads: 0, converted: 0, revenue: 0, cpl: CPL_DEMO[l.source] ?? 350 };
+      const cur = map[l.source] ?? { leads: 0, converted: 0, revenue: 0, cpl: 0 };
       cur.leads += 1;
       if (l.stage === "Converted" || l.stage === "Trial Completed") {
         cur.converted += 1;

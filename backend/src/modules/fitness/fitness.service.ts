@@ -85,7 +85,6 @@ export async function listExercises(caller: AuthenticatedContext, query: { categ
   return prisma.exercise.findMany({
     where: {
       organizationId: caller.organizationId,
-      deletedAt: null,
       ...(query.category ? { category: { equals: query.category, mode: "insensitive" } } : {}),
       ...(query.q
         ? {

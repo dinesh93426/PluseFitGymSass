@@ -17,6 +17,7 @@ import {
 import { aiChatRateLimiter } from "../../middleware/rateLimiter";
 import { validateRequest } from "../../middleware/validateRequest";
 import { sendSuccess } from "../../utils/apiResponse";
+import { requireFeature } from "../saas/entitlements.service";
 import * as aiAssistantService from "./ai.assistant.service";
 import * as aiInsightsService from "./ai.insights.service";
 import {
@@ -51,7 +52,7 @@ const idParamSchema = z.object({
   id: z.string().uuid(),
 });
 
-router.use(authenticate, requireOrganization);
+router.use(authenticate, requireOrganization, requireFeature("aiAssistant"));
 
 // -----------------------------------------------------------------------------
 // 1. AI BUSINESS ASSISTANT CHAT
@@ -68,7 +69,8 @@ router.post(
       const data = await aiAssistantService.chatWithAiAssistant(
         req.auth!,
         req.body,
-        req.ip
+        req.ip,
+        req.header("idempotency-key")
       );
       return sendSuccess(res, "AI assistant response generated", data);
     } catch (err) {

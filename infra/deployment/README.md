@@ -38,6 +38,8 @@ Configure these in Render / your secrets manager (never commit `.env`):
 - `REDIS_URL` (`rediss://...` for TLS-enabled Upstash / Redis Cloud)
 - `JWT_ACCESS_SECRET` (32+ random characters)
 - `JWT_REFRESH_SECRET` (distinct 32+ random characters)
+- `PLATFORM_ADMIN_ACCESS_SECRET` and `PLATFORM_ADMIN_REFRESH_SECRET` (distinct 32+ random characters, each distinct from gym JWT secrets)
+- `PLATFORM_ADMIN_PORTAL_ORIGIN` (HTTPS origin for the separate FitBoat admin app, e.g. `https://admin.yourdomain.com`)
 - `ENCRYPTION_KEY` (64 hex chars / 32+ chars for AES-256-GCM WhatsApp token encryption)
 - `CORS_ORIGIN` & `FRONTEND_URL` (e.g., `https://app.yourdomain.com`)
 - `BACKEND_URL` (e.g., `https://api.yourdomain.com`)
@@ -62,3 +64,14 @@ Verify token must match `META_WEBHOOK_VERIFY_TOKEN`.
 1. `GET https://<BACKEND_URL>/health` -> `200 OK`
 2. `GET https://<BACKEND_URL>/ready` -> `200 OK` (`database: "connected"`, `redis: "connected"`)
 3. `GET https://<BACKEND_URL>/api/docs` -> OpenAPI 3.0 Swagger UI
+
+---
+
+## 6. Production Launch & Cost Checklist (Modules 1 & 9)
+
+- **Frontend Hosting**: Vercel (`vercel.json`) with custom domain (`app.yourdomain.com`) + automatic HTTPS. Set `NEXT_PUBLIC_API_BASE_URL=https://api.yourdomain.com/api/v1`.
+- **Platform Admin Hosting**: Deploy `super-admin/` as a separate Next.js application/site on `admin.yourdomain.com`; set its `NEXT_PUBLIC_API_BASE_URL` to the same API. The API must allow this exact origin and `PLATFORM_ADMIN_PORTAL_ORIGIN` must point to it for password-reset links. Provision the first platform admin only with `npm run admin:bootstrap` and explicit one-time credentials; never use gym-owner registration.
+- **Backend & Workers Hosting**: Render (`render.yaml`) — 1 API web service + 2 separate background worker services (`automation.worker.js`, `whatsapp.worker.js`).
+- **Database & Backups**: Neon Cloud PostgreSQL with `-pooler` (`DATABASE_URL` + `pgbouncer=true`) and unpooled `DIRECT_URL` for `prisma migrate deploy`. Enable Neon Point-In-Time Recovery (PITR) and automated daily snapshots in the Neon console.
+- **Redis & Queues**: Upstash / Managed Redis (`rediss://...` with TLS). Configure eviction policy `noeviction` for BullMQ reliability.
+- **Cost & Rate Guardrails**: `AI_DAILY_TOKEN_LIMIT_PER_ORG=100000`, `RATE_LIMIT_MAX=200` per 15m window, `AUTH_RATE_LIMIT_MAX=25` per 15m window, `WORKER_CONCURRENCY=5`. Configure Render/Vercel/Neon/Upstash billing alerts before onboarding pilot gyms.

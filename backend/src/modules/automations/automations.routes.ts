@@ -8,6 +8,7 @@ import {
 } from "../../middleware/auth";
 import { validateRequest } from "../../middleware/validateRequest";
 import { sendSuccess } from "../../utils/apiResponse";
+import { requireFeature } from "../saas/entitlements.service";
 import * as automationsService from "./automations.service";
 import {
   AutomationDashboardQuery,
@@ -26,7 +27,7 @@ const logsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(30),
 });
 
-router.use(authenticate, requireOrganization);
+router.use(authenticate, requireOrganization, requireFeature("whatsappAutomation"));
 
 router.get(
   "/dashboard",

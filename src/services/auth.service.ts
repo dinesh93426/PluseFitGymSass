@@ -14,6 +14,7 @@ export interface AuthUser {
   branchIds: string[];
   allBranchesAccess: boolean;
   emailVerified?: boolean;
+  mustChangePassword?: boolean;
 }
 
 export interface AuthOrganizationSummary {
@@ -81,6 +82,7 @@ function normalizeAuthUser(
     branchIds: rawUser.branchIds ?? rawTop.branchIds ?? [],
     allBranchesAccess: rawUser.allBranchesAccess ?? rawTop.allBranchesAccess ?? false,
     emailVerified: rawUser.emailVerified,
+    mustChangePassword: rawUser.mustChangePassword,
   };
 }
 

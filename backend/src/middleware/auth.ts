@@ -57,7 +57,7 @@ export async function authenticate(req: Request, _res: Response, next: NextFunct
       },
     });
 
-    if (!user || user.status !== "ACTIVE") {
+    if (!user || user.status !== "ACTIVE" || !user.organizationId) {
       throw new AppError("Account is inactive or no longer exists", 401);
     }
 
@@ -68,7 +68,7 @@ export async function authenticate(req: Request, _res: Response, next: NextFunct
     const roleSlugSet = new Set<string>();
     const permissionSet = new Set<string>();
 
-    if (user.role) {
+    if (user.role && user.role.slug !== SYSTEM_ROLE_SLUGS.SUPER_ADMIN) {
       roleSlugSet.add(user.role.slug);
       for (const rp of user.role.rolePermissions) {
         permissionSet.add(rp.permission.code);
@@ -76,6 +76,7 @@ export async function authenticate(req: Request, _res: Response, next: NextFunct
     }
 
     for (const ur of user.userRoles) {
+      if (ur.role.slug === SYSTEM_ROLE_SLUGS.SUPER_ADMIN) continue;
       roleSlugSet.add(ur.role.slug);
       for (const rp of ur.role.rolePermissions) {
         permissionSet.add(rp.permission.code);
@@ -88,8 +89,7 @@ export async function authenticate(req: Request, _res: Response, next: NextFunct
     }
 
     const roles = Array.from(roleSlugSet);
-    const isTopOrgAdmin =
-      roles.includes(SYSTEM_ROLE_SLUGS.SUPER_ADMIN) || roles.includes(SYSTEM_ROLE_SLUGS.GYM_OWNER);
+    const isTopOrgAdmin = roles.includes(SYSTEM_ROLE_SLUGS.GYM_OWNER);
 
     req.auth = {
       userId: user.id,
@@ -132,9 +132,7 @@ export function requirePermission(permissionCode: string) {
     if (!req.auth) {
       return next(new AppError("Authentication required", 401));
     }
-    const isSuperOrOwner =
-      req.auth.roles.includes(SYSTEM_ROLE_SLUGS.SUPER_ADMIN) ||
-      req.auth.roles.includes(SYSTEM_ROLE_SLUGS.GYM_OWNER);
+    const isSuperOrOwner = req.auth.roles.includes(SYSTEM_ROLE_SLUGS.GYM_OWNER);
 
     if (!isSuperOrOwner && !req.auth.permissions.includes(permissionCode)) {
       return next(new AppError(`Missing required permission: ${permissionCode}`, 403));
@@ -148,9 +146,7 @@ export function requireAnyPermission(...permissionCodes: string[]) {
     if (!req.auth) {
       return next(new AppError("Authentication required", 401));
     }
-    const isSuperOrOwner =
-      req.auth.roles.includes(SYSTEM_ROLE_SLUGS.SUPER_ADMIN) ||
-      req.auth.roles.includes(SYSTEM_ROLE_SLUGS.GYM_OWNER);
+    const isSuperOrOwner = req.auth.roles.includes(SYSTEM_ROLE_SLUGS.GYM_OWNER);
 
     if (!isSuperOrOwner && !permissionCodes.some((c) => req.auth!.permissions.includes(c))) {
       return next(

@@ -9,6 +9,7 @@ import {
 } from "../../middleware/auth";
 import { validateRequest } from "../../middleware/validateRequest";
 import { sendSuccess } from "../../utils/apiResponse";
+import { requireFeature } from "../saas/entitlements.service";
 import * as analyticsService from "./crm.analytics";
 import * as crmService from "./crm.service";
 import {
@@ -31,7 +32,7 @@ const paginationQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 
-router.use(authenticate, requireOrganization);
+router.use(authenticate, requireOrganization, requireFeature("crm"));
 
 // -----------------------------------------------------------------------------
 // STATIC ROUTES (must precede /:id)

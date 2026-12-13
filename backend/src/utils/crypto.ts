@@ -17,6 +17,21 @@ export interface RefreshTokenPayload {
   type: "refresh";
 }
 
+export interface PlatformAdminAccessTokenPayload {
+  sub: string;
+  sessionId: string;
+  type: "platform-admin-access";
+  aud: "fitboat-platform-admin";
+}
+
+export interface PlatformAdminRefreshTokenPayload {
+  sub: string;
+  sessionId: string;
+  familyId: string;
+  type: "platform-admin-refresh";
+  aud: "fitboat-platform-admin";
+}
+
 export async function hashPassword(plainText: string): Promise<string> {
   return bcrypt.hash(plainText, env.BCRYPT_ROUNDS);
 }
@@ -57,6 +72,68 @@ export function verifyRefreshToken(token: string): RefreshTokenPayload {
   const decoded = jwt.verify(token, env.jwtRefreshSecret) as RefreshTokenPayload;
   if (decoded.type !== "refresh" || !decoded.sub || !decoded.orgId || !decoded.sessionId || !decoded.familyId) {
     throw new Error("Invalid refresh token payload");
+  }
+  return decoded;
+}
+
+export function signPlatformAdminAccessToken(userId: string, sessionId: string): string {
+  return jwt.sign(
+    { sub: userId, sessionId, type: "platform-admin-access" },
+    env.platformAdminAccessSecret,
+    {
+      audience: "fitboat-platform-admin",
+      expiresIn: env.PLATFORM_ADMIN_ACCESS_EXPIRES_IN as SignOptions["expiresIn"],
+    }
+  );
+}
+
+export function verifyPlatformAdminAccessToken(token: string): PlatformAdminAccessTokenPayload {
+  const decoded = jwt.verify(token, env.platformAdminAccessSecret, {
+    audience: "fitboat-platform-admin",
+  }) as PlatformAdminAccessTokenPayload;
+  if (
+    decoded.type !== "platform-admin-access" ||
+    decoded.aud !== "fitboat-platform-admin" ||
+    !decoded.sub ||
+    !decoded.sessionId
+  ) {
+    throw new Error("Invalid platform admin access token payload");
+  }
+  return decoded;
+}
+
+export function signPlatformAdminRefreshToken(params: {
+  userId: string;
+  sessionId: string;
+  familyId: string;
+}): string {
+  return jwt.sign(
+    {
+      sub: params.userId,
+      sessionId: params.sessionId,
+      familyId: params.familyId,
+      type: "platform-admin-refresh",
+    },
+    env.platformAdminRefreshSecret,
+    {
+      audience: "fitboat-platform-admin",
+      expiresIn: env.PLATFORM_ADMIN_REFRESH_EXPIRES_IN as SignOptions["expiresIn"],
+    }
+  );
+}
+
+export function verifyPlatformAdminRefreshToken(token: string): PlatformAdminRefreshTokenPayload {
+  const decoded = jwt.verify(token, env.platformAdminRefreshSecret, {
+    audience: "fitboat-platform-admin",
+  }) as PlatformAdminRefreshTokenPayload;
+  if (
+    decoded.type !== "platform-admin-refresh" ||
+    decoded.aud !== "fitboat-platform-admin" ||
+    !decoded.sub ||
+    !decoded.sessionId ||
+    !decoded.familyId
+  ) {
+    throw new Error("Invalid platform admin refresh token payload");
   }
   return decoded;
 }

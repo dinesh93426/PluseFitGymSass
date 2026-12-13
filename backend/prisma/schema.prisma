@@ -41,6 +41,118 @@ enum SubscriptionStatus {
   PAST_DUE
   CANCELLED
   TRIALING
+  EXPIRED
+  SUSPENDED
+  UNPAID
+  GRACE
+}
+
+enum PlatformAdminRole {
+  SUPER_ADMIN
+  OPERATIONS_ADMIN
+  BILLING_ADMIN
+  SUPPORT_ADMIN
+  VIEWER
+}
+
+enum CreditTransactionType {
+  ADMIN_ADD
+  ADMIN_DEDUCT
+  PROMOTIONAL
+  SUBSCRIPTION_ALLOCATION
+  RESERVED
+  CONSUME
+  RELEASED
+  EXPIRED
+  REVERSAL
+}
+
+enum CreditReservationStatus {
+  RESERVED
+  CONSUMED
+  RELEASED
+}
+
+enum SaaSInvoiceStatus {
+  DRAFT
+  OPEN
+  PAID
+  VOID
+  UNCOLLECTIBLE
+}
+
+enum EmailDeliveryStatus {
+  QUEUED
+  SENT
+  FAILED
+}
+
+enum DataImportEntityType {
+  MEMBERS
+  MEMBERSHIP_PLANS
+  ACTIVE_MEMBERSHIPS
+  PAYMENT_HISTORY
+  OUTSTANDING_BALANCES
+  LEADS
+  STAFF
+}
+
+enum DataImportStatus {
+  DRY_RUN
+  PROCESSING
+  COMPLETED
+  PARTIAL
+  FAILED
+}
+
+enum SupportTicketCategory {
+  SUPPORT
+  BUG
+  FEEDBACK
+  ACCOUNT_DELETION
+  DATA_EXPORT
+}
+
+enum SupportTicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum SupportTicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum ConsentType {
+  PRIVACY_POLICY
+  TERMS_OF_SERVICE
+  WHATSAPP_MARKETING
+  EMAIL_NOTIFICATIONS
+}
+
+enum CouponDiscountType {
+  PERCENTAGE
+  FIXED_AMOUNT
+}
+
+enum CouponAppliesTo {
+  FIRST_CYCLE
+  ANNUAL
+}
+
+enum SalesProspectStatus {
+  NEW
+  CONTACTED
+  INTERESTED
+  DEMO_SCHEDULED
+  DEMO_COMPLETED
+  TRIAL_STARTED
+  CONVERTED
+  NOT_INTERESTED
 }
 
 enum Gender {
@@ -494,102 +606,127 @@ enum AiPriority {
 // -----------------------------------------------------------------------------
 
 model Organization {
-  id               String             @id @default(uuid()) @db.Uuid
-  name             String
-  legalName        String
-  slug             String             @unique
-  gstin            String?
-  email            String
-  phone            String
-  website          String?
-  address          String?
-  city             String?
-  state                           String?
-  country                         String?            @default("India")
-  tagline                         String?
-  timezone                        String             @default("Asia/Kolkata")
-  allowPendingPaymentActivation   Boolean            @default(false)
-  enforceUniqueMemberPhone        Boolean            @default(true)
-  enforceUniqueMemberEmail        Boolean            @default(true)
-  status                          OrganizationStatus @default(ACTIVE)
-  createdAt        DateTime           @default(now())
-  updatedAt        DateTime           @updatedAt
-  deletedAt        DateTime?
+  id                            String             @id @default(uuid()) @db.Uuid
+  name                          String
+  legalName                     String
+  slug                          String             @unique
+  gstin                         String?
+  email                         String
+  phone                         String
+  alternatePhone                String?
+  website                       String?
+  address                       String?
+  city                          String?
+  state                         String?
+  country                       String?            @default("India")
+  postalCode                    String?
+  businessType                  String?
+  businessDescription           String?
+  tagline                       String?
+  timezone                      String             @default("Asia/Kolkata")
+  logoUrl                       String?
+  brandColor                    String?            @default("#075B55")
+  currency                      String             @default("INR")
+  locale                        String             @default("en-IN")
+  onboardingCompleted           Boolean            @default(false)
+  onboardingStep                Int                @default(1)
+  onboardingStateJson           Json?
+  onboardingCompletedAt         DateTime?
+  suspendedReason               String?
+  suspendedAt                   DateTime?
+  allowPendingPaymentActivation Boolean            @default(false)
+  enforceUniqueMemberPhone      Boolean            @default(true)
+  enforceUniqueMemberEmail      Boolean            @default(true)
+  status                        OrganizationStatus @default(ACTIVE)
+  createdAt                     DateTime           @default(now())
+  updatedAt                     DateTime           @updatedAt
+  deletedAt                     DateTime?
 
-  branches           Branch[]
-  roles              Role[]
-  users              User[]
-  sessions           Session[]
-  auditLogs          AuditLog[]
-  subscriptions      OrganizationSubscription[]
-  members            Member[]
-  memberNotes        MemberNote[]
-  memberActivities   MemberActivity[]
-  membershipPlans    MembershipPlan[]
-  memberships        Membership[]
-  membershipFreezes  MembershipFreeze[]
-  membershipTransfers   MembershipTransfer[]
-  invoices              Invoice[]
-  invoiceItems          InvoiceItem[]
-  payments              Payment[]
-  paymentAllocations    PaymentAllocation[]
-  refunds               Refund[]
-  invoiceSequences      InvoiceSequence[]
-  taxSettings           OrganizationTaxSettings?
-  attendanceRecords     Attendance[]
-  qrCredentials         MemberQrCredential[]
-  attendanceAuditLogs   AttendanceAuditLog[]
-  attendanceSettings    AttendanceSettings?
-  leads              Lead[]
-  leadAssignments    LeadAssignment[]
-  leadActivities     LeadActivity[]
-  leadTrials         LeadTrial[]
-  leadScoreHistories LeadScoreHistory[]
-  followUps          FollowUp[]
-  campaigns          Campaign[]
-  messageTemplates   MessageTemplate[]
-  whatsappConnection     WhatsAppConnection?
-  whatsappTemplates      WhatsAppTemplate[]
-  whatsappConsents       WhatsAppConsent[]
-  whatsappMessages       WhatsAppMessage[]
-  whatsappWebhookEvents  WhatsAppWebhookEvent[]
-  automations            Automation[]
-  automationExecutions   AutomationExecution[]
-  automationLogs         AutomationLog[]
-  scheduledNotifications ScheduledNotification[]
-  backgroundJobRecords   BackgroundJobRecord[]
-  staff              Staff[]
-  staffActivities       StaffActivity[]
-  trainers              Trainer[]
-  trainerAvailabilities TrainerAvailability[]
-  trainerAssignments    TrainerAssignment[]
-  exercises             Exercise[]
-  workoutPlans          WorkoutPlan[]
-  workoutDays           WorkoutDay[]
-  workoutExercises      WorkoutExercise[]
-  workoutAssignments    WorkoutPlanAssignment[]
-  workoutProgress       WorkoutProgress[]
-  dietPlans             DietPlan[]
-  dietMeals             DietMeal[]
-  dietFoodItems         DietFoodItem[]
-  dietAssignments       DietPlanAssignment[]
-  fitnessAssessments    FitnessAssessment[]
-  classes               Class[]
-  classSessions         ClassSession[]
-  classBookings         ClassBooking[]
-  classAttendances      ClassAttendance[]
-  expenses           Expense[]
-  inventoryProducts  InventoryProduct[]
-  equipment          Equipment[]
-  notifications      Notification[]
-  aiConversations       AIConversation[]
-  aiMessages            AIMessage[]
-  aiInsights            AIInsight[]
-  churnRiskAssessments  ChurnRiskAssessment[]
-  revenueForecasts      RevenueForecast[]
-  aiRecommendations     AIRecommendation[]
+  branches                Branch[]
+  roles                   Role[]
+  users                   User[]
+  sessions                Session[]
+  auditLogs               AuditLog[]
+  subscriptions           OrganizationSubscription[]
+  creditAccount           OrganizationCreditAccount?
+  creditTransactions      CreditTransaction[]
+  creditReservations      CreditReservation[]
+  members                 Member[]
+  memberNotes             MemberNote[]
+  memberActivities        MemberActivity[]
+  membershipPlans         MembershipPlan[]
+  memberships             Membership[]
+  membershipFreezes       MembershipFreeze[]
+  membershipTransfers     MembershipTransfer[]
+  invoices                Invoice[]
+  invoiceItems            InvoiceItem[]
+  payments                Payment[]
+  paymentAllocations      PaymentAllocation[]
+  refunds                 Refund[]
+  invoiceSequences        InvoiceSequence[]
+  taxSettings             OrganizationTaxSettings?
+  attendanceRecords       Attendance[]
+  qrCredentials           MemberQrCredential[]
+  attendanceAuditLogs     AttendanceAuditLog[]
+  attendanceSettings      AttendanceSettings?
+  leads                   Lead[]
+  leadAssignments         LeadAssignment[]
+  leadActivities          LeadActivity[]
+  leadTrials              LeadTrial[]
+  leadScoreHistories      LeadScoreHistory[]
+  followUps               FollowUp[]
+  campaigns               Campaign[]
+  messageTemplates        MessageTemplate[]
+  whatsappConnection      WhatsAppConnection?
+  whatsappTemplates       WhatsAppTemplate[]
+  whatsappConsents        WhatsAppConsent[]
+  whatsappMessages        WhatsAppMessage[]
+  whatsappWebhookEvents   WhatsAppWebhookEvent[]
+  automations             Automation[]
+  automationExecutions    AutomationExecution[]
+  automationLogs          AutomationLog[]
+  scheduledNotifications  ScheduledNotification[]
+  backgroundJobRecords    BackgroundJobRecord[]
+  staff                   Staff[]
+  staffActivities         StaffActivity[]
+  trainers                Trainer[]
+  trainerAvailabilities   TrainerAvailability[]
+  trainerAssignments      TrainerAssignment[]
+  exercises               Exercise[]
+  workoutPlans            WorkoutPlan[]
+  workoutDays             WorkoutDay[]
+  workoutExercises        WorkoutExercise[]
+  workoutAssignments      WorkoutPlanAssignment[]
+  workoutProgress         WorkoutProgress[]
+  dietPlans               DietPlan[]
+  dietMeals               DietMeal[]
+  dietFoodItems           DietFoodItem[]
+  dietAssignments         DietPlanAssignment[]
+  fitnessAssessments      FitnessAssessment[]
+  classes                 Class[]
+  classSessions           ClassSession[]
+  classBookings           ClassBooking[]
+  classAttendances        ClassAttendance[]
+  expenses                Expense[]
+  inventoryProducts       InventoryProduct[]
+  equipment               Equipment[]
+  notifications           Notification[]
+  aiConversations         AIConversation[]
+  aiMessages              AIMessage[]
+  aiInsights              AIInsight[]
+  churnRiskAssessments    ChurnRiskAssessment[]
+  revenueForecasts        RevenueForecast[]
+  aiRecommendations       AIRecommendation[]
   businessHealthSnapshots BusinessHealthSnapshot[]
-  aiUsageLogs           AIUsageLog[]
+  aiUsageLogs             AIUsageLog[]
+  saasInvoices            SaaSInvoice[]
+  saasPayments            SaaSPayment[]
+  couponRedemptions       CouponRedemption[]
+  saasUsageLogs           SaaSUsageLog[]
+  emailDeliveryLogs       EmailDeliveryLog[]
+  dataImportJobs          DataImportJob[]
+  supportTickets          SupportTicket[]
+  userConsentRecords      UserConsentRecord[]
 
   @@index([status])
   @@map("organizations")
@@ -614,44 +751,44 @@ model Branch {
   updatedAt            DateTime     @updatedAt
   deletedAt            DateTime?
 
-  organization      Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  users             User[]
-  userBranches      UserBranch[]
-  members             Member[]
-  memberships         Membership[]
-  memberNotes         MemberNote[]
-  memberActivities    MemberActivity[]
-  transfersFrom       MembershipTransfer[] @relation("TransferFromBranch")
-  transfersTo         MembershipTransfer[] @relation("TransferToBranch")
-  invoices            Invoice[]
-  payments            Payment[]
-  refunds             Refund[]
-  attendanceRecords   Attendance[]
-  qrCredentials       MemberQrCredential[]
-  leads             Lead[]
-  leadTrials        LeadTrial[]
-  followUps         FollowUp[]
-  whatsappMessages       WhatsAppMessage[]
-  automations            Automation[]
-  automationExecutions   AutomationExecution[]
-  scheduledNotifications ScheduledNotification[]
-  staff             Staff[]
-  trainers              Trainer[]
-  trainerAvailabilities TrainerAvailability[]
-  trainerAssignments    TrainerAssignment[]
-  workoutAssignments    WorkoutPlanAssignment[]
-  dietAssignments       DietPlanAssignment[]
-  classes               Class[]
-  classSessions         ClassSession[]
-  classAttendances      ClassAttendance[]
-  expenses          Expense[]
-  inventoryProducts InventoryProduct[]
-  equipment         Equipment[]
-  aiConversations       AIConversation[]
-  aiInsights            AIInsight[]
-  churnRiskAssessments  ChurnRiskAssessment[]
-  revenueForecasts      RevenueForecast[]
-  aiRecommendations     AIRecommendation[]
+  organization            Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  users                   User[]
+  userBranches            UserBranch[]
+  members                 Member[]
+  memberships             Membership[]
+  memberNotes             MemberNote[]
+  memberActivities        MemberActivity[]
+  transfersFrom           MembershipTransfer[]     @relation("TransferFromBranch")
+  transfersTo             MembershipTransfer[]     @relation("TransferToBranch")
+  invoices                Invoice[]
+  payments                Payment[]
+  refunds                 Refund[]
+  attendanceRecords       Attendance[]
+  qrCredentials           MemberQrCredential[]
+  leads                   Lead[]
+  leadTrials              LeadTrial[]
+  followUps               FollowUp[]
+  whatsappMessages        WhatsAppMessage[]
+  automations             Automation[]
+  automationExecutions    AutomationExecution[]
+  scheduledNotifications  ScheduledNotification[]
+  staff                   Staff[]
+  trainers                Trainer[]
+  trainerAvailabilities   TrainerAvailability[]
+  trainerAssignments      TrainerAssignment[]
+  workoutAssignments      WorkoutPlanAssignment[]
+  dietAssignments         DietPlanAssignment[]
+  classes                 Class[]
+  classSessions           ClassSession[]
+  classAttendances        ClassAttendance[]
+  expenses                Expense[]
+  inventoryProducts       InventoryProduct[]
+  equipment               Equipment[]
+  aiConversations         AIConversation[]
+  aiInsights              AIInsight[]
+  churnRiskAssessments    ChurnRiskAssessment[]
+  revenueForecasts        RevenueForecast[]
+  aiRecommendations       AIRecommendation[]
   businessHealthSnapshots BusinessHealthSnapshot[]
 
   @@unique([organizationId, code])
@@ -660,14 +797,14 @@ model Branch {
 }
 
 model Role {
-  id             String           @id @default(uuid()) @db.Uuid
-  organizationId String?          @db.Uuid
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String?  @db.Uuid
   name           String
   slug           String
   description    String?
-  isSystem       Boolean          @default(false)
-  createdAt      DateTime         @default(now())
-  updatedAt      DateTime         @updatedAt
+  isSystem       Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   organization    Organization?    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   rolePermissions RolePermission[]
@@ -680,13 +817,13 @@ model Role {
 }
 
 model Permission {
-  id          String           @id @default(uuid()) @db.Uuid
+  id          String   @id @default(uuid()) @db.Uuid
   module      String
   action      String
-  code        String           @unique
+  code        String   @unique
   description String?
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   rolePermissions RolePermission[]
 
@@ -695,10 +832,10 @@ model Permission {
 }
 
 model RolePermission {
-  id           String     @id @default(uuid()) @db.Uuid
-  roleId       String     @db.Uuid
-  permissionId String     @db.Uuid
-  createdAt    DateTime   @default(now())
+  id           String   @id @default(uuid()) @db.Uuid
+  roleId       String   @db.Uuid
+  permissionId String   @db.Uuid
+  createdAt    DateTime @default(now())
 
   role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
   permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
@@ -709,14 +846,16 @@ model RolePermission {
 
 model User {
   id                  String     @id @default(uuid()) @db.Uuid
-  organizationId      String     @db.Uuid
+  organizationId      String?    @db.Uuid
   branchId            String?    @db.Uuid
   roleId              String?    @db.Uuid
   fullName            String
   email               String     @unique
   phone               String?
+  alternatePhone      String?
   passwordHash        String?
   emailVerifiedAt     DateTime?
+  mustChangePassword  Boolean    @default(false)
   allBranchesAccess   Boolean    @default(false)
   failedLoginAttempts Int        @default(0)
   lockedUntil         DateTime?
@@ -726,30 +865,36 @@ model User {
   updatedAt           DateTime   @updatedAt
   deletedAt           DateTime?
 
-  organization            Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  branch                  Branch?                  @relation(fields: [branchId], references: [id], onDelete: SetNull)
-  role                    Role?                    @relation(fields: [roleId], references: [id], onDelete: SetNull)
-  userRoles               UserRole[]
-  userBranches            UserBranch[]
-  sessions                Session[]
-  passwordResetTokens     PasswordResetToken[]
-  emailVerificationTokens EmailVerificationToken[]
-  auditLogs               AuditLog[]               @relation("AuditActor")
-  createdMemberships      Membership[]             @relation("MembershipCreatedBy")
-  initiatedTransfers      MembershipTransfer[]     @relation("TransferInitiatedBy")
-  createdMemberNotes      MemberNote[]             @relation("MemberNoteCreatedBy")
-  memberActivities        MemberActivity[]         @relation("MemberActivityActor")
-  createdPayments         Payment[]                @relation("PaymentCreatedBy")
-  createdInvoices         Invoice[]                @relation("InvoiceCreatedBy")
-  createdRefunds          Refund[]                 @relation("RefundCreatedBy")
-  recordedAttendance      Attendance[]             @relation("AttendanceRecordedBy")
-  attendanceAuditLogs     AttendanceAuditLog[]     @relation("AttendanceAuditActor")
-  assignedLeads           Lead[]                   @relation("LeadAssignedStaff")
-  leadAssignmentsReceived LeadAssignment[]         @relation("LeadAssignNew")
-  leadAssignmentsPrevious LeadAssignment[]         @relation("LeadAssignPrev")
-  leadAssignmentsGiven    LeadAssignment[]         @relation("LeadAssignActor")
-  leadActivities          LeadActivity[]           @relation("LeadActivityActor")
-  assignedFollowUps       FollowUp[]               @relation("FollowUpAssignedStaff")
+  organization               Organization?            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch                     Branch?                  @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  role                       Role?                    @relation(fields: [roleId], references: [id], onDelete: SetNull)
+  userRoles                  UserRole[]
+  userBranches               UserBranch[]
+  sessions                   Session[]
+  platformAdminGrant         PlatformAdminGrant?
+  platformAdminSessions      PlatformAdminSession[]
+  createdPlatformAdminGrants PlatformAdminGrant[]     @relation("PlatformAdminGrantCreator")
+  platformAuditLogs          PlatformAuditLog[]       @relation("PlatformAuditActor")
+  creditTransactions         CreditTransaction[]      @relation("CreditTransactionActor")
+  updatedCreditUsageRules    CreditUsageRule[]        @relation("CreditUsageRuleUpdater")
+  passwordResetTokens        PasswordResetToken[]
+  emailVerificationTokens    EmailVerificationToken[]
+  auditLogs                  AuditLog[]               @relation("AuditActor")
+  createdMemberships         Membership[]             @relation("MembershipCreatedBy")
+  initiatedTransfers         MembershipTransfer[]     @relation("TransferInitiatedBy")
+  createdMemberNotes         MemberNote[]             @relation("MemberNoteCreatedBy")
+  memberActivities           MemberActivity[]         @relation("MemberActivityActor")
+  createdPayments            Payment[]                @relation("PaymentCreatedBy")
+  createdInvoices            Invoice[]                @relation("InvoiceCreatedBy")
+  createdRefunds             Refund[]                 @relation("RefundCreatedBy")
+  recordedAttendance         Attendance[]             @relation("AttendanceRecordedBy")
+  attendanceAuditLogs        AttendanceAuditLog[]     @relation("AttendanceAuditActor")
+  assignedLeads              Lead[]                   @relation("LeadAssignedStaff")
+  leadAssignmentsReceived    LeadAssignment[]         @relation("LeadAssignNew")
+  leadAssignmentsPrevious    LeadAssignment[]         @relation("LeadAssignPrev")
+  leadAssignmentsGiven       LeadAssignment[]         @relation("LeadAssignActor")
+  leadActivities             LeadActivity[]           @relation("LeadActivityActor")
+  assignedFollowUps          FollowUp[]               @relation("FollowUpAssignedStaff")
 
   @@index([organizationId, email])
   @@index([organizationId, status])
@@ -808,6 +953,168 @@ model Session {
   @@map("sessions")
 }
 
+model PlatformAdminGrant {
+  id                 String            @id @default(uuid()) @db.Uuid
+  userId             String            @unique @db.Uuid
+  role               PlatformAdminRole
+  mustChangePassword Boolean           @default(false)
+  grantedByUserId    String?           @db.Uuid
+  revokedAt          DateTime?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  user      User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  grantedBy User? @relation("PlatformAdminGrantCreator", fields: [grantedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([role, revokedAt])
+  @@map("platform_admin_grants")
+}
+
+model PlatformAdminSession {
+  id                  String    @id @default(uuid()) @db.Uuid
+  userId              String    @db.Uuid
+  refreshTokenHash    String    @unique
+  familyId            String    @db.Uuid
+  userAgent           String?
+  ipAddress           String?
+  expiresAt           DateTime
+  revokedAt           DateTime?
+  replacedBySessionId String?   @db.Uuid
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([familyId])
+  @@map("platform_admin_sessions")
+}
+
+model PlatformAuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  actorUserId String?  @db.Uuid
+  action      String
+  targetType  String
+  targetId    String?
+  metadata    Json?
+  ipAddress   String?
+  createdAt   DateTime @default(now())
+
+  actor User? @relation("PlatformAuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([actorUserId, createdAt])
+  @@map("platform_audit_logs")
+}
+
+model OrganizationCreditAccount {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @unique @db.Uuid
+  balance        Int      @default(0)
+  totalAllocated Int      @default(0)
+  totalConsumed  Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  lots         CreditLot[]
+  transactions CreditTransaction[]
+  reservations CreditReservation[]
+
+  @@map("organization_credit_accounts")
+}
+
+model CreditLot {
+  id                  String    @id @default(uuid()) @db.Uuid
+  creditAccountId     String    @db.Uuid
+  sourceTransactionId String    @unique @db.Uuid
+  amount              Int
+  remaining           Int
+  expiresAt           DateTime?
+  createdAt           DateTime  @default(now())
+
+  creditAccount     OrganizationCreditAccount     @relation(fields: [creditAccountId], references: [id], onDelete: Cascade)
+  sourceTransaction CreditTransaction             @relation("CreditLotSource", fields: [sourceTransactionId], references: [id], onDelete: Restrict)
+  reservations      CreditReservationAllocation[]
+
+  @@index([creditAccountId, expiresAt, createdAt])
+  @@map("credit_lots")
+}
+
+model CreditReservation {
+  id              String                  @id @default(uuid()) @db.Uuid
+  creditAccountId String                  @db.Uuid
+  organizationId  String                  @db.Uuid
+  featureCode     String
+  amount          Int
+  idempotencyKey  String
+  status          CreditReservationStatus @default(RESERVED)
+  expiresAt       DateTime
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+
+  creditAccount OrganizationCreditAccount     @relation(fields: [creditAccountId], references: [id], onDelete: Cascade)
+  organization  Organization                  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  allocations   CreditReservationAllocation[]
+
+  @@unique([organizationId, idempotencyKey])
+  @@index([status, expiresAt])
+  @@map("credit_reservations")
+}
+
+model CreditReservationAllocation {
+  id            String   @id @default(uuid()) @db.Uuid
+  reservationId String   @db.Uuid
+  creditLotId   String   @db.Uuid
+  amount        Int
+  createdAt     DateTime @default(now())
+
+  reservation CreditReservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  creditLot   CreditLot         @relation(fields: [creditLotId], references: [id], onDelete: Restrict)
+
+  @@unique([reservationId, creditLotId])
+  @@map("credit_reservation_allocations")
+}
+
+model CreditTransaction {
+  id              String                @id @default(uuid()) @db.Uuid
+  creditAccountId String                @db.Uuid
+  organizationId  String                @db.Uuid
+  actorUserId     String?               @db.Uuid
+  type            CreditTransactionType
+  amount          Int
+  previousBalance Int
+  newBalance      Int
+  reason          String
+  idempotencyKey  String
+  createdAt       DateTime              @default(now())
+
+  creditAccount OrganizationCreditAccount @relation(fields: [creditAccountId], references: [id], onDelete: Cascade)
+  organization  Organization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  actor         User?                     @relation("CreditTransactionActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+  creditLot     CreditLot?                @relation("CreditLotSource")
+
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, createdAt])
+  @@index([creditAccountId, createdAt])
+  @@map("credit_transactions")
+}
+
+model CreditUsageRule {
+  id                String   @id @default(uuid()) @db.Uuid
+  featureCode       String   @unique
+  creditUnitsPerUse Int      @default(0)
+  unitLabel         String   @default("use")
+  enabled           Boolean  @default(false)
+  updatedByUserId   String?  @db.Uuid
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  updatedBy User? @relation("CreditUsageRuleUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+
+  @@map("credit_usage_rules")
+}
+
 model PasswordResetToken {
   id        String    @id @default(uuid()) @db.Uuid
   userId    String    @db.Uuid
@@ -856,40 +1163,343 @@ model AuditLog {
 }
 
 model SubscriptionPlan {
-  id              String   @id @default(uuid()) @db.Uuid
-  code            String   @unique
-  name            String
-  description     String?
-  monthlyPriceInr Decimal  @db.Decimal(10, 2)
-  annualPriceInr  Decimal  @db.Decimal(10, 2)
-  maxBranches     Int      @default(1)
-  maxMembers      Int      @default(300)
-  features        Json     @default("[]")
-  isActive        Boolean  @default(true)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  id                  String            @id @default(uuid()) @db.Uuid
+  code                String            @unique
+  name                String
+  category            String?
+  description         String?
+  monthlyPriceInr     Decimal           @db.Decimal(10, 2)
+  annualPriceInr      Decimal           @db.Decimal(10, 2)
+  currency            String            @default("INR")
+  billingCycleDefault SubscriptionCycle @default(MONTHLY)
+  trialDays           Int               @default(14)
+  trialEligible       Boolean           @default(true)
+  maxBranches         Int               @default(1)
+  maxMembers          Int               @default(300)
+  maxStaff            Int               @default(5)
+  maxWhatsappMessages Int               @default(0)
+  maxAiTokensPerMonth Int               @default(0)
+  storageGb           Int               @default(10)
+  creditsIncluded     Int               @default(0)
+  features            Json              @default("[]")
+  entitlements        Json              @default("{}")
+  providerPlanIds     Json              @default("{}")
+  sortOrder           Int               @default(0)
+  isPublic            Boolean           @default(true)
+  isCustom            Boolean           @default(false)
+  isActive            Boolean           @default(true)
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
 
   subscriptions OrganizationSubscription[]
+  saasInvoices  SaaSInvoice[]
 
   @@map("subscription_plans")
 }
 
 model OrganizationSubscription {
-  id                 String             @id @default(uuid()) @db.Uuid
-  organizationId     String             @db.Uuid
-  subscriptionPlanId String             @db.Uuid
-  cycle              SubscriptionCycle  @default(MONTHLY)
-  status             SubscriptionStatus @default(ACTIVE)
-  currentPeriodStart DateTime
-  currentPeriodEnd   DateTime
-  createdAt          DateTime           @default(now())
-  updatedAt          DateTime           @updatedAt
+  id                      String             @id @default(uuid()) @db.Uuid
+  organizationId          String             @db.Uuid
+  subscriptionPlanId      String             @db.Uuid
+  cycle                   SubscriptionCycle  @default(MONTHLY)
+  status                  SubscriptionStatus @default(TRIALING)
+  currentPeriodStart      DateTime
+  currentPeriodEnd        DateTime
+  trialStart              DateTime?
+  trialEnd                DateTime?
+  gracePeriodEnd          DateTime?
+  nextBillingAt           DateTime?
+  cancelAtPeriodEnd       Boolean            @default(false)
+  cancelledAt             DateTime?
+  cancellationReason      String?
+  billingEmail            String?
+  billingName             String?
+  billingAddress          Json?
+  provider                String             @default("NONE")
+  providerCustomerId      String?
+  providerSubscriptionId  String?
+  providerStatus          String?
+  overrideLimits          Json?
+  promotionalAccessReason String?
+  metadata                Json?
+  createdAt               DateTime           @default(now())
+  updatedAt               DateTime           @updatedAt
 
   organization     Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   subscriptionPlan SubscriptionPlan @relation(fields: [subscriptionPlanId], references: [id], onDelete: Restrict)
+  saasInvoices     SaaSInvoice[]
+  saasPayments     SaaSPayment[]
 
+  @@unique([organizationId, providerSubscriptionId])
   @@index([organizationId, status])
+  @@index([trialEnd])
+  @@index([nextBillingAt])
   @@map("organization_subscriptions")
+}
+
+// -----------------------------------------------------------------------------
+// SAAS PLATFORM BILLING, PROMOTION, SALES & USAGE
+// -----------------------------------------------------------------------------
+
+model SaaSInvoice {
+  id                 String            @id @default(uuid()) @db.Uuid
+  organizationId     String            @db.Uuid
+  subscriptionId     String            @db.Uuid
+  subscriptionPlanId String            @db.Uuid
+  invoiceNumber      String            @unique
+  status             SaaSInvoiceStatus @default(DRAFT)
+  currency           String            @default("INR")
+  subtotalPaise      Int
+  taxPaise           Int               @default(0)
+  totalPaise         Int
+  periodStart        DateTime
+  periodEnd          DateTime
+  dueAt              DateTime?
+  paidAt             DateTime?
+  provider           String            @default("NONE")
+  providerInvoiceId  String?
+  providerPaymentId  String?
+  pdfUrl             String?
+  metadata           Json?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  organization     Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  subscription     OrganizationSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  subscriptionPlan SubscriptionPlan         @relation(fields: [subscriptionPlanId], references: [id], onDelete: Restrict)
+  saasPayments     SaaSPayment[]
+
+  @@index([organizationId, createdAt])
+  @@index([providerInvoiceId])
+  @@map("saas_invoices")
+}
+
+model SaaSPayment {
+  id                String    @id @default(uuid()) @db.Uuid
+  organizationId    String    @db.Uuid
+  subscriptionId    String    @db.Uuid
+  invoiceId         String?   @db.Uuid
+  provider          String
+  providerPaymentId String?
+  providerEventId   String?
+  amountPaise       Int
+  currency          String    @default("INR")
+  status            String
+  method            String?
+  failureCode       String?
+  failureReason     String?
+  paidAt            DateTime?
+  metadata          Json?
+  createdAt         DateTime  @default(now())
+
+  organization Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  subscription OrganizationSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  invoice      SaaSInvoice?             @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+
+  @@unique([provider, providerEventId])
+  @@unique([provider, providerPaymentId])
+  @@index([organizationId, createdAt])
+  @@map("saas_payments")
+}
+
+model Coupon {
+  id                 String             @id @default(uuid()) @db.Uuid
+  code               String             @unique
+  name               String
+  discountType       CouponDiscountType
+  discountValuePaise Int?
+  discountPct        Decimal?           @db.Decimal(5, 2)
+  appliesTo          CouponAppliesTo    @default(FIRST_CYCLE)
+  allowedPlanIds     Json               @default("[]")
+  allowedOrgIds      Json               @default("[]")
+  maxRedemptions     Int?
+  perOrgLimit        Int                @default(1)
+  startsAt           DateTime           @default(now())
+  expiresAt          DateTime?
+  isActive           Boolean            @default(true)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  redemptions        CouponRedemption[]
+
+  @@map("coupons")
+}
+
+model CouponRedemption {
+  id               String   @id @default(uuid()) @db.Uuid
+  couponId         String   @db.Uuid
+  organizationId   String   @db.Uuid
+  subscriptionId   String?  @db.Uuid
+  amountSavedPaise Int
+  redeemedAt       DateTime @default(now())
+
+  coupon       Coupon       @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([couponId, organizationId])
+  @@index([organizationId])
+  @@map("coupon_redemptions")
+}
+
+model SalesProspect {
+  id                      String              @id @default(uuid()) @db.Uuid
+  gymName                 String
+  location                String?
+  ownerName               String?
+  ownerEmail              String?
+  ownerPhone              String?
+  leadSource              String?
+  websiteAvailable        Boolean             @default(false)
+  currentSoftware         String?
+  businessSize            String?
+  estimatedMemberCount    Int?
+  status                  SalesProspectStatus @default(NEW)
+  followUpAt              DateTime?
+  demoScheduledAt         DateTime?
+  notes                   String?
+  convertedOrganizationId String?             @db.Uuid
+  createdByUserId         String?             @db.Uuid
+  createdAt               DateTime            @default(now())
+  updatedAt               DateTime            @default(now())
+  activities              SalesActivity[]
+
+  @@index([status, createdAt])
+  @@map("sales_prospects")
+}
+
+model SalesActivity {
+  id          String   @id @default(uuid()) @db.Uuid
+  prospectId  String   @db.Uuid
+  actorUserId String?  @db.Uuid
+  action      String
+  details     Json?
+  createdAt   DateTime @default(now())
+
+  prospect SalesProspect @relation(fields: [prospectId], references: [id], onDelete: Cascade)
+
+  @@index([prospectId, createdAt])
+  @@map("sales_activities")
+}
+
+model SaaSUsageLog {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  featureCode    String
+  usageCount     Int      @default(1)
+  metadata       Json?
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, featureCode, createdAt])
+  @@map("saas_usage_logs")
+}
+
+model SubscriptionWebhookEvent {
+  id          String    @id @default(uuid())
+  provider    String
+  eventId     String
+  eventType   String
+  payloadHash String
+  processedAt DateTime?
+  result      Json?
+  createdAt   DateTime  @default(now())
+
+  @@unique([provider, eventId])
+  @@index([provider, eventType, createdAt])
+  @@map("subscription_webhook_events")
+}
+
+model EmailDeliveryLog {
+  id                String              @id @default(uuid()) @db.Uuid
+  organizationId    String?             @db.Uuid
+  toEmail           String
+  kind              String
+  subject           String
+  status            EmailDeliveryStatus @default(QUEUED)
+  providerMessageId String?
+  errorMessage      String?
+  sentAt            DateTime?
+  createdAt         DateTime            @default(now())
+
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, status, createdAt])
+  @@index([status, createdAt])
+  @@map("email_delivery_logs")
+}
+
+model DataImportJob {
+  id                String               @id @default(uuid()) @db.Uuid
+  organizationId    String               @db.Uuid
+  branchId          String?              @db.Uuid
+  uploadedByUserId  String               @db.Uuid
+  entityType        DataImportEntityType
+  fileName          String
+  status            DataImportStatus     @default(DRY_RUN)
+  totalRows         Int                  @default(0)
+  validRows         Int                  @default(0)
+  importedRows      Int                  @default(0)
+  skippedRows       Int                  @default(0)
+  failedRows        Int                  @default(0)
+  columnMappingJson Json                 @default("{}")
+  errorsJson        Json                 @default("[]")
+  summaryJson       Json                 @default("{}")
+  createdAt         DateTime             @default(now())
+  completedAt       DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, entityType, createdAt])
+  @@map("data_import_jobs")
+}
+
+model SupportTicket {
+  id              String                @id @default(uuid()) @db.Uuid
+  organizationId  String                @db.Uuid
+  userId          String                @db.Uuid
+  ticketNumber    String                @unique
+  category        SupportTicketCategory @default(SUPPORT)
+  priority        SupportTicketPriority @default(MEDIUM)
+  status          SupportTicketStatus   @default(OPEN)
+  subject         String
+  description     String
+  pageUrl         String?
+  resolutionNotes String?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, status, createdAt])
+  @@map("support_tickets")
+}
+
+model PlatformSetting {
+  key             String   @id
+  valueJson       Json     @default("{}")
+  updatedByUserId String?  @db.Uuid
+  updatedAt       DateTime @updatedAt
+
+  @@map("platform_settings")
+}
+
+model UserConsentRecord {
+  id             String      @id @default(uuid()) @db.Uuid
+  organizationId String      @db.Uuid
+  userId         String?     @db.Uuid
+  memberId       String?     @db.Uuid
+  consentType    ConsentType
+  version        String      @default("1.0")
+  granted        Boolean     @default(true)
+  ipAddress      String?
+  grantedAt      DateTime    @default(now())
+  revokedAt      DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, consentType, userId])
+  @@index([organizationId, memberId])
+  @@map("user_consent_records")
 }
 
 // -----------------------------------------------------------------------------
@@ -931,35 +1541,35 @@ model Member {
   updatedAt                DateTime     @updatedAt
   deletedAt                DateTime?
 
-  organization       Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  branch             Branch               @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  assignedTrainer    Trainer?             @relation(fields: [assignedTrainerId], references: [id], onDelete: SetNull)
-  memberships        Membership[]
-  membershipFreezes  MembershipFreeze[]
-  membershipTransfers MembershipTransfer[]
-  memberNotes        MemberNote[]
-  activities         MemberActivity[]
-  invoices           Invoice[]
-  payments           Payment[]
-  paymentAllocations PaymentAllocation[]
-  refunds            Refund[]
-  attendanceRecords  Attendance[]
-  qrCredentials      MemberQrCredential[]
-  attendanceAudits   AttendanceAuditLog[]
-  convertedFromLead  Lead?                @relation("ConvertedLeadMember")
+  organization           Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch                 Branch                  @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  assignedTrainer        Trainer?                @relation(fields: [assignedTrainerId], references: [id], onDelete: SetNull)
+  memberships            Membership[]
+  membershipFreezes      MembershipFreeze[]
+  membershipTransfers    MembershipTransfer[]
+  memberNotes            MemberNote[]
+  activities             MemberActivity[]
+  invoices               Invoice[]
+  payments               Payment[]
+  paymentAllocations     PaymentAllocation[]
+  refunds                Refund[]
+  attendanceRecords      Attendance[]
+  qrCredentials          MemberQrCredential[]
+  attendanceAudits       AttendanceAuditLog[]
+  convertedFromLead      Lead?                   @relation("ConvertedLeadMember")
   whatsappConsents       WhatsAppConsent[]
   whatsappMessages       WhatsAppMessage[]
   automationExecutions   AutomationExecution[]
   scheduledNotifications ScheduledNotification[]
-  fitnessAssessments FitnessAssessment[]
-  trainerAssignments    TrainerAssignment[]
-  workoutPlans          WorkoutPlan[]
-  workoutAssignments    WorkoutPlanAssignment[]
-  workoutProgress       WorkoutProgress[]
-  dietAssignments       DietPlanAssignment[]
-  classBookings         ClassBooking[]
-  classAttendances      ClassAttendance[]
-  churnRiskAssessments  ChurnRiskAssessment[]
+  fitnessAssessments     FitnessAssessment[]
+  trainerAssignments     TrainerAssignment[]
+  workoutPlans           WorkoutPlan[]
+  workoutAssignments     WorkoutPlanAssignment[]
+  workoutProgress        WorkoutProgress[]
+  dietAssignments        DietPlanAssignment[]
+  classBookings          ClassBooking[]
+  classAttendances       ClassAttendance[]
+  churnRiskAssessments   ChurnRiskAssessment[]
 
   @@unique([organizationId, memberCode])
   @@index([organizationId, phone])
@@ -998,11 +1608,11 @@ model MembershipPlan {
   description            String?
   isActive               Boolean          @default(true)
   createdAt              DateTime         @default(now())
-  updatedAt              DateTime         @updatedAt
+  updatedAt              DateTime         @default(now())
   deletedAt              DateTime?
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  memberships  Membership[]
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  memberships     Membership[]
   interestedLeads Lead[]
 
   @@unique([organizationId, code])
@@ -1033,7 +1643,7 @@ model Membership {
   notes              String?
   status             MembershipStatus @default(ACTIVE)
   createdAt          DateTime         @default(now())
-  updatedAt          DateTime         @updatedAt
+  updatedAt          DateTime         @default(now())
 
   organization   Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   branch         Branch               @relation(fields: [branchId], references: [id], onDelete: Restrict)
@@ -1072,7 +1682,7 @@ model MembershipFreeze {
   resumedByUserId String?      @db.Uuid
   createdByUserId String?      @db.Uuid
   createdAt       DateTime     @default(now())
-  updatedAt       DateTime     @updatedAt
+  updatedAt       DateTime     @default(now())
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   membership   Membership   @relation(fields: [membershipId], references: [id], onDelete: Restrict)
@@ -1094,14 +1704,14 @@ model MembershipTransfer {
   reason            String
   initiatedByUserId String?  @db.Uuid
   createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  updatedAt         DateTime @default(now())
 
-  organization  Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  membership    Membership   @relation(fields: [membershipId], references: [id], onDelete: Restrict)
-  member        Member       @relation(fields: [memberId], references: [id], onDelete: Restrict)
-  fromBranch    Branch       @relation("TransferFromBranch", fields: [fromBranchId], references: [id], onDelete: Restrict)
-  toBranch      Branch       @relation("TransferToBranch", fields: [toBranchId], references: [id], onDelete: Restrict)
-  initiatedBy   User?        @relation("TransferInitiatedBy", fields: [initiatedByUserId], references: [id], onDelete: SetNull)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  membership   Membership   @relation(fields: [membershipId], references: [id], onDelete: Restrict)
+  member       Member       @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  fromBranch   Branch       @relation("TransferFromBranch", fields: [fromBranchId], references: [id], onDelete: Restrict)
+  toBranch     Branch       @relation("TransferToBranch", fields: [toBranchId], references: [id], onDelete: Restrict)
+  initiatedBy  User?        @relation("TransferInitiatedBy", fields: [initiatedByUserId], references: [id], onDelete: SetNull)
 
   @@index([organizationId, membershipId])
   @@index([organizationId, memberId])
@@ -1119,7 +1729,7 @@ model MemberNote {
   createdByUserId String?            @db.Uuid
   updatedByUserId String?            @db.Uuid
   createdAt       DateTime           @default(now())
-  updatedAt       DateTime           @updatedAt
+  updatedAt       DateTime           @default(now())
   deletedAt       DateTime?
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
@@ -1257,7 +1867,7 @@ model InvoiceItem {
   taxAmountInr     Decimal  @default(0) @db.Decimal(12, 2)
   lineTotalInr     Decimal  @db.Decimal(12, 2)
   createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  updatedAt        DateTime @default(now())
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   invoice      Invoice      @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
@@ -1342,7 +1952,7 @@ model Refund {
   idempotencyKey  String?
   createdByUserId String?      @db.Uuid
   createdAt       DateTime     @default(now())
-  updatedAt       DateTime     @updatedAt
+  updatedAt       DateTime     @default(now())
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   branch       Branch       @relation(fields: [branchId], references: [id], onDelete: Restrict)
@@ -1362,27 +1972,27 @@ model Refund {
 // -----------------------------------------------------------------------------
 
 model Attendance {
-  id                String           @id @default(uuid()) @db.Uuid
-  organizationId    String           @db.Uuid
-  branchId          String           @db.Uuid
-  memberId          String           @db.Uuid
-  attendanceDate    DateTime         @default(now())
-  checkInTime       DateTime         @default(now())
+  id                String            @id @default(uuid()) @db.Uuid
+  organizationId    String            @db.Uuid
+  branchId          String            @db.Uuid
+  memberId          String            @db.Uuid
+  attendanceDate    DateTime          @default(now())
+  checkInTime       DateTime          @default(now())
   checkOutTime      DateTime?
   durationMinutes   Int?
-  method            AttendanceMethod @default(QR_CODE)
+  method            AttendanceMethod  @default(QR_CODE)
   checkOutMethod    AttendanceMethod?
   deviceLabel       String?
-  status            AttendanceStatus @default(CHECKED_IN)
-  overrideUsed      Boolean          @default(false)
-  recordedByUserId  String?          @db.Uuid
+  status            AttendanceStatus  @default(CHECKED_IN)
+  overrideUsed      Boolean           @default(false)
+  recordedByUserId  String?           @db.Uuid
   manualReason      String?
   notes             String?
   cancelledAt       DateTime?
-  cancelledByUserId String?          @db.Uuid
+  cancelledByUserId String?           @db.Uuid
   cancelReason      String?
-  createdAt         DateTime         @default(now())
-  updatedAt         DateTime         @updatedAt
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @default(now())
 
   organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   branch       Branch               @relation(fields: [branchId], references: [id], onDelete: Restrict)
@@ -1412,7 +2022,7 @@ model MemberQrCredential {
   revokeReason    String?
   createdByUserId String?   @db.Uuid
   createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  updatedAt       DateTime  @default(now())
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   member       Member       @relation(fields: [memberId], references: [id], onDelete: Cascade)
@@ -1439,7 +2049,7 @@ model AttendanceSettings {
   notifyOnCheckOut           Boolean  @default(false)
   notifyOnRejectedCheckIn    Boolean  @default(true)
   createdAt                  DateTime @default(now())
-  updatedAt                  DateTime @updatedAt
+  updatedAt                  DateTime @default(now())
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
@@ -1506,19 +2116,19 @@ model Lead {
   convertedByUserId   String?           @db.Uuid
   createdByUserId     String?           @db.Uuid
   createdAt           DateTime          @default(now())
-  updatedAt           DateTime          @updatedAt
+  updatedAt           DateTime          @default(now())
   deletedAt           DateTime?
 
-  organization    Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  branch          Branch             @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  convertedMember Member?            @relation("ConvertedLeadMember", fields: [convertedMemberId], references: [id], onDelete: SetNull)
-  interestedPlan  MembershipPlan?    @relation(fields: [interestedPlanId], references: [id], onDelete: SetNull)
-  assignedStaff   User?              @relation("LeadAssignedStaff", fields: [assignedStaffUserId], references: [id], onDelete: SetNull)
-  followUps       FollowUp[]
-  assignments     LeadAssignment[]
-  activities      LeadActivity[]
-  trials          LeadTrial[]
-  scoreHistory    LeadScoreHistory[]
+  organization           Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch                 Branch                  @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  convertedMember        Member?                 @relation("ConvertedLeadMember", fields: [convertedMemberId], references: [id], onDelete: SetNull)
+  interestedPlan         MembershipPlan?         @relation(fields: [interestedPlanId], references: [id], onDelete: SetNull)
+  assignedStaff          User?                   @relation("LeadAssignedStaff", fields: [assignedStaffUserId], references: [id], onDelete: SetNull)
+  followUps              FollowUp[]
+  assignments            LeadAssignment[]
+  activities             LeadActivity[]
+  trials                 LeadTrial[]
+  scoreHistory           LeadScoreHistory[]
   whatsappConsents       WhatsAppConsent[]
   whatsappMessages       WhatsAppMessage[]
   automationExecutions   AutomationExecution[]
@@ -1572,7 +2182,7 @@ model FollowUp {
   cancelReason        String?
   createdByUserId     String?        @db.Uuid
   createdAt           DateTime       @default(now())
-  updatedAt           DateTime       @updatedAt
+  updatedAt           DateTime       @default(now())
 
   organization  Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   branch        Branch?      @relation(fields: [branchId], references: [id], onDelete: SetNull)
@@ -1585,14 +2195,14 @@ model FollowUp {
 }
 
 model LeadActivity {
-  id          String   @id @default(uuid()) @db.Uuid
-  organizationId String @db.Uuid
-  leadId      String   @db.Uuid
-  actorUserId String?  @db.Uuid
-  type        String
-  description String
-  metadata    Json?
-  createdAt   DateTime @default(now())
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  leadId         String   @db.Uuid
+  actorUserId    String?  @db.Uuid
+  type           String
+  description    String
+  metadata       Json?
+  createdAt      DateTime @default(now())
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   lead         Lead         @relation(fields: [leadId], references: [id], onDelete: Cascade)
@@ -1622,7 +2232,7 @@ model LeadTrial {
   cancelledAt     DateTime?
   createdByUserId String?     @db.Uuid
   createdAt       DateTime    @default(now())
-  updatedAt       DateTime    @updatedAt
+  updatedAt       DateTime    @default(now())
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   branch       Branch       @relation(fields: [branchId], references: [id], onDelete: Restrict)
@@ -1663,7 +2273,7 @@ model MessageTemplate {
   variables      Json                 @default("[]")
   isActive       Boolean              @default(true)
   createdAt      DateTime             @default(now())
-  updatedAt      DateTime             @updatedAt
+  updatedAt      DateTime             @default(now())
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   campaigns    Campaign[]
@@ -1687,7 +2297,7 @@ model Campaign {
   readCount         Int                  @default(0)
   status            CampaignStatus       @default(DRAFT)
   createdAt         DateTime             @default(now())
-  updatedAt         DateTime             @updatedAt
+  updatedAt         DateTime             @default(now())
 
   organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   messageTemplate MessageTemplate? @relation(fields: [messageTemplateId], references: [id], onDelete: SetNull)
@@ -1720,7 +2330,7 @@ model WhatsAppConnection {
   connectedByUserId    String?                  @db.Uuid
   disconnectedAt       DateTime?
   createdAt            DateTime                 @default(now())
-  updatedAt            DateTime                 @updatedAt
+  updatedAt            DateTime                 @default(now())
 
   organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   templates    WhatsAppTemplate[]
@@ -1755,7 +2365,7 @@ model WhatsAppTemplate {
   lastSyncedAt     DateTime?
   createdByUserId  String?                  @db.Uuid
   createdAt        DateTime                 @default(now())
-  updatedAt        DateTime                 @updatedAt
+  updatedAt        DateTime                 @default(now())
 
   organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   connection   WhatsAppConnection? @relation(fields: [connectionId], references: [id], onDelete: SetNull)
@@ -1783,7 +2393,7 @@ model WhatsAppConsent {
   optInAt             DateTime?
   lastInboundAt       DateTime?
   createdAt           DateTime      @default(now())
-  updatedAt           DateTime      @updatedAt
+  updatedAt           DateTime      @default(now())
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   member       Member?      @relation(fields: [memberId], references: [id], onDelete: SetNull)
@@ -1830,7 +2440,7 @@ model WhatsAppMessage {
   providerResponseJson  Json?
   createdByUserId       String?                  @db.Uuid
   createdAt             DateTime                 @default(now())
-  updatedAt             DateTime                 @updatedAt
+  updatedAt             DateTime                 @default(now())
 
   organization        Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   branch              Branch?              @relation(fields: [branchId], references: [id], onDelete: SetNull)
@@ -1893,7 +2503,7 @@ model Automation {
   executionCount    Int                    @default(0)
   createdByUserId   String?                @db.Uuid
   createdAt         DateTime               @default(now())
-  updatedAt         DateTime               @updatedAt
+  updatedAt         DateTime               @default(now())
   deletedAt         DateTime?
 
   organization Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
@@ -1908,32 +2518,32 @@ model Automation {
 }
 
 model AutomationExecution {
-  id           String                    @id @default(uuid()) @db.Uuid
-  organizationId String                  @db.Uuid
-  branchId     String?                   @db.Uuid
-  automationId String                    @db.Uuid
-  memberId     String?                   @db.Uuid
-  leadId       String?                   @db.Uuid
-  membershipId String?                   @db.Uuid
-  paymentId    String?                   @db.Uuid
-  followUpId   String?                   @db.Uuid
-  trialId      String?                   @db.Uuid
-  dedupKey     String
-  status       AutomationExecutionStatus @default(PENDING)
-  scheduledFor DateTime?
-  executedAt   DateTime?
-  skipReason   String?
-  errorMessage String?
-  createdAt    DateTime                  @default(now())
-  updatedAt    DateTime                  @updatedAt
+  id             String                    @id @default(uuid()) @db.Uuid
+  organizationId String                    @db.Uuid
+  branchId       String?                   @db.Uuid
+  automationId   String                    @db.Uuid
+  memberId       String?                   @db.Uuid
+  leadId         String?                   @db.Uuid
+  membershipId   String?                   @db.Uuid
+  paymentId      String?                   @db.Uuid
+  followUpId     String?                   @db.Uuid
+  trialId        String?                   @db.Uuid
+  dedupKey       String
+  status         AutomationExecutionStatus @default(PENDING)
+  scheduledFor   DateTime?
+  executedAt     DateTime?
+  skipReason     String?
+  errorMessage   String?
+  createdAt      DateTime                  @default(now())
+  updatedAt      DateTime                  @default(now())
 
-  organization Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  branch       Branch?                 @relation(fields: [branchId], references: [id], onDelete: SetNull)
-  automation   Automation              @relation(fields: [automationId], references: [id], onDelete: Cascade)
-  member       Member?                 @relation(fields: [memberId], references: [id], onDelete: SetNull)
-  lead         Lead?                   @relation(fields: [leadId], references: [id], onDelete: SetNull)
-  messages     WhatsAppMessage[]
-  logs         AutomationLog[]
+  organization  Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch        Branch?                 @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  automation    Automation              @relation(fields: [automationId], references: [id], onDelete: Cascade)
+  member        Member?                 @relation(fields: [memberId], references: [id], onDelete: SetNull)
+  lead          Lead?                   @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  messages      WhatsAppMessage[]
+  logs          AutomationLog[]
   notifications ScheduledNotification[]
 
   @@unique([organizationId, dedupKey])
@@ -1980,7 +2590,7 @@ model ScheduledNotification {
   dispatchedAt          DateTime?
   cancelledAt           DateTime?
   createdAt             DateTime             @default(now())
-  updatedAt             DateTime             @updatedAt
+  updatedAt             DateTime             @default(now())
 
   organization        Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   branch              Branch?              @relation(fields: [branchId], references: [id], onDelete: SetNull)
@@ -1994,27 +2604,27 @@ model ScheduledNotification {
 }
 
 model BackgroundJobRecord {
-  id           String              @id @default(uuid()) @db.Uuid
-  organizationId String?           @db.Uuid
-  queueName    String
-  jobName      String
-  bullJobId    String?
-  dedupKey     String?
-  payloadJson  Json                @default("{}")
-  status       BackgroundJobStatus @default(QUEUED)
-  attempts     Int                 @default(0)
-  maxAttempts  Int                 @default(4)
-  delayMs      Int                 @default(0)
-  scheduledFor DateTime?
-  startedAt    DateTime?
-  completedAt  DateTime?
-  failedAt     DateTime?
-  cancelledAt  DateTime?
-  nextRetryAt  DateTime?
-  lastError    String?
-  resultJson   Json?
-  createdAt    DateTime            @default(now())
-  updatedAt    DateTime            @updatedAt
+  id             String              @id @default(uuid()) @db.Uuid
+  organizationId String?             @db.Uuid
+  queueName      String
+  jobName        String
+  bullJobId      String?
+  dedupKey       String?
+  payloadJson    Json                @default("{}")
+  status         BackgroundJobStatus @default(QUEUED)
+  attempts       Int                 @default(0)
+  maxAttempts    Int                 @default(4)
+  delayMs        Int                 @default(0)
+  scheduledFor   DateTime?
+  startedAt      DateTime?
+  completedAt    DateTime?
+  failedAt       DateTime?
+  cancelledAt    DateTime?
+  nextRetryAt    DateTime?
+  lastError      String?
+  resultJson     Json?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @default(now())
 
   organization           Organization?           @relation(fields: [organizationId], references: [id], onDelete: SetNull)
   scheduledNotifications ScheduledNotification[]
@@ -2058,7 +2668,7 @@ model Staff {
   deactivatedAt            DateTime?
   deactivationReason       String?
   createdAt                DateTime         @default(now())
-  updatedAt                DateTime         @updatedAt
+  updatedAt                DateTime         @default(now())
   deletedAt                DateTime?
 
   organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
@@ -2112,7 +2722,7 @@ model Trainer {
   status             TrainerStatus  @default(ACTIVE)
   isActive           Boolean        @default(true)
   createdAt          DateTime       @default(now())
-  updatedAt          DateTime       @updatedAt
+  updatedAt          DateTime       @default(now())
   deletedAt          DateTime?
 
   organization       Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
@@ -2150,7 +2760,7 @@ model TrainerAvailability {
   unavailableDates   String[] @default([])
   isActive           Boolean  @default(true)
   createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  updatedAt          DateTime @default(now())
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   trainer      Trainer      @relation(fields: [trainerId], references: [id], onDelete: Cascade)
@@ -2173,7 +2783,7 @@ model TrainerAssignment {
   assignedAt       DateTime         @default(now())
   unassignedAt     DateTime?
   createdAt        DateTime         @default(now())
-  updatedAt        DateTime         @updatedAt
+  updatedAt        DateTime         @default(now())
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   branch       Branch       @relation(fields: [branchId], references: [id], onDelete: Restrict)
@@ -2201,8 +2811,7 @@ model Exercise {
   isActive        Boolean      @default(true)
   createdByUserId String?      @db.Uuid
   createdAt       DateTime     @default(now())
-  updatedAt       DateTime     @updatedAt
-  deletedAt       DateTime?
+  updatedAt       DateTime     @default(now())
 
   organization     Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   workoutExercises WorkoutExercise[]
@@ -2231,7 +2840,7 @@ model WorkoutPlan {
   replacedPlanId String?      @db.Uuid
   exercisesJson  Json         @default("[]")
   createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
+  updatedAt      DateTime     @default(now())
   deletedAt      DateTime?
 
   organization Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
@@ -2256,7 +2865,7 @@ model WorkoutDay {
   focusArea      String?
   notes          String?
   createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  updatedAt      DateTime @default(now())
 
   organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   workoutPlan  WorkoutPlan       @relation(fields: [workoutPlanId], references: [id], onDelete: Cascade)
@@ -2281,7 +2890,7 @@ model WorkoutExercise {
   durationMinutes Int?
   instructions    String?
   createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  updatedAt       DateTime @default(now())
 
   organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   workoutDay   WorkoutDay        @relation(fields: [workoutDayId], references: [id], onDelete: Cascade)
@@ -2308,7 +2917,7 @@ model WorkoutPlanAssignment {
   assignedAt       DateTime         @default(now())
   replacedAt       DateTime?
   createdAt        DateTime         @default(now())
-  updatedAt        DateTime         @updatedAt
+  updatedAt        DateTime         @default(now())
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   branch       Branch       @relation(fields: [branchId], references: [id], onDelete: Restrict)
@@ -2339,7 +2948,7 @@ model WorkoutProgress {
   memberFeedback    String?
   trainerNotes      String?
   createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  updatedAt         DateTime @default(now())
 
   organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   workoutPlan     WorkoutPlan      @relation(fields: [workoutPlanId], references: [id], onDelete: Cascade)
@@ -2353,26 +2962,26 @@ model WorkoutProgress {
 }
 
 model DietPlan {
-  id           String    @id @default(uuid()) @db.Uuid
-  organizationId String  @db.Uuid
-  trainerId    String?   @db.Uuid
-  name         String
-  description  String?
-  preference   String    @default("Vegetarian")
-  goal         String
-  calories     Int       @default(2000)
-  proteinGrams Int       @default(120)
-  carbsGrams   Int       @default(200)
-  fatsGrams    Int       @default(60)
-  instructions String?
-  disclaimer   String    @default("General fitness nutrition guidance only; not a medical prescription.")
-  isTemplate   Boolean   @default(true)
-  startDate    DateTime?
-  endDate      DateTime?
-  mealsJson    Json      @default("[]")
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
-  deletedAt    DateTime?
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  trainerId      String?   @db.Uuid
+  name           String
+  description    String?
+  preference     String    @default("Vegetarian")
+  goal           String
+  calories       Int       @default(2000)
+  proteinGrams   Int       @default(120)
+  carbsGrams     Int       @default(200)
+  fatsGrams      Int       @default(60)
+  instructions   String?
+  disclaimer     String    @default("General fitness nutrition guidance only; not a medical prescription.")
+  isTemplate     Boolean   @default(true)
+  startDate      DateTime?
+  endDate        DateTime?
+  mealsJson      Json      @default("[]")
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @default(now())
+  deletedAt      DateTime?
 
   organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   trainer      Trainer?             @relation(fields: [trainerId], references: [id], onDelete: SetNull)
@@ -2392,7 +3001,7 @@ model DietMeal {
   orderIndex     Int      @default(0)
   notes          String?
   createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  updatedAt      DateTime @default(now())
 
   organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   dietPlan     DietPlan       @relation(fields: [dietPlanId], references: [id], onDelete: Cascade)
@@ -2414,7 +3023,7 @@ model DietFoodItem {
   fatsGrams      Decimal  @default(0) @db.Decimal(6, 2)
   notes          String?
   createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  updatedAt      DateTime @default(now())
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   dietMeal     DietMeal     @relation(fields: [dietMealId], references: [id], onDelete: Cascade)
@@ -2438,7 +3047,7 @@ model DietPlanAssignment {
   assignedAt       DateTime         @default(now())
   replacedAt       DateTime?
   createdAt        DateTime         @default(now())
-  updatedAt        DateTime         @updatedAt
+  updatedAt        DateTime         @default(now())
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   branch       Branch       @relation(fields: [branchId], references: [id], onDelete: Restrict)
@@ -2475,7 +3084,7 @@ model FitnessAssessment {
   isSensitive      Boolean      @default(false)
   recordedByUserId String?      @db.Uuid
   createdAt        DateTime     @default(now())
-  updatedAt        DateTime     @updatedAt
+  updatedAt        DateTime     @default(now())
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   member       Member       @relation(fields: [memberId], references: [id], onDelete: Cascade)
@@ -2505,7 +3114,7 @@ model Class {
   allowAllActiveMemberships Boolean      @default(true)
   isActive                  Boolean      @default(true)
   createdAt                 DateTime     @default(now())
-  updatedAt                 DateTime     @updatedAt
+  updatedAt                 DateTime     @default(now())
   deletedAt                 DateTime?
 
   organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
@@ -2533,7 +3142,7 @@ model ClassSession {
   cancelledAt        DateTime?
   status             ClassStatus @default(SCHEDULED)
   createdAt          DateTime    @default(now())
-  updatedAt          DateTime    @updatedAt
+  updatedAt          DateTime    @default(now())
 
   organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   branch       Branch            @relation(fields: [branchId], references: [id], onDelete: Restrict)
@@ -2562,7 +3171,7 @@ model ClassBooking {
   cancelledAt            DateTime?
   cancelReason           String?
   createdAt              DateTime           @default(now())
-  updatedAt              DateTime           @updatedAt
+  updatedAt              DateTime           @default(now())
 
   organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   classSession ClassSession     @relation(fields: [classSessionId], references: [id], onDelete: Cascade)
@@ -2587,7 +3196,7 @@ model ClassAttendance {
   markedByUserId String?               @db.Uuid
   notes          String?
   createdAt      DateTime              @default(now())
-  updatedAt      DateTime              @updatedAt
+  updatedAt      DateTime              @default(now())
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   branch       Branch       @relation(fields: [branchId], references: [id], onDelete: Restrict)
@@ -2601,7 +3210,7 @@ model ClassAttendance {
 }
 
 // -----------------------------------------------------------------------------
-// EXPENSES, INVENTORY, EQUIPMENT & NOTIFICATIONS
+// STEP 24 – AI INTELLIGENCE, CHURN, FORECASTING & RECOMMENDATIONS
 // -----------------------------------------------------------------------------
 
 model Expense {
@@ -2693,10 +3302,6 @@ model Notification {
   @@map("notifications")
 }
 
-// -----------------------------------------------------------------------------
-// STEP 24 – AI INTELLIGENCE, CHURN, FORECASTING & RECOMMENDATIONS
-// -----------------------------------------------------------------------------
-
 model AIConversation {
   id             String    @id @default(uuid()) @db.Uuid
   organizationId String    @db.Uuid
@@ -2704,7 +3309,7 @@ model AIConversation {
   userId         String    @db.Uuid
   title          String
   createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  updatedAt      DateTime  @default(now())
   deletedAt      DateTime?
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
@@ -2818,7 +3423,7 @@ model AIRecommendation {
   dismissedAt           DateTime?
   actedByUserId         String?                @db.Uuid
   createdAt             DateTime               @default(now())
-  updatedAt             DateTime               @updatedAt
+  updatedAt             DateTime               @default(now())
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   branch       Branch?      @relation(fields: [branchId], references: [id], onDelete: SetNull)

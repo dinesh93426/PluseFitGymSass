@@ -7,6 +7,7 @@ import {
 } from "../../middleware/auth";
 import { validateRequest } from "../../middleware/validateRequest";
 import { sendSuccess } from "../../utils/apiResponse";
+import { requireFeature } from "../saas/entitlements.service";
 import * as fitnessService from "./fitness.service";
 import {
   assignDietPlanSchema,
@@ -19,7 +20,7 @@ import {
 const router = Router();
 const idParamSchema = z.object({ id: z.string().uuid() });
 
-router.use(authenticate, requireOrganization);
+router.use(authenticate, requireOrganization, requireFeature("workoutDiet"));
 
 router.post(
   "/",

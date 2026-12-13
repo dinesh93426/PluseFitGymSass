@@ -1,0 +1,117 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { LockKeyhole, ShieldCheck } from "lucide-react";
+import { FormEvent, useEffect, useState } from "react";
+import { useAdminAuth } from "@/auth/admin-auth-provider";
+import { PrimaryButton, TextInput } from "@/components/admin-ui";
+
+export default function AdminLoginPage() {
+  const router = useRouter();
+  const { login } = useAdminAuth();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      if (new URLSearchParams(window.location.search).get("reset") === "success") {
+        setNotice("Password reset successfully. Sign in with your new password.");
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setError("");
+    setSubmitting(true);
+    try {
+      const signedInUser = await login(email.trim(), password);
+      router.replace(signedInUser.mustChangePassword ? "/change-password" : "/");
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Could not sign in.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-[#f5f8f6] p-5">
+      <div className="grid w-full max-w-[980px] overflow-hidden rounded-[28px] border bg-white shadow-[0_28px_90px_rgba(27,74,73,0.12)] md:grid-cols-[0.95fr_1.05fr]">
+        <div className="relative hidden flex-col justify-between overflow-hidden bg-[#075c59] p-10 text-white md:flex">
+          <div className="absolute -right-20 -top-20 h-72 w-72 rounded-full border-[42px] border-white/5" />
+          <div className="absolute -bottom-28 -left-20 h-80 w-80 rounded-full bg-[#1a8b7b]/40 blur-2xl" />
+          <div className="relative flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-lg font-bold text-[#087c78]">F</div>
+            <div>
+              <p className="font-bold">FitBoat</p>
+              <p className="text-xs text-[#b8ded5]">Platform administration</p>
+            </div>
+          </div>
+          <div className="relative max-w-sm">
+            <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-white/10">
+              <ShieldCheck size={24} className="text-[#b8eadb]" />
+            </div>
+            <h1 className="text-3xl font-semibold leading-tight">A separate control plane for the FitBoat platform.</h1>
+            <p className="mt-4 text-sm leading-6 text-[#c4e0db]">
+              Manage gym organizations, plans, subscriptions, credits, and internal administrator access.
+            </p>
+          </div>
+          <p className="relative text-[11px] text-[#b8ded5]">Authorized FitBoat personnel only</p>
+        </div>
+
+        <div className="p-7 sm:p-10 md:p-12">
+          <div className="mb-8">
+            <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-[#e8f7f4] text-[#087c78] md:hidden">
+              <LockKeyhole size={21} />
+            </div>
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#087c78]">Secure admin sign-in</p>
+            <h2 className="mt-2 text-2xl font-bold tracking-tight text-[#173f40]">Welcome back</h2>
+            <p className="mt-1 text-sm text-[#7b8d8e]">Use your provisioned FitBoat admin account.</p>
+          </div>
+
+          <form onSubmit={(event) => void submit(event)} className="space-y-5">
+            <label className="block space-y-1.5">
+              <span className="text-xs font-medium text-[#607779]">Admin email</span>
+              <TextInput
+                type="email"
+                autoComplete="username"
+                required
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                placeholder="name@fitboat.com"
+              />
+            </label>
+            <label className="block space-y-1.5">
+              <span className="text-xs font-medium text-[#607779]">Password</span>
+              <TextInput
+                type="password"
+                autoComplete="current-password"
+                required
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                placeholder="Enter your password"
+              />
+            </label>
+            {notice && <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs text-emerald-800">{notice}</p>}
+            {error && <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs text-rose-800">{error}</p>}
+            <PrimaryButton type="submit" disabled={submitting}>
+              {submitting ? "Signing in…" : "Sign in to FitBoat Admin"}
+            </PrimaryButton>
+          </form>
+
+          <div className="mt-6 flex items-center justify-between border-t pt-5 text-xs">
+            <span className="text-[#93a1a1]">Separate from the Gym Owner Portal</span>
+            <Link href="/forgot-password" className="font-semibold text-[#087c78] hover:underline">
+              Forgot password?
+            </Link>
+          </div>
+        </div>
+      </div>
+    </main>
+  );
+}

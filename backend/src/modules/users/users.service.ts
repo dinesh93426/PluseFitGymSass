@@ -16,7 +16,7 @@ type UpdateUserInput = z.infer<typeof updateUserSchema>;
 
 function serializeUser(u: {
   id: string;
-  organizationId: string;
+  organizationId: string | null;
   fullName: string;
   email: string;
   phone: string | null;
@@ -90,6 +90,9 @@ export async function createUser(
   });
   if (roles.length !== input.roleSlugs.length) {
     throw new AppError("One or more specified roles do not exist in your organization", 400);
+  }
+  if (roles.some((role) => role.slug === SYSTEM_ROLE_SLUGS.SUPER_ADMIN)) {
+    throw new AppError("Platform administrator access can only be provisioned from the FitBoat Admin Portal", 403);
   }
 
   const callerRank = getHighestRoleRank(caller.roles);
@@ -194,6 +197,9 @@ export async function updateUser(
     });
     if (found.length !== input.roleSlugs.length) {
       throw new AppError("Invalid role slug(s) for organization", 400);
+    }
+    if (found.some((role) => role.slug === SYSTEM_ROLE_SLUGS.SUPER_ADMIN)) {
+      throw new AppError("Platform administrator access can only be provisioned from the FitBoat Admin Portal", 403);
     }
     for (const r of found) {
       const rank = ROLE_RANK[r.slug] ?? 40;
@@ -437,8 +443,7 @@ export async function updateRolePermissions(
   }
 
   const isCallerOwner =
-    caller.roles.includes(SYSTEM_ROLE_SLUGS.GYM_OWNER) ||
-    caller.roles.includes(SYSTEM_ROLE_SLUGS.SUPER_ADMIN);
+    caller.roles.includes(SYSTEM_ROLE_SLUGS.GYM_OWNER);
   if (!isCallerOwner) {
     for (const p of perms) {
       if (!caller.permissions.includes(p.code)) {

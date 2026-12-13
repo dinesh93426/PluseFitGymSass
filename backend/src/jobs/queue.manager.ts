@@ -14,6 +14,8 @@ export const QUEUE_NAMES = {
   AUTOMATION_EXECUTION: "automation-execution",
   FAILED_MESSAGE_RETRIES: "failed-message-retries",
   AI_INSIGHTS: "ai-insights",
+  SAAS_LIFECYCLE: "saas-lifecycle",
+  CREDIT_MAINTENANCE: "credit-maintenance",
 } as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];

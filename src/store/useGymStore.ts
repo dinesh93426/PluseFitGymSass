@@ -1,7 +1,6 @@
 "use client";
 
 import { create } from "zustand";
-import { generateSimulatedCopilotReply } from "@/components/ai/ai-engine";
 import { useAuthStore } from "@/store/useAuthStore";
 import {
   mapAiRecommendation,
@@ -105,65 +104,15 @@ import {
   WorkoutPlan,
 } from "@/types/gym";
 import {
-  INITIAL_BRANCHES,
   INITIAL_BUSINESS_SETTINGS,
-  INITIAL_EXPORT_HISTORY,
-  INITIAL_GYMS,
   INITIAL_INTEGRATIONS,
   INITIAL_ROLE_PERMISSIONS,
-  INITIAL_USERS,
 } from "@/data/gyms-and-branches";
+import { INITIAL_CLASS_SETTINGS } from "@/data/operations";
 import {
-  INITIAL_FREEZE_HISTORY,
-  INITIAL_MEMBERS,
-  INITIAL_PLANS,
-  INITIAL_TRANSFER_HISTORY,
-} from "@/data/members-and-plans";
-import {
-  INITIAL_ATTENDANCE,
-  INITIAL_CLASS_BOOKINGS,
-  INITIAL_CLASS_SETTINGS,
-  INITIAL_CLASSES,
-  INITIAL_DEVICES,
-  INITIAL_FOLLOWUPS,
-  INITIAL_LEADS,
-  INITIAL_TRIAL_BOOKINGS,
-} from "@/data/operations";
-import {
-  INITIAL_EQUIPMENT,
-  INITIAL_EXPENSES,
-  INITIAL_INVENTORY,
-  INITIAL_INVOICES,
-  INITIAL_MAINTENANCE_RECORDS,
-  INITIAL_PAYMENTS,
-  INITIAL_PAYROLL,
-  INITIAL_REFUNDS,
-  INITIAL_STAFF,
-  INITIAL_STAFF_ATTENDANCE,
-  INITIAL_STOCK_MOVEMENTS,
-  INITIAL_TRAINERS,
-  INITIAL_TRAINER_SESSIONS,
-} from "@/data/finance-and-team";
-import {
-  INITIAL_AI_AUTOMATION_SUGGESTIONS,
-  INITIAL_AI_CHAT,
-  INITIAL_AI_RECOMMENDATIONS,
   INITIAL_AI_SETTINGS,
-  INITIAL_AUDIENCE_SEGMENTS,
-  INITIAL_CAMPAIGNS,
   INITIAL_COMM_SETTINGS,
-  INITIAL_DIET_PLANS,
-  INITIAL_EXERCISES,
-  INITIAL_FITNESS_ASSESSMENTS,
-  INITIAL_FITNESS_GOALS,
-  INITIAL_LEAKAGE,
-  INITIAL_NOTIFICATIONS,
-  INITIAL_OPTOUTS,
-  INITIAL_WA_AUTOMATIONS,
-  INITIAL_WA_LOGS,
-  INITIAL_WA_TEMPLATES,
-  INITIAL_WORKOUT_ASSIGNMENTS,
-  INITIAL_WORKOUT_PLANS,
+  INITIAL_AI_CHAT,
 } from "@/data/engagement-fitness-ai";
 
 interface GymState {
@@ -454,7 +403,7 @@ interface GymState {
   toggleGoalMilestone: (goalId: string, milestoneId: string) => void;
 
   // AI & Notifications
-  sendAiMessage: (prompt: string) => void;
+  sendAiMessage: (prompt: string) => Promise<void>;
   clearAiChat: () => void;
   resolveLeakageItem: (id: string, status: "Recovered" | "Dismissed") => void;
   assignLeakageStaff: (id: string, staffName: string) => void;
@@ -502,20 +451,20 @@ interface GymState {
 const uid = (prefix: string) => `${prefix}-${Math.random().toString(36).slice(2, 8)}`;
 
 export const useGymStore = create<GymState>((set, get) => ({
-  gyms: INITIAL_GYMS,
-  branches: INITIAL_BRANCHES,
-  activeGymId: "gym-1",
+  gyms: [],
+  branches: [],
+  activeGymId: "",
   activeBranchId: "all",
   activeRole: "Owner",
   sidebarCollapsed: false,
   mobileNavOpen: false,
   commandSearchOpen: false,
 
-  members: INITIAL_MEMBERS,
-  plans: INITIAL_PLANS,
-  freezeHistory: INITIAL_FREEZE_HISTORY,
-  transferHistory: INITIAL_TRANSFER_HISTORY,
-  attendance: INITIAL_ATTENDANCE,
+  members: [],
+  plans: [],
+  freezeHistory: [],
+  transferHistory: [],
+  attendance: [],
   attendanceSettings: {
     openTime: "05:30",
     closeTime: "22:30",
@@ -532,13 +481,13 @@ export const useGymStore = create<GymState>((set, get) => ({
     notifyOnInactiveDays: 7,
   },
   contactedInactiveIds: [],
-  devices: INITIAL_DEVICES,
-  classes: INITIAL_CLASSES,
-  classBookings: INITIAL_CLASS_BOOKINGS,
+  devices: [],
+  classes: [],
+  classBookings: [],
   classSettings: INITIAL_CLASS_SETTINGS,
-  leads: INITIAL_LEADS,
-  followUps: INITIAL_FOLLOWUPS,
-  trialBookings: INITIAL_TRIAL_BOOKINGS,
+  leads: [],
+  followUps: [],
+  trialBookings: [],
   crmSettings: {
     autoAssignRoundRobin: true,
     duplicateCheckPhone: true,
@@ -550,23 +499,23 @@ export const useGymStore = create<GymState>((set, get) => ({
     enabledSources: ["Website", "Walk-in", "Instagram", "Facebook", "Google", "Referral", "WhatsApp", "Advertisement", "Other"],
     enabledStatuses: ["New", "Contacted", "Interested", "Trial Scheduled", "Trial Completed", "Negotiation", "Converted", "Lost"],
   },
-  payments: INITIAL_PAYMENTS,
-  invoices: INITIAL_INVOICES,
-  refunds: INITIAL_REFUNDS,
-  expenses: INITIAL_EXPENSES,
-  waAutomations: INITIAL_WA_AUTOMATIONS,
-  waTemplates: INITIAL_WA_TEMPLATES,
-  waCampaigns: INITIAL_CAMPAIGNS,
-  waLogs: INITIAL_WA_LOGS,
-  audienceSegments: INITIAL_AUDIENCE_SEGMENTS,
-  optOuts: INITIAL_OPTOUTS,
+  payments: [],
+  invoices: [],
+  refunds: [],
+  expenses: [],
+  waAutomations: [],
+  waTemplates: [],
+  waCampaigns: [],
+  waLogs: [],
+  audienceSegments: [],
+  optOuts: [],
   commSettings: INITIAL_COMM_SETTINGS,
-  trainers: INITIAL_TRAINERS,
-  staff: INITIAL_STAFF,
-  trainerSessions: INITIAL_TRAINER_SESSIONS,
-  staffAttendance: INITIAL_STAFF_ATTENDANCE,
-  payroll: INITIAL_PAYROLL,
-  exercises: INITIAL_EXERCISES,
+  trainers: [],
+  staff: [],
+  trainerSessions: [],
+  staffAttendance: [],
+  payroll: [],
+  exercises: [],
   customExerciseCategories: [
     "Chest",
     "Back",
@@ -578,41 +527,30 @@ export const useGymStore = create<GymState>((set, get) => ({
     "Full Body",
     "Functional Training",
   ],
-  workoutPlans: INITIAL_WORKOUT_PLANS,
-  workoutAssignments: INITIAL_WORKOUT_ASSIGNMENTS,
-  dietPlans: INITIAL_DIET_PLANS,
-  fitnessAssessments: INITIAL_FITNESS_ASSESSMENTS,
-  fitnessGoals: INITIAL_FITNESS_GOALS,
-  notifications: INITIAL_NOTIFICATIONS,
-  leakageItems: INITIAL_LEAKAGE,
-  aiRecommendations: INITIAL_AI_RECOMMENDATIONS,
-  aiAutomationSuggestions: INITIAL_AI_AUTOMATION_SUGGESTIONS,
+  workoutPlans: [],
+  workoutAssignments: [],
+  dietPlans: [],
+  fitnessAssessments: [],
+  fitnessGoals: [],
+  notifications: [],
+  leakageItems: [],
+  aiRecommendations: [],
+  aiAutomationSuggestions: [],
   aiSettings: INITIAL_AI_SETTINGS,
-  users: INITIAL_USERS,
+  users: [],
   integrations: INITIAL_INTEGRATIONS,
-  inventory: INITIAL_INVENTORY,
-  stockMovements: INITIAL_STOCK_MOVEMENTS,
-  equipment: INITIAL_EQUIPMENT,
-  maintenanceLogs: INITIAL_MAINTENANCE_RECORDS,
+  inventory: [],
+  stockMovements: [],
+  equipment: [],
+  maintenanceLogs: [],
   rolePermissions: INITIAL_ROLE_PERMISSIONS,
   businessSettings: INITIAL_BUSINESS_SETTINGS,
-  exportHistory: INITIAL_EXPORT_HISTORY,
-  aiChat: INITIAL_AI_CHAT,
+  exportHistory: [],
+  aiChat: [],
   portalMemberId: null,
-  memberWorkoutCompletions: [
-    { id: "mwc-1", memberId: "mem-1", planName: "Hypertrophy Push-Pull-Legs (5 Day)", dayLabel: "Day 1 - Push", completedAt: "2026-12-09 07:45 AM" },
-    { id: "mwc-2", memberId: "mem-1", planName: "Hypertrophy Push-Pull-Legs (5 Day)", dayLabel: "Day 2 - Pull", completedAt: "2026-12-10 07:50 AM" },
-  ],
+  memberWorkoutCompletions: [],
   memberRenewalRequests: [],
-  memberNotifItems: [
-    { id: "mn-1", memberId: "mem-1", type: "Class", title: "Class Booking Confirmed", body: "Your spot for Barbell Strength Training on 12 Dec at 08:00 AM is confirmed.", timestamp: "2 hrs ago", read: false },
-    { id: "mn-2", memberId: "mem-1", type: "Workout", title: "Today's Workout Ready", body: "Day 3 - Legs (Barbell Back Squat & RDL) is scheduled with Coach Vikramjeet.", timestamp: "5 hrs ago", read: false },
-    { id: "mn-3", memberId: "mem-1", type: "Trainer", title: "Coach Feedback Logged", body: "Vikramjeet Singh updated your December fitness assessment observations.", timestamp: "2 days ago", read: true },
-    { id: "mn-4", memberId: "mem-1", type: "Announcement", title: "Holiday Floor Hours", body: "Indiranagar Flagship remains open 6 AM – 9 PM all week.", timestamp: "4 days ago", read: true },
-    { id: "mn-5", memberId: "mem-1", type: "Promo", title: "Bring-a-Buddy Weekend Pass", body: "Invite a friend for a complimentary InBody scan this Sunday.", timestamp: "5 days ago", read: true },
-    { id: "mn-6", memberId: "mem-2", type: "Expiry", title: "Membership Expiring Soon", body: "Your Quarterly Pro plan expires on 18 Dec 2026. Request renewal early.", timestamp: "1 hr ago", read: false },
-    { id: "mn-7", memberId: "mem-11", type: "Payment", title: "Pending Fee Reminder", body: "₹2,999 invoice is overdue at Bandra West Club.", timestamp: "3 hrs ago", read: false },
-  ],
+  memberNotifItems: [],
 
   setActiveGym: (gymId) => set({ activeGymId: gymId, activeBranchId: "all" }),
   setActiveBranch: (branchId) => set({ activeBranchId: branchId }),
@@ -3209,39 +3147,28 @@ export const useGymStore = create<GymState>((set, get) => ({
       }),
     })),
 
-  sendAiMessage: (prompt) => {
+  sendAiMessage: async (prompt) => {
     const state = get();
-    const gymName = state.gyms.find((g) => g.id === state.activeGymId)?.name ?? "PulseFit Gym";
-    const { content, metrics } = generateSimulatedCopilotReply(prompt, {
-      activeGymName: gymName,
-      members: state.members.filter((m) => m.gymId === state.activeGymId),
-      plans: state.plans.filter((p) => p.gymId === state.activeGymId),
-      payments: state.payments.filter((p) => p.gymId === state.activeGymId),
-      leads: state.leads.filter((l) => l.gymId === state.activeGymId),
-      trainers: state.trainers.filter((t) => t.gymId === state.activeGymId),
-      classes: state.classes.filter((c) => c.gymId === state.activeGymId),
-      classBookings: state.classBookings.filter((b) => b.gymId === state.activeGymId),
-      attendance: state.attendance.filter((a) => a.gymId === state.activeGymId),
-      leakageItems: state.leakageItems.filter((l) => l.gymId === state.activeGymId),
-    });
-
     const userMsg: AIChatMessage = {
       id: uid("ai"),
       role: "user",
       content: prompt,
       timestamp: new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }),
     };
-    const assistantMsg: AIChatMessage = {
-      id: uid("ai"),
-      role: "assistant",
-      content,
-      timestamp: new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }),
-      metrics,
-    };
+    set((current) => ({ aiChat: [...current.aiChat, userMsg] }));
 
-    set((s) => ({
-      aiChat: [...s.aiChat, userMsg, assistantMsg],
-    }));
+    const response = await aiService.chat({
+      message: prompt,
+      branchId: state.activeBranchId === "all" ? undefined : state.activeBranchId,
+    });
+    const assistantMsg: AIChatMessage = {
+      id: response.assistantMessageId,
+      role: "assistant",
+      content: response.reply,
+      timestamp: new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }),
+      metrics: [{ label: "Model", value: response.model }, { label: "Tokens", value: String(response.usage.totalTokens) }],
+    };
+    set((current) => ({ aiChat: [...current.aiChat, assistantMsg] }));
   },
 
   clearAiChat: () => set({ aiChat: INITIAL_AI_CHAT }),

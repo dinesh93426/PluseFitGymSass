@@ -14,12 +14,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SelectField } from "@/components/ui/select";
 import { toast } from "sonner";
 
-const DEMO_LOGIN_HISTORY = [
-  { id: "lh-1", device: "Chrome on Windows 11", location: "Bengaluru, IN", ip: "49.205.•••.12", time: "Today, 09:42 AM", status: "Success" },
-  { id: "lh-2", device: "Safari on iPhone 15 Pro", location: "Bengaluru, IN", ip: "49.205.•••.18", time: "Yesterday, 07:15 PM", status: "Success" },
-  { id: "lh-3", device: "Edge on MacBook Pro", location: "Mumbai, IN", ip: "103.88.•••.41", time: "09 Dec 2026, 02:10 PM", status: "Success" },
-];
-
 export function BusinessSettingsTabs() {
   const { activeGym } = useTenantContext();
   const updateGymProfile = useGymStore((s) => s.updateGymProfile);
@@ -436,15 +430,6 @@ export function BusinessSettingsTabs() {
                       Revoke
                     </Button>
                   )}
-                </div>
-              ))}
-            </div>
-            <div className="border-t border-[#EEF2EA] pt-3 space-y-2">
-              <p className="text-xs font-medium text-[#84918D]">Recent Login History (Demo)</p>
-              {DEMO_LOGIN_HISTORY.map((lh) => (
-                <div key={lh.id} className="flex items-center justify-between text-xs text-[#84918D]">
-                  <span>{lh.device} · {lh.location} ({lh.ip})</span>
-                  <span className="text-[#84918D]">{lh.time}</span>
                 </div>
               ))}
             </div>

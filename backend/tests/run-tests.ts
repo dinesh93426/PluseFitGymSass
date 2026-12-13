@@ -40,6 +40,7 @@ const res = spawnSync(
     "tests/whatsapp-automation.test.ts",
     "tests/staff-fitness-classes.test.ts",
     "tests/ai-analytics.test.ts",
+    "tests/pilot-launch.test.ts",
   ],
   {
     stdio: "inherit",

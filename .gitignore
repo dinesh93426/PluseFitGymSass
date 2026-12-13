@@ -15,10 +15,12 @@
 
 # next.js
 /.next/
+/super-admin/.next/
 /out/
 
 # production
 /build
+/super-admin/node_modules/
 
 # misc
 .DS_Store

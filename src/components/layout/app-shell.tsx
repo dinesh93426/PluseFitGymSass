@@ -7,6 +7,8 @@ import { TopNav } from "./top-nav";
 import { CommandSearch } from "./command-search";
 import { useAuthStore } from "@/store/useAuthStore";
 import { useGymStore } from "@/store/useGymStore";
+import { AppErrorBoundary } from "@/components/shared/error-boundary";
+import { installGlobalFrontendErrorListeners } from "@/lib/monitoring";
 
 const PUBLIC_AUTH_ROUTES = [
   "/login",
@@ -15,6 +17,9 @@ const PUBLIC_AUTH_ROUTES = [
   "/reset-password",
   "/verify-email",
   "/portal",
+  "/privacy",
+  "/terms",
+  "/pricing",
 ];
 
 function AppShellContent({ children }: { children: React.ReactNode }) {
@@ -28,6 +33,10 @@ function AppShellContent({ children }: { children: React.ReactNode }) {
   const bootstrapSession = useAuthStore((s) => s.bootstrapSession);
   const canAccessRoute = useAuthStore((s) => s.canAccessRoute);
   const hydrateFromBackend = useGymStore((s) => s.hydrateFromBackend);
+
+  useEffect(() => {
+    installGlobalFrontendErrorListeners();
+  }, []);
 
   useEffect(() => {
     if (isPublicRoute) return;
@@ -83,7 +92,7 @@ function AppShellContent({ children }: { children: React.ReactNode }) {
           <div className="mx-auto max-w-[1440px] space-y-6">
             <Suspense fallback={<div className="h-64 animate-pulse rounded-2xl bg-white border border-[#E4EAE5]" />}>
               {routeAllowed ? (
-                children
+                <AppErrorBoundary>{children}</AppErrorBoundary>
               ) : (
                 <div className="rounded-2xl border border-[#E4EAE5] bg-white p-8 text-center shadow-sm">
                   <h2 className="text-lg font-semibold text-[#202C2B]">Access Restricted</h2>

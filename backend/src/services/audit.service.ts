@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "../config/database";
 
 export async function recordAuditLog(params: {
-  organizationId: string;
+  organizationId?: string | null;
   actorUserId?: string | null;
   action: string;
   targetType: string;
@@ -11,6 +11,20 @@ export async function recordAuditLog(params: {
   ipAddress?: string | null;
 }) {
   try {
+    if (!params.organizationId) {
+      await prisma.platformAuditLog.create({
+        data: {
+          actorUserId: params.actorUserId ?? null,
+          action: params.action,
+          targetType: params.targetType,
+          targetId: params.targetId ?? null,
+          metadata: params.metadata,
+          ipAddress: params.ipAddress ?? null,
+        },
+      });
+      return;
+    }
+
     await prisma.auditLog.create({
       data: {
         organizationId: params.organizationId,

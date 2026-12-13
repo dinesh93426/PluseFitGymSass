@@ -197,8 +197,8 @@ export function GstFinancialReportsView({
       ["Metric", "Value (INR)", "Note"],
       ["Gross Revenue (Demo)", grossRevenue, period.toUpperCase()],
       ["Taxable Value (Excl. GST)", taxableAmount, "SAC 999723"],
-      ["CGST @ 9%", Math.round(gstCollected / 2), "Demo Tax Data"],
-      ["SGST @ 9%", gstCollected - Math.round(gstCollected / 2), "Demo Tax Data"],
+      ["CGST @ 9%", Math.round(gstCollected / 2), "Calculated GST"],
+      ["SGST @ 9%", gstCollected - Math.round(gstCollected / 2), "Calculated GST"],
       ["Outstanding Dues", outstandingDues, "Pending + Overdue"],
       ["Simulated Refunds", refundTotal, `${refunds.length} record(s)`],
     ];
@@ -218,7 +218,7 @@ export function GstFinancialReportsView({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="inline-flex items-center gap-2 rounded-lg border border-[#F2D77A] bg-[#FAF3D4] px-3 py-1.5 text-xs text-[#B45309]">
           <Info className="h-3.5 w-3.5 shrink-0" />
-          <span>Demo Tax Data — Realistic Indian GST (18% = 9% CGST + 9% SGST) sample figures</span>
+          <span>GST report · 18% GST shown as 9% CGST and 9% SGST</span>
         </div>
         <div className="flex items-center gap-2">
           <SelectField

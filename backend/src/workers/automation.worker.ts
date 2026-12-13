@@ -14,6 +14,8 @@ import {
   getSharedRedisConnection,
 } from "../jobs/redis";
 import { runScheduledAiInsightJob } from "../modules/ai/ai.insights.service";
+import { runSubscriptionLifecycleSweep } from "../modules/saas/lifecycle.service";
+import { runCreditMaintenanceSweep } from "../modules/platform-admin/credits.service";
 import { TriggerAiJobInput } from "../modules/ai/ai.validation";
 import {
   processAutomationExecutionJob,
@@ -128,6 +130,18 @@ const aiInsightsWorker = new Worker(
   { connection, prefix: env.QUEUE_PREFIX, concurrency: 2 }
 );
 
+const saasLifecycleWorker = new Worker(
+  QUEUE_NAMES.SAAS_LIFECYCLE,
+  async () => runSubscriptionLifecycleSweep(),
+  { connection, prefix: env.QUEUE_PREFIX, concurrency: 1 }
+);
+
+const creditMaintenanceWorker = new Worker(
+  QUEUE_NAMES.CREDIT_MAINTENANCE,
+  async () => runCreditMaintenanceSweep(),
+  { connection, prefix: env.QUEUE_PREFIX, concurrency: 1 }
+);
+
 workers.push(
   executionWorker,
   scheduledRemindersWorker,
@@ -135,7 +149,9 @@ workers.push(
   paymentDueWorker,
   birthdayWorker,
   leadFollowUpWorker,
-  aiInsightsWorker
+  aiInsightsWorker,
+  saasLifecycleWorker,
+  creditMaintenanceWorker
 );
 
 for (const w of workers) {
@@ -155,6 +171,8 @@ async function registerRecurringSchedulers() {
     { queue: QUEUE_NAMES.LEAD_FOLLOWUPS, jobName: "hourly-lead-followup-sweep", pattern: "*/30 * * * *" },
     { queue: QUEUE_NAMES.AI_INSIGHTS, jobName: "daily-ai-summary-and-insights", pattern: "0 7 * * *" },
     { queue: QUEUE_NAMES.AI_INSIGHTS, jobName: "daily-churn-risk-refresh", pattern: "0 2 * * *" },
+    { queue: QUEUE_NAMES.SAAS_LIFECYCLE, jobName: "saas-subscription-lifecycle-sweep", pattern: "*/30 * * * *" },
+    { queue: QUEUE_NAMES.CREDIT_MAINTENANCE, jobName: "credit-expiry-and-reservation-sweep", pattern: "*/15 * * * *" },
   ];
 
   for (const s of schedulers) {
@@ -167,7 +185,7 @@ async function registerRecurringSchedulers() {
 void registerRecurringSchedulers()
   .then(() => {
     console.log(
-      `[AUTOMATION_WORKER] Active on 7 queues & recurring schedulers registered (concurrency=${env.WORKER_CONCURRENCY})`
+      `[AUTOMATION_WORKER] Active on ${workers.length} queues & recurring schedulers registered (concurrency=${env.WORKER_CONCURRENCY})`
     );
   })
   .catch((err) => {

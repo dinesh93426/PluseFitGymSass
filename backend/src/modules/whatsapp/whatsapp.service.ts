@@ -22,6 +22,11 @@ import { AuthenticatedContext } from "../../middleware/tenantContext";
 import { recordAuditLog } from "../../services/audit.service";
 import { AppError } from "../../utils/apiResponse";
 import {
+  finalizeCreditReservation,
+  releaseCreditReservation,
+  reserveCredits,
+} from "../platform-admin/credits.service";
+import {
   decryptSecret,
   encryptSecret,
   maskSecret,
@@ -749,47 +754,72 @@ export async function queueWhatsAppMessage(
   const delayMs = Math.max(0, scheduledFor.getTime() - Date.now());
   const initialStatus: WhatsAppMessageStatus =
     delayMs > 0 ? WhatsAppMessageStatus.SCHEDULED : WhatsAppMessageStatus.QUEUED;
-
-  const message = await prisma.whatsAppMessage.create({
-    data: {
-      organizationId: caller.organizationId,
-      branchId: resolvedBranchId,
-      connectionId: conn.id,
-      templateId: template?.id ?? null,
-      automationExecutionId: internalContext?.automationExecutionId ?? null,
-      memberId: input.memberId ?? null,
-      leadId: input.leadId ?? null,
-      direction: WhatsAppMessageDirection.OUTBOUND,
-      messageType: input.messageType,
-      recipientPhone,
-      senderPhone: conn.displayPhoneNumber,
-      textBody: input.textBody ?? template?.bodyText ?? null,
-      templateName: template?.name ?? null,
-      templateParamsJson: input.templateParameters,
-      mediaUrl: input.mediaUrl ?? null,
-      mediaCaption: input.mediaCaption ?? null,
-      idempotencyKey: input.idempotencyKey ?? null,
-      dedupKey: internalContext?.dedupKey ?? null,
-      status: initialStatus,
-      scheduledFor,
-      createdByUserId:
-        caller.userId === "00000000-0000-0000-0000-000000000000" ? null : caller.userId,
-    },
-  });
-
-  const job = await enqueueBackgroundJob({
-    queueName: QUEUE_NAMES.WHATSAPP_DELIVERY,
-    jobName: "deliver-whatsapp-message",
+  const messageId = crypto.randomUUID();
+  const creditReservation = await reserveCredits({
     organizationId: caller.organizationId,
-    dedupKey: internalContext?.dedupKey ?? `wa-msg:${message.id}`,
-    payload: {
-      organizationId: caller.organizationId,
-      whatsappMessageId: message.id,
-    },
-    delayMs,
-    maxAttempts: 4,
-    backoffDelayMs: 60000,
+    featureCode: "WHATSAPP_MESSAGE",
+    usageUnits: 1,
+    idempotencyKey: `whatsapp-message:${messageId}`,
+    expiresAt: new Date(scheduledFor.getTime() + 7 * 86400000),
   });
+
+  let message: Awaited<ReturnType<typeof prisma.whatsAppMessage.create>>;
+  let job: Awaited<ReturnType<typeof enqueueBackgroundJob>>;
+  try {
+    message = await prisma.whatsAppMessage.create({
+      data: {
+        id: messageId,
+        organizationId: caller.organizationId,
+        branchId: resolvedBranchId,
+        connectionId: conn.id,
+        templateId: template?.id ?? null,
+        automationExecutionId: internalContext?.automationExecutionId ?? null,
+        memberId: input.memberId ?? null,
+        leadId: input.leadId ?? null,
+        direction: WhatsAppMessageDirection.OUTBOUND,
+        messageType: input.messageType,
+        recipientPhone,
+        senderPhone: conn.displayPhoneNumber,
+        textBody: input.textBody ?? template?.bodyText ?? null,
+        templateName: template?.name ?? null,
+        templateParamsJson: input.templateParameters,
+        mediaUrl: input.mediaUrl ?? null,
+        mediaCaption: input.mediaCaption ?? null,
+        idempotencyKey: input.idempotencyKey ?? null,
+        dedupKey: internalContext?.dedupKey ?? null,
+        status: initialStatus,
+        scheduledFor,
+        createdByUserId:
+          caller.userId === "00000000-0000-0000-0000-000000000000" ? null : caller.userId,
+      },
+    });
+
+    job = await enqueueBackgroundJob({
+      queueName: QUEUE_NAMES.WHATSAPP_DELIVERY,
+      jobName: "deliver-whatsapp-message",
+      organizationId: caller.organizationId,
+      dedupKey: internalContext?.dedupKey ?? `wa-msg:${message.id}`,
+      payload: {
+        organizationId: caller.organizationId,
+        whatsappMessageId: message.id,
+      },
+      delayMs,
+      maxAttempts: 4,
+      backoffDelayMs: 60000,
+    });
+  } catch (err) {
+    if (creditReservation.reservationId) {
+      try {
+        await releaseCreditReservation(caller.organizationId, creditReservation.idempotencyKey);
+      } catch {
+        throw new AppError(
+          "WhatsApp message could not be queued and its reserved credits could not be released. Contact FitBoat support.",
+          500
+        );
+      }
+    }
+    throw err;
+  }
 
   await recordAuditLog({
     organizationId: caller.organizationId,
@@ -831,10 +861,17 @@ export async function processWhatsAppDeliveryJob(
     return { status: WhatsAppMessageStatus.CANCELLED, skippedReason: "MESSAGE_NOT_FOUND" };
   }
   if (msg.status === "SENT" || msg.status === "DELIVERED" || msg.status === "READ" || msg.status === "CANCELLED") {
+    if (
+      msg.direction === WhatsAppMessageDirection.OUTBOUND &&
+      (msg.status === "SENT" || msg.status === "DELIVERED" || msg.status === "READ")
+    ) {
+      await finalizeCreditReservation(msg.organizationId, `whatsapp-message:${msg.id}`);
+    }
     if (jobRecordId) await markJobCompleted(jobRecordId, { alreadyProcessed: msg.status });
     return { status: msg.status, metaMessageId: msg.metaMessageId ?? undefined };
   }
 
+  let providerDelivered = false;
   try {
     // Re-check policy at execution time (handles opt-outs occurring while queued/delayed)
     await assertWhatsAppCompliancePolicy({
@@ -872,6 +909,7 @@ export async function processWhatsAppDeliveryJob(
       mediaUrl: msg.mediaUrl ?? undefined,
       mediaCaption: msg.mediaCaption ?? undefined,
     });
+    providerDelivered = true;
 
     await prisma.whatsAppMessage.update({
       where: { id: msg.id },
@@ -885,6 +923,8 @@ export async function processWhatsAppDeliveryJob(
       },
     });
 
+    await finalizeCreditReservation(msg.organizationId, `whatsapp-message:${msg.id}`);
+
     if (jobRecordId) {
       await markJobCompleted(jobRecordId, { metaMessageId: result.metaMessageId });
     }
@@ -892,10 +932,15 @@ export async function processWhatsAppDeliveryJob(
     return { status: WhatsAppMessageStatus.SENT, metaMessageId: result.metaMessageId };
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : "Delivery failed";
+    if (providerDelivered) {
+      if (jobRecordId) await markJobFailedOrRetry(jobRecordId, errMsg);
+      throw err;
+    }
     // Policy errors (403 opt-out / unapproved) should cancel rather than endlessly retry
     const isPolicyRejection = err instanceof AppError && (err.statusCode === 403 || err.statusCode === 400);
 
     if (isPolicyRejection) {
+      await releaseCreditReservation(msg.organizationId, `whatsapp-message:${msg.id}`);
       await prisma.whatsAppMessage.update({
         where: { id: msg.id },
         data: {
@@ -924,6 +969,10 @@ export async function processWhatsAppDeliveryJob(
         errorMessage: errMsg.slice(0, 500),
       },
     });
+
+    if (!updatedRetry.willRetry) {
+      await releaseCreditReservation(msg.organizationId, `whatsapp-message:${msg.id}`);
+    }
 
     throw err;
   }

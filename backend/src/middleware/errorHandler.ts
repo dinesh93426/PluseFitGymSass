@@ -3,6 +3,8 @@ import { ZodError } from "zod";
 import { Prisma } from "@prisma/client";
 import { env } from "../config/env";
 import { AppError, sendError } from "../utils/apiResponse";
+import { recordMonitoringError } from "../services/monitoring.service";
+import { logger } from "../utils/logger";
 
 export function notFoundHandler(req: Request, res: Response) {
   return sendError(res, `Route ${req.method} ${req.originalUrl} not found`, 404, [], "NOT_FOUND");
@@ -14,20 +16,26 @@ export function errorHandler(
   res: Response,
   _next: NextFunction
 ) {
+  const cleanPath = req.originalUrl.split("?")[0] ?? req.originalUrl;
+
   if (err instanceof AppError) {
-    if (env.NODE_ENV !== "test" && err.statusCode >= 500) {
-      console.error(
-        JSON.stringify({
-          timestamp: new Date().toISOString(),
-          level: "error",
-          requestId: req.requestId ?? null,
-          method: req.method,
-          path: req.originalUrl,
-          statusCode: err.statusCode,
-          code: err.code,
-          message: err.message,
-        })
-      );
+    if (err.statusCode >= 500) {
+      recordMonitoringError({
+        source: "backend",
+        code: err.code,
+        message: err.message,
+        path: cleanPath,
+        statusCode: err.statusCode,
+        requestId: req.requestId ?? null,
+      });
+      logger.error("Application error", {
+        requestId: req.requestId ?? null,
+        method: req.method,
+        path: cleanPath,
+        statusCode: err.statusCode,
+        code: err.code,
+        errorMessage: err.message,
+      });
     }
     return sendError(res, err.message, err.statusCode, err.errors, err.code);
   }
@@ -57,20 +65,23 @@ export function errorHandler(
         ? err.message
         : "Something went wrong";
 
-  if (env.NODE_ENV !== "test") {
-    console.error(
-      JSON.stringify({
-        timestamp: new Date().toISOString(),
-        level: "error",
-        requestId: req.requestId ?? null,
-        method: req.method,
-        path: req.originalUrl,
-        statusCode: 500,
-        code: "INTERNAL_ERROR",
-        message: err instanceof Error ? err.message : "Unknown error",
-      })
-    );
-  }
+  recordMonitoringError({
+    source: "backend",
+    code: "INTERNAL_ERROR",
+    message: err instanceof Error ? err.message : "Unknown error",
+    path: cleanPath,
+    statusCode: 500,
+    requestId: req.requestId ?? null,
+  });
+
+  logger.error("Unhandled internal error", {
+    requestId: req.requestId ?? null,
+    method: req.method,
+    path: cleanPath,
+    statusCode: 500,
+    code: "INTERNAL_ERROR",
+    error: err,
+  });
 
   return sendError(res, safeMessage, 500, [], "INTERNAL_ERROR");
 }

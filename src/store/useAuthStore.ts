@@ -45,7 +45,13 @@ const ROUTE_PERMISSION_MAP: Record<string, string[]> = {
   "/settings/branches": ["branches.view", "branches.manage"],
   "/settings/users": ["users.view", "users.manage"],
   "/settings/integrations": ["whatsapp.manage", "organizations.manage"],
+  "/settings/system-status": ["organizations.view", "organizations.manage"],
   "/settings/billing": ["organizations.manage"],
+  "/onboarding": ["organizations.manage", "organizations.view"],
+  "/imports": ["members.manage", "members.view"],
+  "/support": [],
+  "/privacy": [],
+  "/terms": [],
 };
 
 interface AuthState {
@@ -210,7 +216,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
       if (!user) return false;
       const roles = user.roles ?? [];
       const perms = user.permissions ?? [];
-      if (roles.includes("SUPER_ADMIN") || roles.includes("GYM_OWNER")) return true;
+      if (roles.includes("GYM_OWNER")) return true;
       return perms.includes(permission);
     },
 
@@ -220,7 +226,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
       if (!user) return false;
       const roles = user.roles ?? [];
       const perms = user.permissions ?? [];
-      if (roles.includes("SUPER_ADMIN") || roles.includes("GYM_OWNER")) return true;
+      if (roles.includes("GYM_OWNER")) return true;
       return permissions.some((p) => perms.includes(p));
     },
 
@@ -229,7 +235,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
       if (!user) return false;
       const roles = user.roles ?? [];
       const perms = user.permissions ?? [];
-      if (roles.includes("SUPER_ADMIN") || roles.includes("GYM_OWNER")) return true;
+      if (roles.includes("GYM_OWNER")) return true;
       const required = ROUTE_PERMISSION_MAP[href];
       if (!required || required.length === 0) return true;
       return required.some((p) => perms.includes(p));

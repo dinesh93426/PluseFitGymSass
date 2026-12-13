@@ -9,6 +9,7 @@ import {
 } from "../../middleware/auth";
 import { validateRequest } from "../../middleware/validateRequest";
 import { sendSuccess } from "../../utils/apiResponse";
+import { requireFeature } from "../saas/entitlements.service";
 import * as trainersService from "./trainers.service";
 import {
   assignMemberTrainerSchema,
@@ -27,7 +28,7 @@ const router = Router();
 const idParamSchema = z.object({ id: z.string().uuid() });
 const slotParamSchema = z.object({ id: z.string().uuid(), slotId: z.string().uuid() });
 
-router.use(authenticate, requireOrganization);
+router.use(authenticate, requireOrganization, requireFeature("staffManagement"));
 
 router.get(
   "/stats",

@@ -16,6 +16,9 @@ import {
   CreditCard,
   Crown,
   Dumbbell,
+  LifeBuoy,
+  Rocket,
+  Upload,
   FileText,
   IndianRupee,
   Kanban,
@@ -73,6 +76,9 @@ const ICON_MAP: Record<string, LucideIcon> = {
   ShieldCheck,
   Plug,
   Crown,
+  Upload,
+  Rocket,
+  LifeBuoy,
 };
 
 function SidebarList({

@@ -753,19 +753,19 @@ export const INITIAL_OPTOUTS: OptOutContact[] = [
 ];
 
 export const INITIAL_COMM_SETTINGS: CommunicationSettings = {
-  businessProfileName: "IronPeak Fitness & Strength Club",
-  whatsappPhoneNumber: "+91 22 4890 7700",
-  whatsappDisplayName: "IronPeak Fitness Official",
-  whatsappQualityRating: "High",
-  whatsappMessagingTier: "Tier 2 · 10,000 conversations / 24h (Demo)",
-  monthlyQuota: 10000,
-  monthlyUsed: 3842,
-  smsSenderId: "IRNPKF",
-  smsDltEntityId: "1101589200000049123",
-  smsEnabledDemo: true,
-  emailFromName: "IronPeak Member Desk",
-  emailFromAddress: "desk@ironpeakfitness.demo.in",
-  emailEnabledDemo: true,
+  businessProfileName: "",
+  whatsappPhoneNumber: "",
+  whatsappDisplayName: "",
+  whatsappQualityRating: "Medium",
+  whatsappMessagingTier: "Not connected",
+  monthlyQuota: 0,
+  monthlyUsed: 0,
+  smsSenderId: "",
+  smsDltEntityId: "",
+  smsEnabledDemo: false,
+  emailFromName: "",
+  emailFromAddress: "",
+  emailEnabledDemo: false,
   defaultTemplates: {
     "Membership Renewal Reminder": "renewal_7d_reminder",
     "Payment Due Reminder": "payment_due_reminder",
@@ -1428,31 +1428,18 @@ export const INITIAL_AI_AUTOMATION_SUGGESTIONS: AiAutomationSuggestion[] = [
 
 export const INITIAL_AI_SETTINGS: AiSettings = {
   assistantTone: "Executive",
-  businessContextNote: "Multi-branch Indian premium gym & studio chain focusing on Annual Elite upgrades and PT retention.",
+  businessContextNote: "",
   includeFinancialData: true,
   includeAttendanceData: true,
   includeCrmLeadsData: true,
-  insightFrequency: "Real-time Demo",
+  insightFrequency: "Daily Morning Brief",
   notifyHighRiskChurn: true,
   notifyLeakageAlerts: true,
   churnInactivityThresholdDays: 10,
   forecastConfidenceMode: "Expected",
 };
 
-export const INITIAL_AI_CHAT: AIChatMessage[] = [
-  {
-    id: "ai-1",
-    role: "assistant",
-    content:
-      "Good afternoon! I've analyzed your December performance across IronPeak Athletics. Revenue is tracking at **₹24.85L** (+11.4% MoM), with **3 high-risk members** and **₹10,699 in recoverable revenue leakage** flagged for immediate action.",
-    timestamp: "12:30 PM",
-    metrics: [
-      { label: "Projected Dec Revenue", value: "₹27.40 L" },
-      { label: "Renewal Conversion", value: "81.2%" },
-      { label: "At-Risk MRR", value: "₹13,997" },
-    ],
-  },
-];
+export const INITIAL_AI_CHAT: AIChatMessage[] = [];
 
 export const REVENUE_TREND_DATA = [
   { month: "Jul", revenue: 1840000, prevPeriod: 1690000, target: 1800000, expenses: 1120000, membership: 1380000, pt: 340000, other: 120000 },

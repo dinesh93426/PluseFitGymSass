@@ -66,7 +66,7 @@ export function PortalPayments({ member }: { member: Member }) {
         finalAmount: pendingBalance,
         method: payMethod,
         date: "2026-12-11",
-        referenceId: `PORTAL-DEMO-${Date.now().toString().slice(-5)}`,
+        referenceId: `PORTAL-${Date.now().toString().slice(-8)}`,
         notes: "Simulated portal payment",
       });
     }
@@ -75,7 +75,7 @@ export function PortalPayments({ member }: { member: Member }) {
   };
 
   const downloadReceiptSim = (ref: string, amount: number) => {
-    const content = `PULSEFIT DEMO RECEIPT\nMember: ${member.fullName} (${member.memberCode})\nReference: ${ref}\nAmount: ${formatINR(amount)}\nNote: Frontend simulation receipt — not a tax receipt.`;
+    const content = `PULSEFIT RECEIPT\nMember: ${member.fullName} (${member.memberCode})\nReference: ${ref}\nAmount: ${formatINR(amount)}\nNote: Verify this receipt against the recorded payment status.`;
     const blob = new Blob([content], { type: "text/plain;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");

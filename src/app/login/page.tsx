@@ -36,7 +36,8 @@ export default function LoginPage() {
       await login({ email: email.trim(), password });
       await hydrateFromBackend();
       toast.success("Signed in successfully");
-      router.replace("/");
+      const currentUser = useAuthStore.getState().user;
+      router.replace(currentUser?.mustChangePassword ? "/change-password" : "/");
     } catch (err) {
       const msg =
         err instanceof ApiClientError

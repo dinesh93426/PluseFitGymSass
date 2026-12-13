@@ -4,6 +4,11 @@ import { env } from "../../config/env";
 import { AuthenticatedContext } from "../../middleware/tenantContext";
 import { recordAuditLog } from "../../services/audit.service";
 import { AppError } from "../../utils/apiResponse";
+import {
+  finalizeCreditReservation,
+  releaseCreditReservation,
+  reserveCredits,
+} from "../platform-admin/credits.service";
 import * as analyticsService from "../analytics/analytics.service";
 import * as aiInsightsService from "./ai.insights.service";
 import { getAiProviderAdapter } from "./ai.provider";
@@ -140,7 +145,8 @@ async function gatherAuthorizedBusinessContext(
 export async function chatWithAiAssistant(
   caller: AuthenticatedContext,
   input: AiChatInput,
-  ipAddress?: string
+  ipAddress?: string,
+  requestId?: string
 ) {
   if (input.branchId && !caller.allBranchesAccess && !caller.branchIds.includes(input.branchId)) {
     throw new AppError("Forbidden: you do not have access to this branch", 403);
@@ -227,6 +233,16 @@ export async function chatWithAiAssistant(
     },
   });
 
+  const creditReservation = await reserveCredits({
+    organizationId: caller.organizationId,
+    featureCode: "AI_ASSISTANT",
+    usageUnits: 1,
+    idempotencyKey: `ai-assistant:${requestId?.slice(0, 100) ?? userMessageRow.id}`,
+  });
+  if ("alreadyConsumed" in creditReservation && creditReservation.alreadyConsumed) {
+    throw new AppError("This AI request idempotency key has already been used", 409);
+  }
+
   const startedAt = Date.now();
 
   try {
@@ -272,6 +288,10 @@ export async function chatWithAiAssistant(
       return msg;
     });
 
+    if (creditReservation.reservationId) {
+      await finalizeCreditReservation(caller.organizationId, creditReservation.idempotencyKey);
+    }
+
     await recordAuditLog({
       organizationId: caller.organizationId,
       actorUserId: caller.userId,
@@ -305,6 +325,16 @@ export async function chatWithAiAssistant(
       },
     };
   } catch (err) {
+    if (creditReservation.reservationId) {
+      try {
+        await releaseCreditReservation(caller.organizationId, creditReservation.idempotencyKey);
+      } catch {
+        throw new AppError(
+          "AI request failed and its reserved credits could not be released. Contact FitBoat support.",
+          500
+        );
+      }
+    }
     const errMsg = err instanceof Error ? err.message : "AI provider error";
     await prisma.aIUsageLog.create({
       data: {

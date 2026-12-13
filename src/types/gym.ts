@@ -1,6 +1,5 @@
 export type UserRole =
   | "Owner"
-  | "Super Admin"
   | "Gym Owner"
   | "Branch Manager"
   | "Gym Admin"

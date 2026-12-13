@@ -24,7 +24,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 
 const ALL_ROLES: UserRole[] = [
-  "Super Admin",
   "Gym Owner",
   "Owner",
   "Branch Manager",

@@ -1,12 +1,11 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { FileText, History, RotateCcw, Send, Sparkles, TrendingUp } from "lucide-react";
+import { History, RotateCcw, Send, Sparkles } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useGymStore } from "@/store/useGymStore";
 import { useTenantContext } from "@/hooks/useFilteredData";
 import { aiService } from "@/services/ai.service";
@@ -26,33 +25,6 @@ const SUGGESTED_QUESTIONS = [
   "Which trainers have the highest workload?",
 ];
 
-const SAVED_REPORTS = [
-  {
-    id: "rep-1",
-    title: "December 2026 Executive P&L & Cashflow Brief",
-    generated: "11 Dec 2026, 09:00 AM",
-    summary:
-      "Gross revenue tracking at ₹24.85L (+11.4% MoM) in demo benchmark data. Indiranagar Flagship leads target attainment.",
-    bullets: [
-      "Top performing plan: Annual All-Access driving strong upfront cashflow and retention.",
-      "Convert expiring Monthly & Quarterly cohorts before Jan 1 price revision.",
-      "Resolve open leakage flags (unpaid gate overrides & unbilled PT sessions).",
-    ],
-  },
-  {
-    id: "rep-2",
-    title: "Churn & Inactivity Recovery Playbook",
-    generated: "10 Dec 2026, 06:30 PM",
-    summary:
-      "Rule-based scoring flagged high-risk and medium-risk members based on 10+ day attendance drop-off and pending dues.",
-    bullets: [
-      "Trigger 15-min coach reset calls for 15-day inactive members.",
-      "Offer complimentary PT session incentives over flat discounts for expiring renewals.",
-      "Promote Wednesday Spin & Thursday Pilates classes to boost sticky engagement.",
-    ],
-  },
-];
-
 export function AiCopilotChat() {
   const { activeGym, activeBranchId } = useTenantContext();
   const aiSettings = useGymStore((s) => s.aiSettings);
@@ -61,7 +33,6 @@ export function AiCopilotChat() {
   const [conversationId, setConversationId] = useState<string | undefined>(undefined);
   const [input, setInput] = useState("");
   const [isTyping, setIsTyping] = useState(false);
-  const [reportModal, setReportModal] = useState<(typeof SAVED_REPORTS)[0] | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -86,7 +57,11 @@ export function AiCopilotChat() {
           });
         }
       })
-      .catch(() => undefined);
+      .catch((err) => {
+        if (!cancelled) {
+          toast.error(err instanceof ApiClientError ? err.message : "Could not load AI conversation history.");
+        }
+      });
     return () => {
       cancelled = true;
     };
@@ -94,10 +69,16 @@ export function AiCopilotChat() {
 
   const clearAiChat = async () => {
     if (conversationId) {
-      await aiService.deleteConversation(conversationId).catch(() => undefined);
+      try {
+        await aiService.deleteConversation(conversationId);
+      } catch (err) {
+        toast.error(err instanceof ApiClientError ? err.message : "Could not clear AI conversation history.");
+        return;
+      }
     }
     setConversationId(undefined);
     setMessages([]);
+    toast.info("Cleared AI conversation history");
   };
 
   const dispatchQuestion = async (questionText: string) => {
@@ -105,7 +86,7 @@ export function AiCopilotChat() {
     if (!q || isTyping) return;
     const nowTime = new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
     const userMsg: AIChatMessage = {
-      id: `user-${Date.now()}`,
+      id: `user-${crypto.randomUUID()}`,
       role: "user",
       content: q,
       timestamp: nowTime,
@@ -144,7 +125,7 @@ export function AiCopilotChat() {
       setMessages((prev) => [
         ...prev,
         {
-          id: `err-${Date.now()}`,
+          id: `err-${crypto.randomUUID()}`,
           role: "assistant",
           content: `Unable to generate AI response: ${msg}`,
           timestamp: new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }),
@@ -180,10 +161,7 @@ export function AiCopilotChat() {
                 <Button
                   size="sm"
                   variant="outline"
-                  onClick={() => {
-                    clearAiChat();
-                    toast.info("Cleared AI conversation history");
-                  }}
+                  onClick={() => void clearAiChat()}
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   Clear Chat
@@ -217,6 +195,12 @@ export function AiCopilotChat() {
                 <span className="mt-1 text-[10px] text-[#A3ADA8]">{msg.timestamp}</span>
               </div>
             ))}
+
+            {!aiChat.length && !isTyping && (
+              <p className="py-8 text-center text-sm text-[#84918D]">
+                Ask a question to get started. Replies are generated from your authorized gym data.
+              </p>
+            )}
 
             {isTyping && (
               <div className="flex items-start">
@@ -260,30 +244,18 @@ export function AiCopilotChat() {
           </div>
         </Card>
 
-        {/* Saved Reports & Future API Readiness */}
+        {/* AI availability */}
         <div className="lg:col-span-4 space-y-4">
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-sm font-semibold">
-                <FileText className="h-4 w-4 text-[#075B55]" />
-                Example AI-Generated Reports (Demo)
+                <Sparkles className="h-4 w-4 text-[#075B55]" />
+                AI assistant
               </CardTitle>
-              <CardDescription>Simulated executive digests from gym metrics</CardDescription>
+              <CardDescription>Answers use the secured backend AI integration.</CardDescription>
             </CardHeader>
-            <CardContent className="space-y-3">
-              {SAVED_REPORTS.map((rep) => (
-                <div key={rep.id} className="rounded-xl border border-[#E4EAE5] bg-[#EEF2EA] p-3.5 text-xs space-y-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="font-semibold text-[#202C2B]">{rep.title}</p>
-                    <TrendingUp className="h-3.5 w-3.5 shrink-0 text-[#075B55]" />
-                  </div>
-                  <p className="text-[11px] text-[#84918D]">{rep.generated}</p>
-                  <p className="text-[#84918D] line-clamp-2">{rep.summary}</p>
-                  <Button size="sm" variant="outline" className="w-full h-7 text-xs" onClick={() => setReportModal(rep)}>
-                    Open Full Brief
-                  </Button>
-                </div>
-              ))}
+            <CardContent className="text-xs text-[#84918D]">
+              AI provider availability and subscription entitlements are verified by the backend. No sample reports are shown.
             </CardContent>
           </Card>
 
@@ -295,38 +267,12 @@ export function AiCopilotChat() {
               </CardTitle>
             </CardHeader>
             <CardContent className="text-xs text-[#84918D] space-y-1.5">
-              <p>
-                Prompt context &amp; metric extraction are isolated inside{" "}
-                <code>generateSimulatedCopilotReply()</code>.
-              </p>
-              <p>
-                When ready, swap to a secure server-side API route (<code>/api/ai/copilot</code>) without exposing keys on the client.
-              </p>
+              <p>AI requests are sent through the authenticated FitBoat API. Provider credentials remain server-side.</p>
+              <p>Responses are unavailable until an AI provider is configured and the organization is entitled to use the assistant.</p>
             </CardContent>
           </Card>
         </div>
       </div>
-
-      <Dialog open={Boolean(reportModal)} onOpenChange={(o) => !o && setReportModal(null)}>
-        <DialogContent className="max-w-lg">
-          {reportModal && (
-            <>
-              <DialogHeader>
-                <DialogTitle>{reportModal.title}</DialogTitle>
-                <DialogDescription>Generated {reportModal.generated} (Demo Report)</DialogDescription>
-              </DialogHeader>
-              <div className="space-y-3 text-xs">
-                <p className="text-[#202C2B]">{reportModal.summary}</p>
-                <ul className="list-disc pl-4 space-y-1.5 text-[#84918D]">
-                  {reportModal.bullets.map((b, i) => (
-                    <li key={i}>{b}</li>
-                  ))}
-                </ul>
-              </div>
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

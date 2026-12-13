@@ -30,24 +30,25 @@ import { ChartCard } from "@/components/shared/chart-card";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { PaymentTransaction, RefundRecord } from "@/types/gym";
-import {
-  REVENUE_DAILY_DATA,
-  REVENUE_TREND_DATA,
-  REVENUE_WEEKLY_DATA,
-} from "@/data/engagement-fitness-ai";
 import { formatDate, formatINR } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 type PeriodFilter = "daily" | "weekly" | "monthly" | "yearly";
 
-const YEARLY_DATA = [
-  { label: "FY 23-24", revenue: 18400000, prevPeriod: 15200000 },
-  { label: "FY 24-25", revenue: 22900000, prevPeriod: 18400000 },
-  { label: "FY 25-26", revenue: 26800000, prevPeriod: 22900000 },
-  { label: "FY 26-27 (Est.)", revenue: 30400000, prevPeriod: 26800000 },
-];
-
 const METHOD_COLORS = ["#075B55", "#202C2B", "#27845C", "#6D9FC4", "#D4A72C"];
+
+function settledAmount(payment: PaymentTransaction) {
+  return payment.status === "Paid" || payment.status === "Partially Paid"
+    ? payment.amountPaid ?? payment.amount
+    : 0;
+}
+
+function startOfWeek(date: Date) {
+  const start = new Date(date);
+  start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+  start.setHours(0, 0, 0, 0);
+  return start;
+}
 
 export function PaymentsDashboardView({
   payments,
@@ -61,11 +62,16 @@ export function PaymentsDashboardView({
   const [period, setPeriod] = useState<PeriodFilter>("monthly");
 
   const paidSum = payments
-    .filter((p) => p.status === "Paid" || p.status === "Partially Paid")
-    .reduce((s, p) => s + (p.amountPaid ?? p.amount), 0);
+    .reduce((sum, payment) => sum + settledAmount(payment), 0);
+  const now = new Date();
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const nextMonthStart = new Date(now.getFullYear(), now.getMonth() + 1, 1);
   const collectedThisMonth = payments
-    .filter((p) => p.date.startsWith("2026-12") && (p.status === "Paid" || p.status === "Partially Paid"))
-    .reduce((s, p) => s + (p.amountPaid ?? p.amount), 0);
+    .filter((payment) => {
+      const date = new Date(payment.date);
+      return date >= monthStart && date < nextMonthStart;
+    })
+    .reduce((sum, payment) => sum + settledAmount(payment), 0);
   const pendingSum = payments
     .filter((p) => p.status === "Pending" || p.status === "Partially Paid")
     .reduce((s, p) => s + Math.max(0, p.amount - (p.amountPaid ?? 0)), 0);
@@ -78,18 +84,67 @@ export function PaymentsDashboardView({
   const collectionRate = Math.round((paidSum / totalBilled) * 100);
 
   const revenueSeries = useMemo(() => {
-    if (period === "daily") return REVENUE_DAILY_DATA.map((d) => ({ label: d.label, revenue: d.revenue, prev: d.prevPeriod }));
-    if (period === "weekly") return REVENUE_WEEKLY_DATA.map((d) => ({ label: d.label, revenue: d.revenue, prev: d.prevPeriod }));
-    if (period === "yearly") return YEARLY_DATA.map((d) => ({ label: d.label, revenue: d.revenue, prev: d.prevPeriod }));
-    return REVENUE_TREND_DATA.map((d) => ({ label: d.month, revenue: d.revenue, prev: d.prevPeriod }));
-  }, [period]);
+    const bucketCount = period === "daily" ? 14 : period === "weekly" ? 12 : period === "monthly" ? 12 : 5;
+    const buckets = Array.from({ length: bucketCount }, (_, index) => {
+      const offset = bucketCount - index - 1;
+      if (period === "daily") {
+        const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset);
+        const end = new Date(start);
+        end.setDate(end.getDate() + 1);
+        return { label: start.toLocaleDateString("en-IN", { day: "numeric", month: "short" }), start, end, revenue: 0 };
+      }
+      if (period === "weekly") {
+        const start = startOfWeek(now);
+        start.setDate(start.getDate() - offset * 7);
+        const end = new Date(start);
+        end.setDate(end.getDate() + 7);
+        return { label: start.toLocaleDateString("en-IN", { day: "numeric", month: "short" }), start, end, revenue: 0 };
+      }
+      if (period === "monthly") {
+        const start = new Date(now.getFullYear(), now.getMonth() - offset, 1);
+        const end = new Date(start.getFullYear(), start.getMonth() + 1, 1);
+        return { label: start.toLocaleDateString("en-IN", { month: "short", year: "2-digit" }), start, end, revenue: 0 };
+      }
+      const year = now.getFullYear() - offset;
+      return { label: String(year), start: new Date(year, 0, 1), end: new Date(year + 1, 0, 1), revenue: 0 };
+    });
+
+    for (const payment of payments) {
+      const amount = settledAmount(payment);
+      if (!amount) continue;
+      const paymentDate = new Date(payment.date);
+      const bucket = buckets.find(({ start, end }) => paymentDate >= start && paymentDate < end);
+      if (bucket) bucket.revenue += amount;
+    }
+
+    return buckets.map(({ label, revenue }) => ({ label, revenue }));
+  }, [now, payments, period]);
+
+  const monthlyComparison = useMemo(() => {
+    const currentYear = now.getFullYear();
+    return Array.from({ length: 12 }, (_, month) => {
+      const currentStart = new Date(currentYear, month, 1);
+      const currentEnd = new Date(currentYear, month + 1, 1);
+      const previousStart = new Date(currentYear - 1, month, 1);
+      const previousEnd = new Date(currentYear - 1, month + 1, 1);
+      const totalForRange = (start: Date, end: Date) =>
+        payments.reduce((sum, payment) => {
+          const date = new Date(payment.date);
+          return date >= start && date < end ? sum + settledAmount(payment) : sum;
+        }, 0);
+      return {
+        month: currentStart.toLocaleDateString("en-IN", { month: "short" }),
+        current: totalForRange(currentStart, currentEnd),
+        previous: totalForRange(previousStart, previousEnd),
+      };
+    });
+  }, [now, payments]);
 
   const methodDist = useMemo(() => {
     const map: Record<string, number> = {};
     payments
-      .filter((p) => p.status === "Paid" || p.status === "Partially Paid")
       .forEach((p) => {
-        map[p.method] = (map[p.method] ?? 0) + (p.amountPaid ?? p.amount);
+        map[p.method] = (map[p.method] ?? 0) + settledAmount(p);
       });
     return Object.entries(map).map(([name, value]) => ({ name, value }));
   }, [payments]);
@@ -108,11 +163,11 @@ export function PaymentsDashboardView({
     <div className="space-y-6">
       {/* 6 KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-        <KpiCard title="Total Revenue" value={formatINR(paidSum + 2430000, true)} delta="+12.4%" subtitle="cumulative" icon={IndianRupee} accent />
-        <KpiCard title="Collected This Month" value={formatINR(collectedThisMonth)} delta="Dec MTD" icon={CheckCircle2} accent />
+        <KpiCard title="Total Revenue" value={formatINR(paidSum, true)} subtitle="settled payments" icon={IndianRupee} accent />
+        <KpiCard title="Collected This Month" value={formatINR(collectedThisMonth)} delta="month to date" icon={CheckCircle2} accent />
         <KpiCard title="Pending Payments" value={formatINR(pendingSum)} delta="Upcoming" deltaType="neutral" icon={Clock} />
         <KpiCard title="Overdue Payments" value={formatINR(overdueSum)} delta="Action needed" deltaType="down" icon={AlertCircle} />
-        <KpiCard title="Total Refunds (Sim)" value={formatINR(totalRefunds)} delta={`${refunds.length} record`} deltaType="neutral" icon={RotateCcw} />
+        <KpiCard title="Total Refunds" value={formatINR(totalRefunds)} delta={`${refunds.length} records`} deltaType="neutral" icon={RotateCcw} />
         <KpiCard title="Collection Rate" value={`${collectionRate}%`} delta="of billed" icon={Percent} />
       </div>
 
@@ -120,7 +175,7 @@ export function PaymentsDashboardView({
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <ChartCard
           title="Revenue Overview & Period Comparison"
-          description="Gross collections vs previous period benchmark (INR)"
+          description="Settled collections from recorded gym-member payments (INR)"
           className="lg:col-span-7"
           rightSlot={
             <div className="inline-flex rounded-lg border border-[#E4EAE5] bg-[#EEF2EA] p-0.5 text-[11px] font-medium">
@@ -140,7 +195,7 @@ export function PaymentsDashboardView({
             </div>
           }
         >
-          <div className="h-64">
+          {revenueSeries.some((item) => item.revenue > 0) ? <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={revenueSeries} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
                 <defs>
@@ -160,10 +215,9 @@ export function PaymentsDashboardView({
                 />
                 <Tooltip formatter={(v) => [formatINR(Number(v ?? 0)), ""]} />
                 <Area type="monotone" dataKey="revenue" name="Current" stroke="#075B55" strokeWidth={2} fill="url(#payRevFill)" />
-                <Area type="monotone" dataKey="prev" name="Previous" stroke="#A3ADA8" strokeDasharray="4 4" strokeWidth={1.5} fill="transparent" />
               </AreaChart>
             </ResponsiveContainer>
-          </div>
+          </div> : <p className="flex h-64 items-center justify-center text-sm text-[#84918D]">No settled payment data for this period.</p>}
         </ChartCard>
 
         <ChartCard
@@ -235,18 +289,18 @@ export function PaymentsDashboardView({
           description="Current year vs previous year monthly collections"
           className="lg:col-span-7"
         >
-          <div className="h-56">
+          {monthlyComparison.some((item) => item.current > 0 || item.previous > 0) ? <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={REVENUE_TREND_DATA}>
+              <BarChart data={monthlyComparison}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EEF2EA" />
                 <XAxis dataKey="month" tick={{ fontSize: 11, fill: "#84918D" }} axisLine={false} tickLine={false} />
                 <YAxis tickFormatter={(v) => `₹${(v / 100000).toFixed(0)}L`} tick={{ fontSize: 11, fill: "#84918D" }} axisLine={false} tickLine={false} width={48} />
                 <Tooltip formatter={(v) => [formatINR(Number(v ?? 0)), ""]} />
-                <Bar dataKey="revenue" name="2026" fill="#075B55" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="prevPeriod" name="2025" fill="#E4EAE5" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="current" name={String(now.getFullYear())} fill="#075B55" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="previous" name={String(now.getFullYear() - 1)} fill="#E4EAE5" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
-          </div>
+          </div> : <p className="flex h-56 items-center justify-center text-sm text-[#84918D]">No settled payment data for these years.</p>}
         </ChartCard>
       </div>
 

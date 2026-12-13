@@ -18,6 +18,19 @@ export function assertRedisConfiguredForWorker(): void {
 }
 
 export function buildRedisOptions(): RedisOptions {
+  const testOverrides: Partial<RedisOptions> =
+    env.NODE_ENV === "test"
+      ? {
+          lazyConnect: true,
+          enableOfflineQueue: false,
+          retryStrategy: () => null,
+          reconnectOnError: () => false,
+          connectTimeout: 1000,
+        }
+      : {
+          retryStrategy: (times) => Math.min(times * 500, 10000),
+        };
+
   if (env.REDIS_URL && env.REDIS_URL.startsWith("redis")) {
     const parsed = new URL(env.REDIS_URL);
     return {
@@ -28,6 +41,7 @@ export function buildRedisOptions(): RedisOptions {
       tls: parsed.protocol === "rediss:" || env.REDIS_TLS ? {} : undefined,
       maxRetriesPerRequest: null,
       enableReadyCheck: false,
+      ...testOverrides,
     };
   }
 
@@ -38,10 +52,12 @@ export function buildRedisOptions(): RedisOptions {
     tls: env.REDIS_TLS ? {} : undefined,
     maxRetriesPerRequest: null,
     enableReadyCheck: false,
+    ...testOverrides,
   };
 }
 
 let sharedRedisConnection: IORedis | null = null;
+let lastRedisErrorLogAt = 0;
 
 export function getSharedRedisConnection(): IORedis {
   if (!env.isRedisConfigured) {
@@ -49,6 +65,20 @@ export function getSharedRedisConnection(): IORedis {
   }
   if (!sharedRedisConnection) {
     sharedRedisConnection = new IORedis(buildRedisOptions());
+    sharedRedisConnection.on("error", (err) => {
+      const now = Date.now();
+      if (env.NODE_ENV !== "test" && now - lastRedisErrorLogAt > 15000) {
+        lastRedisErrorLogAt = now;
+        console.error(
+          JSON.stringify({
+            timestamp: new Date().toISOString(),
+            level: "error",
+            service: "pulsefit-os-redis",
+            message: err.message,
+          })
+        );
+      }
+    });
   }
   return sharedRedisConnection;
 }

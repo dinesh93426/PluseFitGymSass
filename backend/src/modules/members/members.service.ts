@@ -4,6 +4,7 @@ import { recordAuditLog } from "../../services/audit.service";
 import { AuthenticatedContext } from "../../middleware/tenantContext";
 import { AppError } from "../../utils/apiResponse";
 import { safeEmitAutomationEvent } from "../automations/automations.service";
+import { assertOrganizationCapacity } from "../saas/entitlements.service";
 import { getZonedDateParts, zonedStartOfDayUtc } from "../memberships/membership.utils";
 import {
   assertNoDuplicateActiveMember,
@@ -105,6 +106,7 @@ export async function createMember(
 
   const created = await prisma.$transaction(
     async (tx) => {
+      await assertOrganizationCapacity(tx, caller.organizationId, "maxMembers");
       await assertNoDuplicateActiveMember(tx, {
         organizationId: caller.organizationId,
         phone: input.phone,

@@ -25,6 +25,7 @@ export const SIDEBAR_NAV: NavGroup[] = [
       { label: "Memberships", href: "/memberships", iconName: "CreditCard" },
       { label: "Attendance", href: "/attendance", iconName: "ScanLine" },
       { label: "Classes", href: "/classes", iconName: "CalendarDays" },
+      { label: "CSV Data Import", href: "/imports", iconName: "Upload" },
     ],
   },
   {
@@ -73,11 +74,14 @@ export const SIDEBAR_NAV: NavGroup[] = [
   {
     group: "Settings",
     items: [
+      { label: "Gym Onboarding", href: "/onboarding", iconName: "Rocket" },
       { label: "Gym Profile", href: "/settings/profile", iconName: "Building2" },
       { label: "Branch Management", href: "/settings/branches", iconName: "MapPin" },
       { label: "Users & Permissions", href: "/settings/users", iconName: "ShieldCheck" },
       { label: "Integrations", href: "/settings/integrations", iconName: "Plug" },
+      { label: "System & Monitoring", href: "/settings/system-status", iconName: "Activity" },
       { label: "Subscription & Billing", href: "/settings/billing", iconName: "Crown" },
+      { label: "Support & Help", href: "/support", iconName: "LifeBuoy" },
     ],
   },
 ];
@@ -111,5 +115,11 @@ export const ROUTE_TITLES: Record<string, { title: string; group: string }> = {
   "/settings/branches": { title: "Branch Management", group: "Settings" },
   "/settings/users": { title: "Users & Permissions", group: "Settings" },
   "/settings/integrations": { title: "Integrations", group: "Settings" },
+  "/settings/system-status": { title: "System & Monitoring", group: "Settings" },
   "/settings/billing": { title: "Subscription & Billing", group: "Settings" },
+  "/onboarding": { title: "Gym Onboarding", group: "Settings" },
+  "/imports": { title: "CSV Data Import", group: "Gym Management" },
+  "/support": { title: "Support & Help", group: "Settings" },
+  "/privacy": { title: "Privacy & Data", group: "Legal" },
+  "/terms": { title: "Terms of Service", group: "Legal" },
 };

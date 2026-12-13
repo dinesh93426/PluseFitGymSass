@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "../../config/database";
 import { env } from "../../config/env";
 import { AppError } from "../../utils/apiResponse";
+import { assertOrganizationCapacity } from "../saas/entitlements.service";
 import {
   generateOpaqueToken,
   hashPassword,
@@ -111,7 +112,7 @@ export async function registerOrganization(input: RegisterOrgInput, meta: Reques
         state: input.gym.state,
         country: input.gym.country,
         gstin: input.gym.gstin || null,
-        status: "ACTIVE",
+        status: "TRIAL",
       },
     });
 
@@ -161,6 +162,32 @@ export async function registerOrganization(input: RegisterOrgInput, meta: Reques
         userId: user.id,
         tokenHash: verifyTokenHash,
         expiresAt: new Date(Date.now() + EMAIL_VERIFY_TTL_MS),
+      },
+    });
+
+    const starterPlan = await tx.subscriptionPlan.findFirst({
+      where: { code: "STARTER", isActive: true, trialEligible: true },
+      orderBy: { sortOrder: "asc" },
+    });
+    if (!starterPlan) {
+      throw new AppError("FitBoat subscription plans are not configured. Please contact support.", 503);
+    }
+
+    const trialStart = new Date();
+    const trialEnd = new Date(trialStart.getTime() + starterPlan.trialDays * 86400000);
+    await tx.organizationSubscription.create({
+      data: {
+        organizationId: organization.id,
+        subscriptionPlanId: starterPlan.id,
+        cycle: starterPlan.billingCycleDefault,
+        status: starterPlan.trialDays > 0 ? "TRIALING" : "UNPAID",
+        currentPeriodStart: trialStart,
+        currentPeriodEnd: trialEnd,
+        trialStart: starterPlan.trialDays > 0 ? trialStart : null,
+        trialEnd: starterPlan.trialDays > 0 ? trialEnd : null,
+        nextBillingAt: starterPlan.trialDays > 0 ? trialEnd : null,
+        billingEmail: input.owner.email,
+        billingName: input.owner.fullName,
       },
     });
 
@@ -227,6 +254,10 @@ export async function registerUserInOrganization(
     throw new AppError(`Role '${input.roleSlug}' not found in your organization`, 404);
   }
 
+  if (targetRole.slug === SYSTEM_ROLE_SLUGS.SUPER_ADMIN) {
+    throw new AppError("Platform administrator access can only be provisioned from the FitBoat Admin Portal", 403);
+  }
+
   const callerRank = getHighestRoleRank(caller.roles);
   const targetRank = ROLE_RANK[targetRole.slug] ?? 40;
   if (targetRank > callerRank || (targetRole.slug === SYSTEM_ROLE_SLUGS.SUPER_ADMIN && !caller.roles.includes(SYSTEM_ROLE_SLUGS.SUPER_ADMIN))) {
@@ -250,6 +281,7 @@ export async function registerUserInOrganization(
   const rawVerifyToken = generateOpaqueToken(32);
 
   const created = await prisma.$transaction(async (tx) => {
+    await assertOrganizationCapacity(tx, caller.organizationId, "maxStaff");
     const user = await tx.user.create({
       data: {
         organizationId: caller.organizationId,
@@ -340,7 +372,11 @@ export async function loginWithPassword(
     throw new AppError("User account is inactive", 403);
   }
 
-  if (!user.organization || user.organization.deletedAt || user.organization.status === "SUSPENDED") {
+  if (!user.organizationId || !user.organization) {
+    throw new AppError("Invalid email or password", 401);
+  }
+
+  if (user.organization.deletedAt || user.organization.status === "SUSPENDED") {
     throw new AppError("Organization account is suspended", 403);
   }
 
@@ -378,11 +414,12 @@ export async function loginWithPassword(
 
   const roleSet = new Set<string>();
   const permSet = new Set<string>();
-  if (user.role) {
+  if (user.role && user.role.slug !== SYSTEM_ROLE_SLUGS.SUPER_ADMIN) {
     roleSet.add(user.role.slug);
     user.role.rolePermissions.forEach((rp) => permSet.add(rp.permission.code));
   }
   for (const ur of user.userRoles) {
+    if (ur.role.slug === SYSTEM_ROLE_SLUGS.SUPER_ADMIN) continue;
     roleSet.add(ur.role.slug);
     ur.role.rolePermissions.forEach((rp) => permSet.add(rp.permission.code));
   }
@@ -393,8 +430,7 @@ export async function loginWithPassword(
   const roles = Array.from(roleSet);
   const allBranchesAccess =
     user.allBranchesAccess ||
-    roles.includes(SYSTEM_ROLE_SLUGS.GYM_OWNER) ||
-    roles.includes(SYSTEM_ROLE_SLUGS.SUPER_ADMIN);
+    roles.includes(SYSTEM_ROLE_SLUGS.GYM_OWNER);
 
   await recordAuditLog({
     organizationId: user.organizationId,
@@ -415,6 +451,7 @@ export async function loginWithPassword(
         fullName: user.fullName,
         email: user.email,
         emailVerified: Boolean(user.emailVerifiedAt),
+        mustChangePassword: user.mustChangePassword,
       },
       organization: {
         id: user.organization.id,
@@ -547,6 +584,7 @@ export async function getAuthenticatedProfile(auth: AuthenticatedContext) {
       email: true,
       phone: true,
       emailVerifiedAt: true,
+      mustChangePassword: true,
       lastLoginAt: true,
       status: true,
       organization: {
@@ -566,6 +604,7 @@ export async function getAuthenticatedProfile(auth: AuthenticatedContext) {
       email: user.email,
       phone: user.phone,
       emailVerified: Boolean(user.emailVerifiedAt),
+      mustChangePassword: user.mustChangePassword,
       lastLoginAt: user.lastLoginAt,
       status: user.status,
     },
@@ -627,7 +666,7 @@ export async function changePassword(
   await prisma.$transaction([
     prisma.user.update({
       where: { id: user.id },
-      data: { passwordHash: newHash },
+      data: { passwordHash: newHash, mustChangePassword: false },
     }),
     prisma.session.updateMany({
       where: { userId: user.id, revokedAt: null },
@@ -652,7 +691,7 @@ export async function requestPasswordReset(email: string, meta: RequestMeta) {
   });
 
   if (!user || user.deletedAt || user.status !== "ACTIVE") {
-    return;
+    return false;
   }
 
   const rawToken = generateOpaqueToken(32);
@@ -670,7 +709,7 @@ export async function requestPasswordReset(email: string, meta: RequestMeta) {
     }),
   ]);
 
-  await emailService.sendPasswordResetEmail({
+  const delivery = await emailService.sendPasswordResetEmail({
     to: user.email,
     fullName: user.fullName,
     rawToken,
@@ -684,6 +723,7 @@ export async function requestPasswordReset(email: string, meta: RequestMeta) {
     targetId: user.id,
     ipAddress: meta.ipAddress,
   });
+  return delivery.delivered;
 }
 
 export async function resetPasswordWithToken(rawToken: string, newPassword: string, meta: RequestMeta) {
@@ -701,13 +741,17 @@ export async function resetPasswordWithToken(rawToken: string, newPassword: stri
   await prisma.$transaction([
     prisma.user.update({
       where: { id: record.userId },
-      data: { passwordHash: newHash, failedLoginAttempts: 0, lockedUntil: null },
+      data: { passwordHash: newHash, failedLoginAttempts: 0, lockedUntil: null, mustChangePassword: false },
     }),
     prisma.passwordResetToken.update({
       where: { id: record.id },
       data: { usedAt: new Date() },
     }),
     prisma.session.updateMany({
+      where: { userId: record.userId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    }),
+    prisma.platformAdminSession.updateMany({
       where: { userId: record.userId, revokedAt: null },
       data: { revokedAt: new Date() },
     }),

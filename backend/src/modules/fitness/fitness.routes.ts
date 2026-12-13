@@ -6,11 +6,12 @@ import {
   requireOrganization,
 } from "../../middleware/auth";
 import { sendSuccess } from "../../utils/apiResponse";
+import { requireFeature } from "../saas/entitlements.service";
 import * as fitnessService from "./fitness.service";
 
 const router = Router();
 
-router.use(authenticate, requireOrganization);
+router.use(authenticate, requireOrganization, requireFeature("workoutDiet"));
 
 router.get(
   "/dashboard",

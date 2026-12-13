@@ -5,6 +5,7 @@ import { authenticate, requireBranchAccess, requireOrganization, requirePermissi
 import { validateRequest } from "../../middleware/validateRequest";
 import { AppError, sendSuccess } from "../../utils/apiResponse";
 import { recordAuditLog } from "../../services/audit.service";
+import { assertOrganizationCapacity } from "../saas/entitlements.service";
 
 const router = Router();
 
@@ -79,11 +80,14 @@ router.post(
   validateRequest({ body: createBranchSchema }),
   async (req, res, next) => {
     try {
-      const branch = await prisma.branch.create({
-        data: {
-          ...req.body,
-          organizationId: req.auth!.organizationId,
-        },
+      const branch = await prisma.$transaction(async (tx) => {
+        await assertOrganizationCapacity(tx, req.auth!.organizationId, "maxBranches");
+        return tx.branch.create({
+          data: {
+            ...req.body,
+            organizationId: req.auth!.organizationId,
+          },
+        });
       });
       await recordAuditLog({
         organizationId: req.auth!.organizationId,

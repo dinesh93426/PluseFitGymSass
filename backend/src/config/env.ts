@@ -12,6 +12,11 @@ const envSchema = z.object({
   JWT_REFRESH_SECRET: z.string().optional(),
   JWT_ACCESS_EXPIRES_IN: z.string().default("15m"),
   JWT_REFRESH_EXPIRES_IN: z.string().default("7d"),
+  PLATFORM_ADMIN_ACCESS_SECRET: z.string().optional(),
+  PLATFORM_ADMIN_REFRESH_SECRET: z.string().optional(),
+  PLATFORM_ADMIN_ACCESS_EXPIRES_IN: z.string().default("15m"),
+  PLATFORM_ADMIN_REFRESH_EXPIRES_IN: z.string().default("7d"),
+  PLATFORM_ADMIN_PORTAL_ORIGIN: z.string().optional().default(""),
   ENCRYPTION_KEY: z.string().optional().default(""),
   COOKIE_SECURE: z
     .string()
@@ -63,6 +68,11 @@ const envSchema = z.object({
   AI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120000).default(25000),
   AI_MAX_RETRIES: z.coerce.number().int().min(0).max(5).default(2),
   AI_DAILY_TOKEN_LIMIT_PER_ORG: z.coerce.number().int().min(1000).max(10000000).default(100000),
+  RAZORPAY_KEY_ID: z.string().optional().default(""),
+  RAZORPAY_KEY_SECRET: z.string().optional().default(""),
+  RAZORPAY_WEBHOOK_SECRET: z.string().optional().default(""),
+  SAAS_TRIAL_DAYS: z.coerce.number().int().min(0).max(365).default(14),
+  SAAS_GRACE_PERIOD_DAYS: z.coerce.number().int().min(0).max(90).default(7),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -73,6 +83,23 @@ if (!parsed.success) {
 }
 
 const raw = parsed.data;
+let platformAdminPortalOrigin = "";
+if (raw.PLATFORM_ADMIN_PORTAL_ORIGIN.trim()) {
+  try {
+    const url = new URL(raw.PLATFORM_ADMIN_PORTAL_ORIGIN);
+    if (url.pathname !== "/" || url.search || url.hash) throw new Error("An origin cannot include a path or query");
+    if (raw.NODE_ENV === "production" && url.protocol !== "https:") {
+      throw new Error("HTTPS is required in production");
+    }
+    platformAdminPortalOrigin = url.origin;
+  } catch (error) {
+    console.error(
+      "FATAL: PLATFORM_ADMIN_PORTAL_ORIGIN must be a valid origin without a path.",
+      error instanceof Error ? error.message : ""
+    );
+    process.exit(1);
+  }
+}
 
 const isPlaceholderUrl = (url: string) =>
   !url || url.includes("YOUR-POOLER-HOST") || url.includes("YOUR-DIRECT-HOST") || url.includes("USER:PASSWORD");
@@ -94,13 +121,53 @@ const jwtRefreshSecret =
       ? ""
       : `${devFallbackSeed}-refresh-secret-key`;
 
+const platformAdminAccessSecret =
+  raw.PLATFORM_ADMIN_ACCESS_SECRET && raw.PLATFORM_ADMIN_ACCESS_SECRET.length >= 16
+    ? raw.PLATFORM_ADMIN_ACCESS_SECRET
+    : raw.NODE_ENV === "production"
+      ? ""
+      : `${devFallbackSeed}-platform-admin-access-secret`;
+
+const platformAdminRefreshSecret =
+  raw.PLATFORM_ADMIN_REFRESH_SECRET && raw.PLATFORM_ADMIN_REFRESH_SECRET.length >= 16
+    ? raw.PLATFORM_ADMIN_REFRESH_SECRET
+    : raw.NODE_ENV === "production"
+      ? ""
+      : `${devFallbackSeed}-platform-admin-refresh-secret`;
+
 if (raw.NODE_ENV === "production" && (jwtAccessSecret.length < 32 || jwtRefreshSecret.length < 32)) {
   console.error("FATAL: JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be >= 32 characters in production.");
   process.exit(1);
 }
 
+if (
+  raw.NODE_ENV === "production" &&
+  (platformAdminAccessSecret.length < 32 || platformAdminRefreshSecret.length < 32)
+) {
+  console.error(
+    "FATAL: PLATFORM_ADMIN_ACCESS_SECRET and PLATFORM_ADMIN_REFRESH_SECRET must be >= 32 characters in production."
+  );
+  process.exit(1);
+}
+
+if (raw.NODE_ENV === "production" && !platformAdminPortalOrigin) {
+  console.error("FATAL: PLATFORM_ADMIN_PORTAL_ORIGIN must be set to the HTTPS origin of the admin app in production.");
+  process.exit(1);
+}
+
 if (jwtAccessSecret === jwtRefreshSecret) {
   console.error("FATAL: JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be distinct.");
+  process.exit(1);
+}
+
+if (
+  platformAdminAccessSecret === platformAdminRefreshSecret ||
+  platformAdminAccessSecret === jwtAccessSecret ||
+  platformAdminAccessSecret === jwtRefreshSecret ||
+  platformAdminRefreshSecret === jwtAccessSecret ||
+  platformAdminRefreshSecret === jwtRefreshSecret
+) {
+  console.error("FATAL: Platform administrator JWT secrets must all be distinct from each other and gym JWT secrets.");
   process.exit(1);
 }
 
@@ -134,24 +201,32 @@ const resolvedCorsOrigins = Array.from(
     ...[...raw.CORS_ORIGIN.split(","), ...raw.FRONTEND_URL.split(",")]
       .map((s) => s.trim())
       .filter(Boolean),
+    ...(platformAdminPortalOrigin ? [platformAdminPortalOrigin] : []),
     ...(raw.NODE_ENV !== "production"
-      ? ["http://localhost:3000", "http://127.0.0.1:3000"]
+      ? ["http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:3001", "http://127.0.0.1:3001"]
       : []),
   ])
 );
 
 export const env = {
   ...raw,
+  PLATFORM_ADMIN_PORTAL_ORIGIN: platformAdminPortalOrigin,
   APP_BASE_URL: raw.FRONTEND_URL || raw.APP_BASE_URL,
   AI_API_KEY: resolvedAiApiKey,
   META_APP_SECRET: resolvedMetaAppSecret,
   META_WEBHOOK_VERIFY_TOKEN: resolvedWebhookVerifyToken,
   jwtAccessSecret,
   jwtRefreshSecret,
+  platformAdminAccessSecret,
+  platformAdminRefreshSecret,
   encryptionKey,
   corsOrigins: resolvedCorsOrigins,
   isDatabaseConfigured: !isPlaceholderUrl(raw.DATABASE_URL),
   isRedisConfigured,
   isAiConfigured: !isPlaceholderAiKey(resolvedAiApiKey) || (!isPlaceholderAiKey(raw.AI_FALLBACK_API_KEY) && Boolean(raw.AI_FALLBACK_MODEL)),
   cookieSecure: raw.NODE_ENV === "production" ? true : raw.COOKIE_SECURE,
+  isRazorpayConfigured:
+    Boolean(raw.RAZORPAY_KEY_ID && raw.RAZORPAY_KEY_SECRET && !raw.RAZORPAY_KEY_ID.includes("REPLACE_WITH")),
+  isRazorpayWebhookConfigured:
+    Boolean(raw.RAZORPAY_WEBHOOK_SECRET && raw.RAZORPAY_KEY_ID && raw.RAZORPAY_KEY_SECRET),
 };

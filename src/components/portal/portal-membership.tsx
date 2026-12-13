@@ -34,13 +34,12 @@ export function PortalMembership({ member }: { member: Member }) {
 
   const handleDownloadCard = () => {
     const cardText = [
-      `${gym?.name ?? "IronPeak Fitness"} — DIGITAL MEMBERSHIP CARD (DEMO)`,
+      `${gym?.name ?? "Gym"} — DIGITAL MEMBERSHIP CARD`,
       `Member Name: ${member.fullName}`,
       `Member ID: ${member.memberCode}`,
       `Plan: ${member.currentPlanName}`,
       `Validity: ${member.planStartDate} to ${member.planEndDate}`,
       `Status: ${member.status}`,
-      `Note: QR placeholder is for prototype display only.`,
     ].join("\n");
     const blob = new Blob([cardText], { type: "text/plain;charset=utf-8;" });
     const url = URL.createObjectURL(blob);

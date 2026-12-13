@@ -1,3 +1,4 @@
+import { PlatformAdminRole } from "@prisma/client";
 import { NextFunction, Request, Response } from "express";
 
 export interface AuthenticatedContext {
@@ -17,11 +18,21 @@ export interface TenantContext {
   roleSlug?: string;
 }
 
+export interface PlatformAdminContext {
+  userId: string;
+  email: string;
+  fullName: string;
+  role: PlatformAdminRole;
+  sessionId: string;
+  mustChangePassword: boolean;
+}
+
 declare global {
   namespace Express {
     interface Request {
       auth?: AuthenticatedContext;
       tenant?: TenantContext;
+      platformAdmin?: PlatformAdminContext;
     }
   }
 }
@@ -33,5 +44,6 @@ declare global {
 export function attachTenantContext(req: Request, _res: Response, next: NextFunction) {
   req.auth = undefined;
   req.tenant = undefined;
+  req.platformAdmin = undefined;
   next();
 }
