@@ -34,7 +34,7 @@ services:
       - key: FRONTEND_URL
         sync: false
       - key: PLATFORM_ADMIN_PORTAL_ORIGIN
-        sync: false
+        value: https://pluse-fit-gym-sass-c9fr.vercel.app
       - key: BACKEND_URL
         sync: false
       - key: AI_API_KEY
