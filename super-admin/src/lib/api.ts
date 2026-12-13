@@ -20,9 +20,7 @@ export interface AdminRequestOptions extends Omit<RequestInit, "body"> {
   retry?: boolean;
 }
 
-const apiBaseUrl = (
-  process.env.NEXT_PUBLIC_API_BASE_URL?.trim() || "http://localhost:5000/api/v1"
-).replace(/\/+$/, "");
+const apiBaseUrl = "/api/v1";
 
 let accessToken: string | null = null;
 let refreshInFlight: Promise<string | null> | null = null;
