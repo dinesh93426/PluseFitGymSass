@@ -33,6 +33,8 @@ services:
         sync: false
       - key: FRONTEND_URL
         sync: false
+      - key: PLATFORM_ADMIN_PORTAL_ORIGIN
+        sync: false
       - key: BACKEND_URL
         sync: false
       - key: AI_API_KEY

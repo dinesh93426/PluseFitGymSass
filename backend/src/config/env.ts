@@ -199,7 +199,13 @@ const resolvedWebhookVerifyToken = raw.META_WEBHOOK_VERIFY_TOKEN || raw.WHATSAPP
 const resolvedCorsOrigins = Array.from(
   new Set([
     ...[...raw.CORS_ORIGIN.split(","), ...raw.FRONTEND_URL.split(",")]
-      .map((s) => s.trim())
+      .map((value) => {
+        try {
+          return new URL(value.trim()).origin;
+        } catch {
+          return "";
+        }
+      })
       .filter(Boolean),
     ...(platformAdminPortalOrigin ? [platformAdminPortalOrigin] : []),
     ...(raw.NODE_ENV !== "production"
