@@ -44,16 +44,25 @@ export class ApiClientError extends Error {
 }
 
 export function getApiBaseUrl(): string {
+  // Server-side (SSR/Route Handlers): prefer Vercel service binding BACKEND_URL
+  if (typeof window === "undefined") {
+    const boundBackend = process.env.BACKEND_URL?.trim();
+    if (boundBackend) {
+      return `${boundBackend.replace(/\/+$/, "")}/api/v1`;
+    }
+    const configured = process.env.NEXT_PUBLIC_API_BASE_URL?.trim();
+    if (configured) {
+      return configured.replace(/\/+$/, "");
+    }
+    return "http://localhost:5000/api/v1";
+  }
+
+  // Browser-side: use explicit override if provided, otherwise same-origin /api/v1 via Vercel rewrites
   const configured = process.env.NEXT_PUBLIC_API_BASE_URL?.trim();
   if (configured) {
     return configured.replace(/\/+$/, "");
   }
-  if (typeof window !== "undefined" && window.location.hostname === "localhost") {
-    return "http://localhost:5000/api/v1";
-  }
-  throw new Error(
-    "NEXT_PUBLIC_API_BASE_URL is not configured. Set it in your environment variables."
-  );
+  return "/api/v1";
 }
 
 // In-memory access token state (refresh tokens remain strictly in HttpOnly cookies)

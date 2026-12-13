@@ -19,11 +19,19 @@ export function createApp() {
   app.set("trust proxy", 1);
   app.disable("x-powered-by");
 
-  app.use(helmet());
+  const corsOptions: cors.CorsOptions = {
+    origin: env.corsOrigins,
+    credentials: true,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization", "X-Request-Id", "Idempotency-Key"],
+    optionsSuccessStatus: 204,
+  };
+
+  app.use(cors(corsOptions));
+  app.options("/{*path}", cors(corsOptions));
   app.use(
-    cors({
-      origin: env.corsOrigins,
-      credentials: true,
+    helmet({
+      crossOriginResourcePolicy: { policy: "cross-origin" },
     })
   );
   app.use(
@@ -54,7 +62,7 @@ export function createApp() {
     });
   });
 
-  app.get("/health", (_req, res) => {
+  const healthHandler = (_req: express.Request, res: express.Response) => {
     return res.status(200).json({
       success: true,
       message: "PulseFit OS API is alive",
@@ -66,9 +74,9 @@ export function createApp() {
       },
       meta: null,
     });
-  });
+  };
 
-  app.get("/ready", async (_req, res) => {
+  const readyHandler = async (_req: express.Request, res: express.Response) => {
     const [database, redis] = await Promise.all([checkDatabaseHealth(), checkRedisHealth()]);
     const redisRequiredAndDown = env.NODE_ENV === "production" && redis !== "connected";
     const ready = database === "connected" && !redisRequiredAndDown && redis !== "unreachable";
@@ -83,7 +91,12 @@ export function createApp() {
       },
       meta: null,
     });
-  });
+  };
+
+  app.get("/health", healthHandler);
+  app.get("/api/health", healthHandler);
+  app.get("/ready", readyHandler);
+  app.get("/api/ready", readyHandler);
 
   app.get("/api/docs.json", (_req, res) => {
     res.json(openApiSpec);

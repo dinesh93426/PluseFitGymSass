@@ -130,11 +130,14 @@ const resolvedAiApiKey = raw.AI_API_KEY || raw.AI_PROVIDER_API_KEY;
 const resolvedMetaAppSecret = raw.META_APP_SECRET || raw.WHATSAPP_APP_SECRET;
 const resolvedWebhookVerifyToken = raw.META_WEBHOOK_VERIFY_TOKEN || raw.WHATSAPP_VERIFY_TOKEN;
 const resolvedCorsOrigins = Array.from(
-  new Set(
-    [...raw.CORS_ORIGIN.split(","), ...raw.FRONTEND_URL.split(",")]
+  new Set([
+    ...[...raw.CORS_ORIGIN.split(","), ...raw.FRONTEND_URL.split(",")]
       .map((s) => s.trim())
-      .filter(Boolean)
-  )
+      .filter(Boolean),
+    ...(raw.NODE_ENV !== "production"
+      ? ["http://localhost:3000", "http://127.0.0.1:3000"]
+      : []),
+  ])
 );
 
 export const env = {
