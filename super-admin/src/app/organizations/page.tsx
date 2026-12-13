@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Plus, Search } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { useAdminAuth } from "@/auth/admin-auth-provider";
 import { adminRequest } from "@/lib/api";
 import {
   DataTable,
@@ -39,6 +40,7 @@ interface OrganizationListResponse {
 }
 
 export default function OrganizationsPage() {
+  const { user } = useAdminAuth();
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
   const [page, setPage] = useState(1);
@@ -76,14 +78,14 @@ export default function OrganizationsPage() {
       <PageHeader
         title="Gym organizations"
         description="Review registered gyms, owners, usage, plan, and account status."
-        action={
+        action={user?.role === "SUPER_ADMIN" ? (
           <Link
             href="/organizations/new"
             className="inline-flex items-center gap-2 rounded-xl bg-[#087c78] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#066864]"
           >
             <Plus size={15} /> Add New Gym Customer
           </Link>
-        }
+        ) : undefined}
       />
       <div className="mb-4 flex flex-col gap-3 sm:flex-row">
         <div className="relative flex-1">

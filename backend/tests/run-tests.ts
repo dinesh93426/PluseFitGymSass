@@ -32,6 +32,7 @@ const res = spawnSync(
     "--test",
     "--test-concurrency=1",
     "tests/api.test.ts",
+    "tests/platform-admin-authorization.test.ts",
     "tests/auth-rbac-tenancy.test.ts",
     "tests/members-memberships.test.ts",
     "tests/payments-billing.test.ts",

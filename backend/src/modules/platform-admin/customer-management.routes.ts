@@ -1,7 +1,11 @@
 import { SubscriptionCycle, SubscriptionStatus } from "@prisma/client";
 import { Router } from "express";
 import { z } from "zod";
-import { authenticatePlatformAdmin, requirePlatformAdminPermission } from "../../middleware/platformAdminAuth";
+import {
+  authenticatePlatformAdmin,
+  requirePlatformAdminPermission,
+  requirePlatformAdminRole,
+} from "../../middleware/platformAdminAuth";
 import { validateRequest } from "../../middleware/validateRequest";
 import { AppError, sendSuccess } from "../../utils/apiResponse";
 import { prisma } from "../../config/database";
@@ -95,7 +99,7 @@ const updateCustomerSchema = z.object({
 router.post(
   "/",
   authenticatePlatformAdmin,
-  requirePlatformAdminPermission("organizations.manage"),
+  requirePlatformAdminRole("SUPER_ADMIN"),
   validateRequest({ body: createCustomerSchema }),
   async (req, res, next) => {
     try {

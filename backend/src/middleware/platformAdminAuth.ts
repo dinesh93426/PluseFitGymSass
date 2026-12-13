@@ -139,3 +139,17 @@ export function requirePlatformAdminPermission(permission: string) {
     next();
   };
 }
+
+export function requirePlatformAdminRole(role: PlatformAdminRole) {
+  return (req: Request, _res: Response, next: NextFunction) => {
+    const admin = req.platformAdmin;
+    if (!admin) return next(new AppError("Platform admin authentication required", 401));
+    if (admin.mustChangePassword) {
+      return next(new AppError("Change your temporary password before using the admin portal", 428));
+    }
+    if (admin.role !== role) {
+      return next(new AppError(`Required platform admin role: ${role}`, 403));
+    }
+    next();
+  };
+}

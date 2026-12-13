@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
+import { useAdminAuth } from "@/auth/admin-auth-provider";
 import { adminRequest } from "@/lib/api";
 import {
   ErrorState,
@@ -43,6 +44,7 @@ const localDate = (date: Date) => {
 };
 
 export default function NewOrganizationPage() {
+  const { user, loading: authLoading } = useAdminAuth();
   const [plans, setPlans] = useState<PlanOption[]>([]);
   const [loadingPlans, setLoadingPlans] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -51,6 +53,7 @@ export default function NewOrganizationPage() {
   const [featureOverrides, setFeatureOverrides] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
+    if (authLoading || user?.role !== "SUPER_ADMIN") return;
     let active = true;
     void adminRequest<PlanOption[]>("/admin/plans")
       .then((result) => {
@@ -65,7 +68,7 @@ export default function NewOrganizationPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [authLoading, user?.role]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -148,6 +151,11 @@ export default function NewOrganizationPage() {
     } finally {
       setSaving(false);
     }
+  }
+
+  if (authLoading) return <div className="p-8 text-sm text-[#718587]">Checking admin access…</div>;
+  if (user?.role !== "SUPER_ADMIN") {
+    return <ErrorState message="Only a super administrator can provision gym organizations." />;
   }
 
   return (
