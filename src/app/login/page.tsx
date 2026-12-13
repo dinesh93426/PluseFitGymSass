@@ -134,12 +134,6 @@ export default function LoginPage() {
               </Button>
             </form>
 
-            <div className="mt-5 border-t border-[#E4EAE5] pt-4 text-center text-xs text-[#84918D]">
-              New gym business?{" "}
-              <Link href="/register" className="font-semibold text-[#075B55] hover:underline">
-                Register your gym organization
-              </Link>
-            </div>
           </CardContent>
         </Card>
       </div>

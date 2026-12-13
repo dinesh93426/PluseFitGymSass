@@ -1,6 +1,5 @@
 export const API_ENDPOINTS = {
   AUTH: {
-    REGISTER_ORG: "/auth/register-organization",
     LOGIN: "/auth/login",
     LOGOUT: "/auth/logout",
     REFRESH: "/auth/refresh",

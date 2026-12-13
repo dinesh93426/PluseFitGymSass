@@ -11,7 +11,6 @@ import {
   authService,
   AuthUser,
   LoginPayload,
-  RegisterOrganizationPayload,
 } from "@/services/auth.service";
 import { BackendBranch, organizationsService } from "@/services/organizations.service";
 
@@ -66,7 +65,6 @@ interface AuthState {
 
   bootstrapSession: () => Promise<boolean>;
   login: (payload: LoginPayload) => Promise<void>;
-  registerOrganization: (payload: RegisterOrganizationPayload) => Promise<void>;
   logout: () => Promise<void>;
   setSelectedBranchId: (branchId: string) => void;
   refreshBranches: () => Promise<void>;
@@ -184,10 +182,6 @@ export const useAuthStore = create<AuthState>((set, get) => {
         hasBootstrapped: true,
         authError: null,
       });
-    },
-
-    registerOrganization: async (payload) => {
-      await authService.registerOrganization(payload);
     },
 
     logout: async () => {

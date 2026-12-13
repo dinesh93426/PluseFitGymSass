@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { env } from "../../config/env";
 import { validateRequest } from "../../middleware/validateRequest";
 import { authRateLimiter } from "../../middleware/rateLimiter";
 import { authenticate, requireOrganization, requirePermission, verifyCookieOrigin } from "../../middleware/auth";
@@ -17,12 +18,14 @@ import {
 
 const router = Router();
 
-router.post(
-  "/register-organization",
-  authRateLimiter,
-  validateRequest({ body: registerOrganizationSchema }),
-  authController.registerOrganizationController
-);
+if (env.NODE_ENV === "test") {
+  router.post(
+    "/register-organization",
+    authRateLimiter,
+    validateRequest({ body: registerOrganizationSchema }),
+    authController.registerOrganizationController
+  );
+}
 
 router.post(
   "/register",

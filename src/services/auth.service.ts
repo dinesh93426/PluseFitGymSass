@@ -36,31 +36,6 @@ export interface LoginPayload {
   password: string;
 }
 
-export interface RegisterOrganizationPayload {
-  owner: {
-    fullName: string;
-    email: string;
-    phone: string;
-    password: string;
-    confirmPassword: string;
-  };
-  gym: {
-    name: string;
-    businessEmail: string;
-    businessPhone: string;
-    address: string;
-    city: string;
-    state: string;
-    country?: string;
-    gstin?: string;
-  };
-  branch: {
-    name: string;
-    address: string;
-    phone: string;
-  };
-}
-
 function normalizeAuthUser(
   rawUser: Partial<AuthUser>,
   rawTop: {
@@ -103,15 +78,6 @@ export const authService = {
       ...res.data,
       user: normalizeAuthUser(res.data.user, res.data),
     };
-  },
-
-  async registerOrganization(payload: RegisterOrganizationPayload) {
-    const res = await apiClient.post<{
-      organization: AuthOrganizationSummary;
-      branch: { id: string; name: string; code: string; city: string };
-      user: AuthUser;
-    }>(API_ENDPOINTS.AUTH.REGISTER_ORG, payload, { skipAuth: true });
-    return res.data;
   },
 
   async logout() {

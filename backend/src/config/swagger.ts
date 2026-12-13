@@ -31,46 +31,6 @@ export const openApiSpec = {
           errors: { type: "array", items: { type: "object" } },
         },
       },
-      RegisterOrganizationRequest: {
-        type: "object",
-        required: ["owner", "gym", "branch"],
-        properties: {
-          owner: {
-            type: "object",
-            required: ["fullName", "email", "phone", "password", "confirmPassword"],
-            properties: {
-              fullName: { type: "string", example: "Siddharth Rao" },
-              email: { type: "string", format: "email", example: "owner@example.com" },
-              phone: { type: "string", example: "+91 98450 00101" },
-              password: { type: "string", example: "StrongPass1" },
-              confirmPassword: { type: "string", example: "StrongPass1" },
-            },
-          },
-          gym: {
-            type: "object",
-            required: ["name", "businessEmail", "businessPhone", "address", "city", "state"],
-            properties: {
-              name: { type: "string", example: "IronPeak Athletics" },
-              businessEmail: { type: "string", format: "email" },
-              businessPhone: { type: "string" },
-              address: { type: "string" },
-              city: { type: "string" },
-              state: { type: "string" },
-              country: { type: "string", default: "India" },
-              gstin: { type: "string", nullable: true },
-            },
-          },
-          branch: {
-            type: "object",
-            required: ["name", "address", "phone"],
-            properties: {
-              name: { type: "string", example: "Indiranagar Flagship" },
-              address: { type: "string" },
-              phone: { type: "string" },
-            },
-          },
-        },
-      },
       LoginRequest: {
         type: "object",
         required: ["email", "password"],
@@ -345,21 +305,6 @@ export const openApiSpec = {
         responses: {
           "200": { description: "API running & DB connected" },
           "503": { description: "DB not configured or unreachable" },
-        },
-      },
-    },
-    "/auth/register-organization": {
-      post: {
-        tags: ["Auth"],
-        summary: "Register new gym organization, initial branch, and GYM_OWNER account",
-        requestBody: {
-          required: true,
-          content: { "application/json": { schema: { $ref: "#/components/schemas/RegisterOrganizationRequest" } } },
-        },
-        responses: {
-          "201": { description: "Organization, initial branch, owner user & verification token created" },
-          "409": { description: "Email already registered", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } } },
-          "422": { description: "Validation failed" },
         },
       },
     },

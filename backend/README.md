@@ -98,7 +98,7 @@ Once running:
 - **OpenAPI Spec**: `http://localhost:5000/api/docs.json`
 
 ### Step 17 Auth, RBAC & Multi-Tenancy Endpoints
-- `POST /api/v1/auth/register-organization` — Atomic Gym + Branch + `GYM_OWNER` signup + email verification token
+- Gym organizations and their initial owner accounts are provisioned by platform administrators through `POST /api/v1/admin/organizations`; public organization registration is disabled in production.
 - `POST /api/v1/auth/register` — Authenticated staff registration inside caller's organization (`users.create`)
 - `POST /api/v1/auth/login`, `/refresh`, `/logout`, `/me`, `/sessions`, `/change-password`, `/forgot-password`, `/reset-password`, `/verify-email`, `/resend-verification`
 - `GET/PATCH /api/v1/organizations/current`

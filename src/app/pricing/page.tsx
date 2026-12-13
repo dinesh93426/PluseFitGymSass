@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Check, Dumbbell, HelpCircle } from "lucide-react";
+import { Check, Dumbbell, HelpCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { saasBillingService, type SaasPlan } from "@/services/saas-billing.service";
@@ -12,7 +12,7 @@ import { toast } from "sonner";
 const FAQS = [
   {
     question: "Can I try FitBoat before paying?",
-    answer: "Eligible new gym organizations receive the trial duration configured for their selected plan. Trial access and expiry are managed on the account.",
+    answer: "Eligible gym organizations can receive a trial configured by the FitBoat team during account setup.",
   },
   {
     question: "How is my gym's member billing handled?",
@@ -63,9 +63,7 @@ export default function PricingPage() {
           </Link>
           <nav className="flex items-center gap-3">
             <Link href="/login" className="text-sm font-medium hover:text-[#075B55]">Sign in</Link>
-            <Link href="/register">
-              <Button size="sm">Start free trial</Button>
-            </Link>
+            <a href="mailto:sales@fitboat.in"><Button size="sm">Contact sales</Button></a>
           </nav>
         </div>
       </header>
@@ -79,8 +77,7 @@ export default function PricingPage() {
           Manage members, memberships, collections, attendance, leads, WhatsApp engagement, and business intelligence in FitBoat.
         </p>
         <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
-          <Link href="/register"><Button>Start your free trial <ArrowRight className="ml-1 h-4 w-4" /></Button></Link>
-          <a href="mailto:sales@fitboat.in"><Button variant="outline">Contact sales</Button></a>
+          <a href="mailto:sales@fitboat.in"><Button>Contact sales</Button></a>
         </div>
       </section>
 
@@ -129,11 +126,9 @@ export default function PricingPage() {
                         </li>
                       ))}
                     </ul>
-                    <Link href={plan.isCustom ? "mailto:sales@fitboat.in" : "/register"}>
-                      <Button className="w-full" variant={plan.isCustom ? "outline" : "default"}>
-                        {plan.isCustom ? "Contact sales" : "Start free trial"}
-                      </Button>
-                    </Link>
+                    <a href="mailto:sales@fitboat.in">
+                      <Button className="w-full" variant="outline">Contact sales</Button>
+                    </a>
                   </CardContent>
                 </Card>
               );
