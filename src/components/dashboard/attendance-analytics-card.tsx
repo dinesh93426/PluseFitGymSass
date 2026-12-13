@@ -1,36 +1,71 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, Clock, Moon, Sun, Users } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ChartCard } from "@/components/shared/chart-card";
-import { ATTENDANCE_WEEKLY_DATA, PEAK_HOURS_DATA } from "@/data/engagement-fitness-ai";
+import { useGymStore } from "@/store/useGymStore";
+import { useTenantContext } from "@/hooks/useFilteredData";
 import { cn } from "@/lib/utils";
+
+const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export function AttendanceAnalyticsCard({
   todayCount,
-  branchScale = 1,
 }: {
   todayCount: number;
   branchScale?: number;
 }) {
   const [tab, setTab] = useState<"shifts" | "weekly" | "hours">("shifts");
+  const attendance = useGymStore((s) => s.attendance);
+  const { filterByScope } = useTenantContext();
 
-  const weeklyScaled = ATTENDANCE_WEEKLY_DATA.map((d) => ({
-    ...d,
-    checkIns: Math.round(d.checkIns * branchScale),
-    morning: Math.round(d.morning * branchScale),
-    evening: Math.round(d.evening * branchScale),
-  }));
+  const { weeklyScaled, hoursScaled, totalMorning, totalEvening, peakHourLabel } = useMemo(() => {
+    const logs = filterByScope(attendance).filter((a) => a.status === "Granted");
+    const dayMap = new Map<string, { day: string; checkIns: number; morning: number; evening: number }>();
+    for (const d of ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]) {
+      dayMap.set(d, { day: d, checkIns: 0, morning: 0, evening: 0 });
+    }
+    const hourMap = new Map<number, number>();
+    let am = 0;
+    let pm = 0;
 
-  const hoursScaled = PEAK_HOURS_DATA.map((h) => ({
-    ...h,
-    traffic: Math.round(h.traffic * branchScale),
-  }));
+    for (const log of logs) {
+      const dt = log.checkInTime ? new Date(log.checkInTime) : new Date();
+      const dayLabel = DAY_NAMES[dt.getDay()] ?? "Mon";
+      const hr = dt.getHours();
+      const row = dayMap.get(dayLabel);
+      if (row) {
+        row.checkIns += 1;
+        if (hr < 12) {
+          row.morning += 1;
+          am += 1;
+        } else {
+          row.evening += 1;
+          pm += 1;
+        }
+      }
+      hourMap.set(hr, (hourMap.get(hr) ?? 0) + 1);
+    }
 
-  const totalMorning = weeklyScaled.reduce((s, d) => s + d.morning, 0);
-  const totalEvening = weeklyScaled.reduce((s, d) => s + d.evening, 0);
+    const hoursList = Array.from(hourMap.entries())
+      .sort((a, b) => a[0] - b[0])
+      .map(([h, count]) => ({
+        hour: `${String(h).padStart(2, "0")}:00`,
+        traffic: count,
+      }));
+
+    const topHour = hoursList.slice().sort((a, b) => b.traffic - a.traffic)[0]?.hour ?? "—";
+
+    return {
+      weeklyScaled: Array.from(dayMap.values()),
+      hoursScaled: hoursList.length > 0 ? hoursList : [{ hour: "06:00", traffic: 0 }, { hour: "18:00", traffic: 0 }],
+      totalMorning: am,
+      totalEvening: pm,
+      peakHourLabel: topHour,
+    };
+  }, [attendance, filterByScope]);
 
   return (
     <ChartCard
@@ -89,7 +124,7 @@ export function AttendanceAnalyticsCard({
           <Clock className="h-3.5 w-3.5 text-[#075B55]" />
           <div>
             <p className="text-[10px] text-[#84918D]">Peak Hour</p>
-            <p className="font-bold text-[#202C2B]">6–8 PM</p>
+            <p className="font-bold text-[#202C2B]">{peakHourLabel}</p>
           </div>
         </div>
         <div className="flex items-center gap-2 rounded-xl border border-[#E4EAE5] bg-white px-2.5 py-2">

@@ -14,11 +14,8 @@ import {
   YAxis,
 } from "recharts";
 import { ChartCard } from "@/components/shared/chart-card";
-import {
-  REVENUE_DAILY_DATA,
-  REVENUE_TREND_DATA,
-  REVENUE_WEEKLY_DATA,
-} from "@/data/engagement-fitness-ai";
+import { useGymStore } from "@/store/useGymStore";
+import { useTenantContext } from "@/hooks/useFilteredData";
 import { formatINR } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -28,24 +25,49 @@ type ViewMode = "comparison" | "breakdown";
 export function RevenueAnalyticsCard({ branchScale = 1 }: { branchScale?: number }) {
   const [granularity, setGranularity] = useState<Granularity>("monthly");
   const [viewMode, setViewMode] = useState<ViewMode>("comparison");
+  const payments = useGymStore((s) => s.payments);
+  const { filterByScope } = useTenantContext();
 
   const chartData = useMemo(() => {
-    const base =
-      granularity === "daily"
-        ? REVENUE_DAILY_DATA.map((d) => ({ ...d, name: d.label }))
-        : granularity === "weekly"
-          ? REVENUE_WEEKLY_DATA.map((d) => ({ ...d, name: d.label }))
-          : REVENUE_TREND_DATA.map((d) => ({ ...d, name: d.month }));
+    const scoped = filterByScope(payments).filter((p) => p.status === "Paid");
+    const buckets = new Map<string, { revenue: number; membership: number; pt: number; other: number }>();
 
-    return base.map((row) => ({
-      name: row.name,
-      revenue: Math.round(row.revenue * branchScale),
-      prevPeriod: Math.round(row.prevPeriod * branchScale),
-      membership: Math.round(row.membership * branchScale),
-      pt: Math.round(row.pt * branchScale),
-      other: Math.round(row.other * branchScale),
+    for (const p of scoped) {
+      const dateStr = p.date || new Date().toISOString().slice(0, 10);
+      const key =
+        granularity === "daily"
+          ? dateStr.slice(5)
+          : granularity === "weekly"
+            ? `W${Math.ceil(Number(dateStr.slice(8, 10)) / 7)} ${dateStr.slice(5, 7)}`
+            : dateStr.slice(0, 7);
+
+      const entry = buckets.get(key) ?? { revenue: 0, membership: 0, pt: 0, other: 0 };
+      const amt = Math.round(p.amount * branchScale);
+      entry.revenue += amt;
+      if (p.planName.toLowerCase().includes("pt") || p.planName.toLowerCase().includes("trainer")) {
+        entry.pt += amt;
+      } else if (p.planName.toLowerCase().includes("other")) {
+        entry.other += amt;
+      } else {
+        entry.membership += amt;
+      }
+      buckets.set(key, entry);
+    }
+
+    if (buckets.size === 0) {
+      return [{ name: "Current", revenue: 0, prevPeriod: 0, membership: 0, pt: 0, other: 0 }];
+    }
+
+    const entries = Array.from(buckets.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+    return entries.map(([name, val], idx) => ({
+      name,
+      revenue: val.revenue,
+      prevPeriod: idx > 0 ? entries[idx - 1]![1].revenue : 0,
+      membership: val.membership,
+      pt: val.pt,
+      other: val.other,
     }));
-  }, [granularity, branchScale]);
+  }, [payments, filterByScope, granularity, branchScale]);
 
   const totals = useMemo(() => {
     return chartData.reduce(

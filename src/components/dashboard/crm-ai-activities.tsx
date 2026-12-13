@@ -27,8 +27,8 @@ export function CrmOverviewCard({ leads }: { leads: Lead[] }) {
     (l) => l.stage === "Trial Scheduled" || l.stage === "Trial Completed"
   ).length;
   const converted = leads.filter((l) => l.stage === "Converted").length;
-  const total = leads.length || 1;
-  const conversionPct = Math.round(((converted + Math.round(trials * 0.5)) / total) * 100);
+  const total = leads.length;
+  const conversionPct = total > 0 ? Math.round((converted / total) * 100) : 0;
 
   return (
     <Card className="lg:col-span-6 flex flex-col justify-between">
@@ -76,7 +76,9 @@ export function CrmOverviewCard({ leads }: { leads: Lead[] }) {
             />
           </div>
           <p className="text-[11px] text-[#84918D]">
-            Top channels: Instagram Ads &amp; Member Referrals · Avg close cycle: 3.4 days
+            {total === 0
+              ? "No leads recorded yet — add your first lead in CRM."
+              : `${total} total leads in pipeline · ${converted} converted`}
           </p>
         </div>
       </CardContent>
@@ -93,26 +95,32 @@ export function AiBusinessInsightsCard({
 }) {
   const insights = [
     {
-      title: `${Math.max(inactiveCount, 18)} members haven't visited in 10 days`,
-      detail: "Trigger automated WhatsApp coach check-in to recover ~44% attendance.",
+      title: `${inactiveCount} member(s) with low recent visits`,
+      detail:
+        inactiveCount > 0
+          ? "Trigger automated WhatsApp coach check-ins to improve member retention."
+          : "All active members are visiting consistently.",
       href: "/ai/retention",
       tag: "Retention",
     },
     {
-      title: `${Math.max(expiringCount, 12)} memberships expire this week`,
-      detail: "Auto-send 1-click UPI renewal links with ₹1,000 loyalty upgrade credit.",
+      title: `${expiringCount} membership(s) expiring or expired`,
+      detail:
+        expiringCount > 0
+          ? "Follow up early with renewal plans and payment links."
+          : "No immediate membership expiries flagged.",
       href: "/memberships",
       tag: "Renewals",
     },
     {
-      title: "Evening attendance is increasing (+14% vs AM)",
-      detail: "6–8 PM turf utilization hit 89%. Consider adding a 7:15 PM HIIT batch.",
-      href: "/classes",
+      title: "Attendance & Peak Floor Hours",
+      detail: "View live floor check-ins and peak capacity trends across branches.",
+      href: "/attendance",
       tag: "Capacity",
     },
     {
-      title: "Membership revenue increased by 14%",
-      detail: "Annual All-Access Elite upgrades drove +₹1.85L net cashflow this cycle.",
+      title: "AI Revenue Forecast & Health Score",
+      detail: "Open predictive revenue bands and business health diagnostics.",
       href: "/ai/forecasting",
       tag: "Revenue",
     },

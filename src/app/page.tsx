@@ -261,16 +261,20 @@ export default function DashboardPage() {
           <KpiCard
             title="Total Members"
             value={totalBaseMembers}
-            delta="+8.4%"
-            subtitle={`vs ${Math.round(totalBaseMembers * 0.92)} prev mo`}
+            delta={totalBaseMembers > 0 ? `${activeMembersCount} active` : "0"}
+            subtitle={activeBranchId === "all" ? `Across ${gymBranches.length} branch(es)` : "Selected branch"}
             icon={Users}
             href="/members"
           />
           <KpiCard
             title="Active Members"
-            value={Math.round(totalBaseMembers * 0.91) + activeMembersCount - scopedMembers.length}
-            delta="+5.1%"
-            subtitle="91.2% active rate"
+            value={activeMembersCount}
+            delta={
+              totalBaseMembers > 0
+                ? `${Math.round((activeMembersCount / Math.max(1, totalBaseMembers)) * 100)}%`
+                : "0%"
+            }
+            subtitle="Active rate"
             icon={CreditCard}
             accent
             href="/memberships"
@@ -278,7 +282,11 @@ export default function DashboardPage() {
           <KpiCard
             title={dateRange === "7d" ? "Weekly Revenue" : "Monthly Revenue"}
             value={formatINR(displayedRevenue, true)}
-            delta="+11.4%"
+            delta={
+              prevMonthRevenue > 0
+                ? `${displayedRevenue >= prevMonthRevenue ? "+" : ""}${(((displayedRevenue - prevMonthRevenue) / prevMonthRevenue) * 100).toFixed(1)}%`
+                : "0%"
+            }
             subtitle={`vs ${formatINR(prevMonthRevenue, true)} prev`}
             icon={IndianRupee}
             accent
@@ -288,23 +296,23 @@ export default function DashboardPage() {
             title="Pending Payments"
             value={formatINR(pendingAmount)}
             delta={`${pendingCount} dues`}
-            deltaType="down"
-            subtitle="vs ₹21.4K prev mo"
+            deltaType={pendingCount > 0 ? "down" : "neutral"}
+            subtitle="Outstanding balance"
             icon={WalletCards}
             href="/invoices"
           />
           <KpiCard
             title="Today's Attendance"
             value={todayCheckIns}
-            delta="+6.2%"
-            subtitle={`vs ${Math.round(todayCheckIns * 0.94)} avg`}
+            delta={todayCheckIns > 0 ? "Live" : "0"}
+            subtitle="Checked in today"
             icon={ScanLine}
             href="/attendance"
           />
           <KpiCard
             title="New Leads"
             value={openLeadsCount}
-            delta="+18.0%"
+            delta={`${scopedLeads.filter((l) => l.stage === "Converted").length} won`}
             subtitle="Active pipeline"
             icon={UserPlus}
             href="/crm"
