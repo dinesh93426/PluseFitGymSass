@@ -1,0 +1,787 @@
+"use client";
+
+import type {
+  AppNotification,
+  AttendanceLog,
+  AiRecommendation,
+  Branch,
+  ClassBooking,
+  DietPlan,
+  Exercise,
+  FitnessAssessment,
+  GymClass,
+  GymClassCategory,
+  GymOrganization,
+  GymUserAccount,
+  Invoice,
+  Lead,
+  LeadSource,
+  LeadStage,
+  Member,
+  MembershipPlan,
+  MemberStatus,
+  PaymentTransaction,
+  StaffMember,
+  Trainer,
+  TrainerSpecialization,
+  UserRole,
+  WhatsAppAutomation,
+  WhatsAppMessageLog,
+  WhatsAppTemplate,
+  WorkoutPlan,
+} from "@/types/gym";
+
+type AnyRec = Record<string, unknown>;
+
+const str = (v: unknown, fallback = ""): string =>
+  typeof v === "string" ? v : v == null ? fallback : String(v);
+
+const num = (v: unknown, fallback = 0): number => {
+  if (typeof v === "number" && Number.isFinite(v)) return v;
+  if (typeof v === "string") {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : fallback;
+  }
+  return fallback;
+};
+
+const dateOnly = (v: unknown, fallback = ""): string => {
+  if (!v) return fallback;
+  const s = String(v);
+  return s.length >= 10 ? s.slice(0, 10) : s;
+};
+
+export function mapRoleSlugToUiRole(slug?: string): UserRole {
+  switch (slug) {
+    case "SUPER_ADMIN":
+    case "GYM_OWNER":
+      return "Owner";
+    case "BRANCH_MANAGER":
+    case "GYM_ADMIN":
+      return "Branch Manager";
+    case "TRAINER":
+      return "Trainer";
+    case "RECEPTIONIST":
+    case "ACCOUNTANT":
+      return "Front Desk";
+    default:
+      return "Owner";
+  }
+}
+
+export function mapOrganization(org: AnyRec): GymOrganization {
+  return {
+    id: str(org.id),
+    name: str(org.name),
+    legalName: str(org.legalName || org.name),
+    gstin: str(org.gstin || ""),
+    email: str(org.email),
+    phone: str(org.phone),
+    website: str(org.website || ""),
+    address: str(org.address || ""),
+    city: str(org.city || ""),
+    state: str(org.state || ""),
+    tagline: str(org.tagline || ""),
+    subscriptionTier: "Growth",
+    monthlySaasFee: 4999,
+  };
+}
+
+export function mapBranch(b: AnyRec, orgId: string): Branch {
+  return {
+    id: str(b.id),
+    gymId: str(b.organizationId || orgId),
+    code: str(b.code || "BR"),
+    name: str(b.name),
+    city: str(b.city || ""),
+    address: str(b.address || ""),
+    phone: str(b.phone || ""),
+    email: b.email ? str(b.email) : undefined,
+    managerName: str(b.managerName || "Branch Manager"),
+    status: str(b.status).toUpperCase() === "INACTIVE" ? "Inactive" : "Active",
+    capacity: num(b.capacity, 150),
+    activeMembers: num(b.activeMembers, 0),
+    monthlyRevenueTarget: num(b.monthlyRevenueTarget, 300000),
+    openHours: "06:00 AM - 10:00 PM",
+  };
+}
+
+function mapMemberStatus(status: unknown): MemberStatus {
+  const s = str(status).toUpperCase();
+  if (s === "ACTIVE") return "Active";
+  if (s === "EXPIRING_SOON") return "Expiring Soon";
+  if (s === "EXPIRED") return "Expired";
+  if (s === "FROZEN") return "Frozen";
+  return "Suspended";
+}
+
+function mapMemberGoal(goal: unknown): Member["goal"] {
+  const g = str(goal).toLowerCase();
+  if (g.includes("fat") || g.includes("weight loss")) return "Fat Loss";
+  if (g.includes("muscle") || g.includes("bulk")) return "Muscle Gain";
+  if (g.includes("strength")) return "Strength & Conditioning";
+  if (g.includes("mobility") || g.includes("flex")) return "Mobility";
+  return "General Fitness";
+}
+
+function mapMemberSource(src: unknown): Member["source"] {
+  const s = str(src).toUpperCase();
+  if (s === "INSTAGRAM") return "Instagram Ads";
+  if (s === "REFERRAL") return "Referral";
+  if (s === "GOOGLE") return "Google Maps";
+  if (s === "WHATSAPP") return "WhatsApp Bot";
+  if (s === "CORPORATE") return "Corporate";
+  return "Walk-in";
+}
+
+export function mapMember(m: AnyRec, orgId: string): Member {
+  const memberships = Array.isArray(m.memberships) ? (m.memberships as AnyRec[]) : [];
+  const activeMs = memberships[0];
+  const planObj = (activeMs?.membershipPlan as AnyRec | undefined) ?? undefined;
+  const payStatusRaw = str(activeMs?.paymentStatus).toUpperCase();
+  const paymentStatus: Member["paymentStatus"] =
+    payStatusRaw === "PAID"
+      ? "Paid"
+      : payStatusRaw === "PARTIALLY_PAID"
+        ? "Partial"
+        : "Pending";
+
+  return {
+    id: str(m.id),
+    memberCode: str(m.memberCode),
+    gymId: str(m.organizationId || orgId),
+    branchId: str(m.branchId),
+    fullName: str(m.fullName),
+    email: str(m.email || ""),
+    phone: str(m.phone),
+    gender:
+      str(m.gender).toUpperCase() === "FEMALE"
+        ? "Female"
+        : str(m.gender).toUpperCase() === "OTHER"
+          ? "Other"
+          : "Male",
+    dateOfBirth: dateOnly(m.dateOfBirth, "1995-01-01"),
+    address: str(m.address || ""),
+    city: str(m.city || ""),
+    emergencyContact: str(m.emergencyContactPhone || m.emergencyContactName || ""),
+    goal: mapMemberGoal(m.fitnessGoal),
+    source: mapMemberSource(m.leadSource),
+    status: mapMemberStatus(m.status),
+    currentPlanId: str(activeMs?.membershipPlanId || ""),
+    currentPlanName: str(planObj?.name || "No Active Plan"),
+    planStartDate: dateOnly(activeMs?.startDate, dateOnly(m.joinDate)),
+    planEndDate: dateOnly(activeMs?.endDate, ""),
+    paymentStatus,
+    assignedTrainerId: m.assignedTrainerId ? str(m.assignedTrainerId) : undefined,
+    joinDate: dateOnly(m.joinDate || m.createdAt),
+    lastVisitDate: dateOnly(m.lastVisitAt, ""),
+    visitsThisMonth: num(m.visitsThisMonth, 0),
+    pendingDue: num(activeMs?.dueAmountInr, 0),
+    totalPaid: num(activeMs?.paidAmountInr, 0),
+    renewalProbability: 75,
+    churnRisk: "Low",
+    medicalNotes: m.medicalNotes ? str(m.medicalNotes) : undefined,
+    notes: m.internalNotes ? str(m.internalNotes) : undefined,
+    membershipHistory: memberships.map((ms) => ({
+      id: str(ms.id),
+      planId: str(ms.membershipPlanId || ""),
+      planName: str((ms.membershipPlan as AnyRec | undefined)?.name || "Plan"),
+      startDate: dateOnly(ms.startDate),
+      endDate: dateOnly(ms.endDate),
+      amountPaid: num(ms.finalAmountInr),
+      status: str(ms.status) === "ACTIVE" ? "Active" : str(ms.status) === "FROZEN" ? "Frozen" : "Expired",
+    })),
+    measurements: [],
+  };
+}
+
+export function mapPlan(p: AnyRec, orgId: string): MembershipPlan {
+  const days = num(p.durationDays, 30);
+  const durationUnit: MembershipPlan["durationUnit"] =
+    days >= 365 && days % 365 === 0
+      ? "years"
+      : days >= 30 && days % 30 === 0
+        ? "months"
+        : "days";
+  const durationValue =
+    durationUnit === "years"
+      ? days / 365
+      : durationUnit === "months"
+        ? days / 30
+        : days;
+
+  const catRaw = str(p.category).toUpperCase();
+  const category: MembershipPlan["category"] =
+    catRaw === "PREMIUM"
+      ? "Premium"
+      : catRaw === "TRANSFORMATION"
+        ? "Transformation"
+        : catRaw === "PERSONAL_TRAINING"
+          ? "Personal Training"
+          : catRaw === "COUPLE"
+            ? "Couple"
+            : "Standard";
+
+  return {
+    id: str(p.id),
+    gymId: str(p.organizationId || orgId),
+    name: str(p.name),
+    code: str(p.code || str(p.name).slice(0, 4).toUpperCase()),
+    description: str(p.description || ""),
+    category,
+    durationMonths: Math.max(1, Math.round(days / 30)),
+    durationValue,
+    durationUnit,
+    priceInr: num(p.finalPriceInr || p.basePriceInr),
+    originalPriceInr: num(p.basePriceInr),
+    discountInr: num(p.discountInr),
+    gstPct: num(p.taxRatePct, 18),
+    setupFeeInr: num(p.registrationFeeInr),
+    freezeLimitDays: num(p.freezeMaxDays, 30),
+    maxAttendancePerDay: num(p.maxCheckInsPerDay, 1),
+    allowedBranchIds: Array.isArray(p.branchIds) ? p.branchIds.map(String) : [],
+    ptSessionsIncluded: p.personalTrainingAccess ? 4 : 0,
+    personalTrainingAccess: Boolean(p.personalTrainingAccess),
+    groupClassAccess: Boolean(p.groupClassAccess),
+    lockerAccess: Boolean(p.lockerAccess),
+    freezeAvailable: Boolean(p.freezeAllowed),
+    transferAvailable: Boolean(p.transferAllowed),
+    accessScope: p.allBranches === false ? "Single Branch" : "All Branches",
+    isActive: p.isActive !== false,
+    activeSubscribers: num((p._count as AnyRec | undefined)?.memberships, 0),
+  };
+}
+
+export function mapPayment(p: AnyRec, orgId: string): PaymentTransaction {
+  const memberObj = (p.member as AnyRec | undefined) ?? {};
+  const msObj = (p.membership as AnyRec | undefined) ?? {};
+  const planObj = (msObj.membershipPlan as AnyRec | undefined) ?? {};
+  const methodRaw = str(p.method).toUpperCase();
+  const method: PaymentTransaction["method"] =
+    methodRaw === "UPI"
+      ? "UPI"
+      : methodRaw === "CASH"
+        ? "Cash"
+        : methodRaw === "CARD"
+          ? "Credit/Debit Card"
+          : methodRaw === "BANK_TRANSFER"
+            ? "Bank Transfer"
+            : "Razorpay";
+  const statusRaw = str(p.status).toUpperCase();
+  const status: PaymentTransaction["status"] =
+    statusRaw === "REFUNDED" || statusRaw === "PARTIALLY_REFUNDED"
+      ? "Refunded"
+      : statusRaw === "PENDING"
+        ? "Pending"
+        : statusRaw === "OVERDUE"
+          ? "Overdue"
+          : statusRaw === "PARTIALLY_PAID"
+            ? "Partially Paid"
+            : "Paid";
+
+  return {
+    id: str(p.id),
+    receiptNo: str(p.receiptNo || p.id),
+    gymId: str(p.organizationId || orgId),
+    branchId: str(p.branchId),
+    memberId: str(p.memberId),
+    memberName: str(memberObj.fullName || "Member"),
+    planName: str(planObj.name || "Membership / Service"),
+    subtotal: num(p.amountInr) - num(p.gstAmountInr),
+    discountAmount: 0,
+    taxPct: 18,
+    amount: num(p.amountInr),
+    amountPaid: num(p.amountInr),
+    gstAmount: num(p.gstAmountInr),
+    method,
+    status,
+    date: dateOnly(p.paidAt || p.createdAt),
+    dueDate: dateOnly(p.paidAt || p.createdAt),
+    referenceId: str(p.referenceId || p.receiptNo || ""),
+    notes: p.notes ? str(p.notes) : undefined,
+  };
+}
+
+export function mapInvoice(inv: AnyRec, orgId: string): Invoice {
+  const memberObj = (inv.member as AnyRec | undefined) ?? {};
+  const statusRaw = str(inv.status).toUpperCase();
+  const status: Invoice["status"] =
+    statusRaw === "PAID"
+      ? "Paid"
+      : statusRaw === "PARTIALLY_PAID"
+        ? "Partially Paid"
+        : statusRaw === "OVERDUE"
+          ? "Overdue"
+          : "Pending";
+
+  return {
+    id: str(inv.id),
+    invoiceNo: str(inv.invoiceNo),
+    gymId: str(inv.organizationId || orgId),
+    branchId: str(inv.branchId),
+    memberId: str(inv.memberId),
+    memberName: str(memberObj.fullName || "Member"),
+    memberPhone: str(memberObj.phone || ""),
+    planName: "Membership / Service",
+    subtotal: num(inv.subtotalInr),
+    discount: num(inv.discountInr),
+    cgst: num(inv.cgstInr),
+    sgst: num(inv.sgstInr),
+    total: num(inv.totalInr),
+    amountPaid: num(inv.amountPaidInr),
+    balanceDue: num(inv.balanceDueInr),
+    issueDate: dateOnly(inv.issueDate),
+    dueDate: dateOnly(inv.dueDate),
+    status,
+    gstin: str(inv.organizationGstin || ""),
+  };
+}
+
+export function mapAttendance(a: AnyRec, orgId: string): AttendanceLog {
+  const memberObj = (a.member as AnyRec | undefined) ?? {};
+  const methodRaw = str(a.method).toUpperCase();
+  const method: AttendanceLog["method"] =
+    methodRaw === "QR_CODE"
+      ? "QR Scan"
+      : methodRaw === "RFID"
+        ? "RFID Card"
+        : methodRaw === "BIOMETRIC"
+          ? "Biometric Face-ID"
+          : "Manual Desk";
+  const statusRaw = str(a.status).toUpperCase();
+  const status: AttendanceLog["status"] =
+    statusRaw === "CANCELLED" ? "Denied - Expired" : "Granted";
+
+  return {
+    id: str(a.id),
+    gymId: str(a.organizationId || orgId),
+    branchId: str(a.branchId),
+    memberId: str(a.memberId),
+    memberCode: str(memberObj.memberCode || ""),
+    memberName: str(memberObj.fullName || "Member"),
+    planName: "Membership",
+    checkInTime: a.checkInTime ? new Date(String(a.checkInTime)).toISOString() : "",
+    checkOutTime: a.checkOutTime ? new Date(String(a.checkOutTime)).toISOString() : undefined,
+    method,
+    deviceId: str(a.deviceLabel || "dev-1"),
+    status,
+    overrideUsed: Boolean(a.overrideUsed),
+  };
+}
+
+function mapLeadStage(stage: unknown): LeadStage {
+  switch (str(stage).toUpperCase()) {
+    case "NEW":
+      return "New";
+    case "CONTACTED":
+      return "Contacted";
+    case "INTERESTED":
+      return "Interested";
+    case "TRIAL_SCHEDULED":
+      return "Trial Scheduled";
+    case "TRIAL_COMPLETED":
+      return "Trial Completed";
+    case "NEGOTIATION":
+      return "Negotiation";
+    case "CONVERTED":
+      return "Converted";
+    case "LOST":
+      return "Lost";
+    default:
+      return "New";
+  }
+}
+
+function mapLeadSource(src: unknown): LeadSource {
+  switch (str(src).toUpperCase()) {
+    case "WEBSITE":
+      return "Website";
+    case "INSTAGRAM":
+      return "Instagram";
+    case "FACEBOOK":
+      return "Facebook";
+    case "GOOGLE":
+      return "Google";
+    case "REFERRAL":
+      return "Referral";
+    case "WHATSAPP":
+      return "WhatsApp";
+    case "ADVERTISEMENT":
+      return "Advertisement";
+    case "WALK_IN":
+      return "Walk-in";
+    default:
+      return "Other";
+  }
+}
+
+export function mapLead(l: AnyRec, orgId: string): Lead {
+  return {
+    id: str(l.id),
+    gymId: str(l.organizationId || orgId),
+    branchId: str(l.branchId),
+    fullName: str(l.fullName),
+    phone: str(l.phone),
+    email: str(l.email || ""),
+    gender: str(l.gender || "Male") as Lead["gender"],
+    source: mapLeadSource(l.source),
+    interestPlan: str(l.interestPlan || (l.interestedPlan as AnyRec | undefined)?.name || "General"),
+    fitnessGoal: str(l.fitnessGoal || "General Fitness"),
+    preferredJoiningDate: dateOnly(l.preferredJoiningDate, ""),
+    preferredContactMethod: "WhatsApp",
+    assignedTo: str((l.assignedStaff as AnyRec | undefined)?.fullName || "Unassigned"),
+    stage: mapLeadStage(l.stage),
+    nextFollowUp: dateOnly(l.nextFollowUpAt, ""),
+    lastContacted: dateOnly(l.lastContactedAt, ""),
+    estimatedValue: num(l.estimatedValueInr),
+    notes: str(l.notes || ""),
+    createdAt: dateOnly(l.createdAt),
+    activities: [],
+  };
+}
+
+export function mapStaff(s: AnyRec, orgId: string): StaffMember {
+  const deptRaw = str(s.department).toUpperCase();
+  const role: StaffMember["role"] =
+    deptRaw === "MANAGEMENT"
+      ? "Branch Manager"
+      : deptRaw === "SALES"
+        ? "Sales Consultant"
+        : deptRaw === "RECEPTION"
+          ? "Front Desk Executive"
+          : "Front Desk Executive";
+
+  return {
+    id: str(s.id),
+    employeeCode: str(s.employeeCode),
+    gymId: str(s.organizationId || orgId),
+    branchId: str(s.branchId),
+    name: str(s.fullName),
+    role,
+    department: "Operations",
+    employmentType: "Full-time",
+    phone: str(s.phone),
+    email: str(s.email),
+    joinDate: dateOnly(s.joiningDate),
+    baseSalary: num(s.baseSalaryInr),
+    paymentFrequency: "Monthly",
+    commissionEligible: false,
+    employmentStatus: s.isActive === false ? "Inactive" : "Active",
+    shift: "General (9 AM - 6 PM)",
+    attendanceToday: s.isActive === false ? "Off Shift" : "Checked In",
+  };
+}
+
+function mapSpecialty(s: string): TrainerSpecialization {
+  const up = s.toUpperCase();
+  if (up.includes("YOGA")) return "Yoga";
+  if (up.includes("CROSSFIT")) return "CrossFit";
+  if (up.includes("CARDIO")) return "Cardio";
+  if (up.includes("WEIGHT_LOSS")) return "Weight Loss";
+  if (up.includes("STRENGTH")) return "Strength & Conditioning";
+  if (up.includes("FUNCTIONAL")) return "Functional Training";
+  return "Personal Training";
+}
+
+export function mapTrainer(t: AnyRec, orgId: string): Trainer {
+  const specsRaw = Array.isArray(t.specialties)
+    ? t.specialties.map((x) => mapSpecialty(String(x)))
+    : t.specialty
+      ? [mapSpecialty(str(t.specialty))]
+      : (["Personal Training"] as TrainerSpecialization[]);
+
+  return {
+    id: str(t.id),
+    gymId: str(t.organizationId || orgId),
+    branchId: str(t.branchId),
+    name: str(t.fullName),
+    phone: str(t.phone || ""),
+    email: str(t.email || ""),
+    specialty: specsRaw[0] || "Personal Training",
+    specializations: specsRaw,
+    experienceYears: num(t.experienceYears, 2),
+    certifications: [],
+    activeClients: num((t._count as AnyRec | undefined)?.assignments, 0),
+    maxClients: num(t.maxClients, 25),
+    rating: 4.8,
+    monthlySessionsCompleted: num((t._count as AnyRec | undefined)?.classSessions, 0),
+    commissionPct: num(t.commissionPct, 15),
+    baseSalary: num(t.baseSalaryInr, 35000),
+    status: str(t.status).toUpperCase() === "INACTIVE" ? "Inactive" : "Active",
+  };
+}
+
+export function mapWorkoutPlan(w: AnyRec, orgId: string): WorkoutPlan {
+  const flatExercises: WorkoutPlan["exercises"] = [];
+  if (Array.isArray(w.days)) {
+    for (const d of w.days as AnyRec[]) {
+      const dayLabel = str(d.title || `Day ${num(d.dayNumber, 1)}`);
+      if (Array.isArray(d.exercises)) {
+        for (const ex of d.exercises as AnyRec[]) {
+          flatExercises.push({
+            day: dayLabel,
+            exerciseName: str((ex.exercise as AnyRec | undefined)?.name || ex.name || "Exercise"),
+            sets: num(ex.sets, 3),
+            reps: str(ex.reps || "10-12"),
+            restSec: num(ex.restSeconds, 60),
+          });
+        }
+      }
+    }
+  }
+
+  return {
+    id: str(w.id),
+    gymId: str(w.organizationId || orgId),
+    name: str(w.name),
+    description: str(w.description || ""),
+    goal: "Muscle Gain",
+    level: "Intermediate",
+    durationWeeks: num(w.durationWeeks, 8),
+    daysPerWeek: num(w.daysPerWeek, 4),
+    assignedMemberCount: num((w._count as AnyRec | undefined)?.assignments, 0),
+    createdBy: str((w.trainer as AnyRec | undefined)?.fullName || "Coach"),
+    exercises: flatExercises,
+  };
+}
+
+export function mapDietPlan(d: AnyRec, orgId: string): DietPlan {
+  return {
+    id: str(d.id),
+    gymId: str(d.organizationId || orgId),
+    name: str(d.name),
+    description: str(d.description || ""),
+    preference: "Non-Vegetarian",
+    goal: "Muscle Gain",
+    calories: num(d.dailyCalories, 2200),
+    proteinGrams: num(d.proteinGrams, 150),
+    carbsGrams: num(d.carbsGrams, 220),
+    fatsGrams: num(d.fatsGrams, 70),
+    assignedMemberCount: num((d._count as AnyRec | undefined)?.assignments, 0),
+    meals: Array.isArray(d.meals)
+      ? (d.meals as AnyRec[]).map((m) => ({
+          slot: "Breakfast",
+          time: str(m.mealTime || "08:00 AM"),
+          items: Array.isArray(m.foodItems)
+            ? (m.foodItems as AnyRec[]).map((fi) => `${str(fi.name)} (${str(fi.quantity || "1")})`).join(", ")
+            : str(m.title || "Meal"),
+          calories: Array.isArray(m.foodItems)
+            ? (m.foodItems as AnyRec[]).reduce((s, fi) => s + num(fi.calories), 0)
+            : 400,
+        }))
+      : [],
+  };
+}
+
+export function mapAssessment(a: AnyRec, orgId: string): FitnessAssessment {
+  return {
+    id: str(a.id),
+    gymId: str(a.organizationId || orgId),
+    memberId: str(a.memberId),
+    memberName: str((a.member as AnyRec | undefined)?.fullName || "Member"),
+    trainerId: str(a.trainerId || ""),
+    trainerName: str((a.trainer as AnyRec | undefined)?.fullName || "Trainer"),
+    date: dateOnly(a.assessedAt || a.createdAt),
+    fitnessGoal: "General Fitness",
+    fitnessLevel: "Intermediate",
+    weightKg: num(a.weightKg),
+    bodyFatPct: num(a.bodyFatPct, 18),
+    waistCm: num(a.waistCm),
+    strengthScore: "Good",
+    cardioEndurance: "Good",
+    flexibility: "Moderate",
+    mobility: "Good",
+    observations: str(a.notes || ""),
+  };
+}
+
+export function mapExercise(e: AnyRec): Exercise {
+  return {
+    id: str(e.id),
+    name: str(e.name),
+    muscleGroup: "Full Body",
+    category: str(e.category || "Full Body"),
+    targetMuscle: str(e.targetMuscle || "Core"),
+    equipment: "Bodyweight",
+    difficulty: "Intermediate",
+    defaultSetsReps: str(e.suggestedSetsReps || "3x12"),
+    coachingCue: str(e.instructions || ""),
+    safetyNotes: str(e.safetyNotes || ""),
+    isFavorite: false,
+  };
+}
+
+export function mapClass(c: AnyRec, orgId: string): GymClass {
+  return {
+    id: str(c.id),
+    gymId: str(c.organizationId || orgId),
+    branchId: str(c.branchId),
+    title: str(c.title || c.name),
+    description: str(c.description || ""),
+    category: (str(c.category || "HIIT") as GymClassCategory),
+    difficulty: "Intermediate",
+    trainerId: str(c.trainerId),
+    trainerName: str((c.trainer as AnyRec | undefined)?.fullName || "Coach"),
+    dayOfWeek: "Mon",
+    sessionDate: dateOnly(c.createdAt),
+    startTime: "07:00 AM",
+    endTime: "07:45 AM",
+    durationMin: num(c.durationMin, 45),
+    studioRoom: "Studio A",
+    capacity: num(c.capacity, 20),
+    minParticipants: 3,
+    waitlistCapacity: num(c.waitlistCapacity, 5),
+    isPaid: num(c.priceInr, 0) > 0,
+    priceInr: num(c.priceInr, 0),
+    isActive: c.isActive !== false,
+    bookedMemberIds: [],
+    waitlistMemberIds: [],
+    attendedMemberIds: [],
+    status: "Scheduled",
+  };
+}
+
+export function mapClassBooking(b: AnyRec, orgId: string): ClassBooking {
+  const sessionObj = (b.classSession as AnyRec | undefined) ?? {};
+  const classObj = (sessionObj.gymClass as AnyRec | undefined) ?? {};
+  const memberObj = (b.member as AnyRec | undefined) ?? {};
+  const statusRaw = str(b.status).toUpperCase();
+  const status: ClassBooking["status"] =
+    statusRaw === "WAITLISTED"
+      ? "Waitlisted"
+      : statusRaw === "CANCELLED"
+        ? "Cancelled"
+        : statusRaw === "ATTENDED"
+          ? "Attended"
+          : statusRaw === "NO_SHOW"
+            ? "No-show"
+            : "Confirmed";
+
+  return {
+    id: str(b.id),
+    bookingCode: str(b.bookingCode || str(b.id).slice(0, 8).toUpperCase()),
+    gymId: str(b.organizationId || orgId),
+    branchId: str(sessionObj.branchId || ""),
+    classId: str(classObj.id || ""),
+    className: str(classObj.title || "Group Class"),
+    trainerName: str((sessionObj.trainer as AnyRec | undefined)?.fullName || "Coach"),
+    memberId: str(b.memberId),
+    memberName: str(memberObj.fullName || "Member"),
+    sessionDate: dateOnly(sessionObj.startsAt),
+    bookingDate: dateOnly(b.createdAt),
+    status,
+    paymentStatus: "Paid",
+    amountInr: num(b.amountInr, 0),
+  };
+}
+
+export function mapWhatsAppTemplate(t: AnyRec): WhatsAppTemplate {
+  return {
+    id: str(t.id),
+    name: str(t.name),
+    category: "Utility",
+    language: str(t.language || "en"),
+    body: str(t.bodyText || t.body || ""),
+    variables: [],
+    status: str(t.approvalStatus).toUpperCase() === "APPROVED" ? "Approved" : "Pending Review",
+    isActive: t.isActive !== false,
+  };
+}
+
+export function mapAutomation(a: AnyRec, orgId: string): WhatsAppAutomation {
+  return {
+    id: str(a.id),
+    gymId: str(a.organizationId || orgId),
+    name: str(a.name),
+    triggerType: "Renewal Reminder",
+    timingRule: a.delayMinutes ? `${num(a.delayMinutes)} mins` : "Immediate",
+    templateName: str((a.template as AnyRec | undefined)?.name || "Template"),
+    targetAudience: str(a.targetAudience || "All Members"),
+    isActive: str(a.status).toUpperCase() === "ACTIVE",
+    sentCount: num(a.executionCount, 0),
+    readRatePct: 0,
+    conversionRatePct: 0,
+    lastTriggeredAt: dateOnly(a.lastExecutedAt, ""),
+  };
+}
+
+export function mapWhatsAppMessage(m: AnyRec, orgId: string): WhatsAppMessageLog {
+  const statusRaw = str(m.status).toUpperCase();
+  const status: WhatsAppMessageLog["status"] =
+    statusRaw === "READ"
+      ? "Read"
+      : statusRaw === "DELIVERED"
+        ? "Delivered"
+        : statusRaw === "FAILED"
+          ? "Failed"
+          : "Sent";
+  return {
+    id: str(m.id),
+    gymId: str(m.organizationId || orgId),
+    recipientName: str(m.recipientPhone || "Contact"),
+    phone: str(m.recipientPhone || ""),
+    channel: "WhatsApp",
+    automationName: str(m.templateKey || "Direct Message"),
+    templateName: str(m.templateKey || "Custom"),
+    messagePreview: str(m.bodyText || ""),
+    status,
+    timestamp: dateOnly(m.createdAt),
+  };
+}
+
+export function mapNotification(n: AnyRec): AppNotification {
+  const typeRaw = str(n.type).toUpperCase();
+  const category: AppNotification["category"] =
+    typeRaw === "PAYMENT"
+      ? "Payment"
+      : typeRaw === "MEMBERSHIP"
+        ? "Renewal"
+        : typeRaw === "AI"
+          ? "AI Alert"
+          : "System";
+  return {
+    id: str(n.id),
+    title: str(n.title),
+    description: str(n.description),
+    category,
+    timestamp: n.createdAt ? new Date(String(n.createdAt)).toLocaleString("en-IN") : "",
+    read: Boolean(n.isRead),
+    href: n.href ? str(n.href) : undefined,
+  };
+}
+
+export function mapAiRecommendation(r: AnyRec, orgId: string): AiRecommendation {
+  const prioRaw = str(r.priority).toUpperCase();
+  const priority: AiRecommendation["priority"] =
+    prioRaw === "URGENT" || prioRaw === "HIGH" ? "High" : prioRaw === "MEDIUM" ? "Medium" : "Low";
+  const statusRaw = str(r.status).toUpperCase();
+  const status: AiRecommendation["status"] =
+    statusRaw === "COMPLETED" ? "Completed" : statusRaw === "DISMISSED" ? "Dismissed" : "Pending";
+
+  return {
+    id: str(r.id),
+    gymId: str(r.organizationId || orgId),
+    title: str(r.title),
+    targetAudience: "Active Organization Scope",
+    explanation: str(r.description),
+    supportingData: JSON.stringify(r.supportingMetricsJson || {}),
+    estimatedImpact: str(r.suggestedAction || "Actionable insight"),
+    recommendedAction: str(r.suggestedAction || "Review"),
+    priority,
+    category: "Member Retention",
+    status,
+  };
+}
+
+export function mapGymUser(u: AnyRec): GymUserAccount {
+  const roleObj = (u.role as AnyRec | undefined) ?? {};
+  return {
+    id: str(u.id),
+    name: str(u.fullName),
+    email: str(u.email),
+    role: mapRoleSlugToUiRole(str(roleObj.slug)),
+    branchScope: u.allBranchesAccess ? "All Branches" : "Assigned Branch",
+    status: str(u.status).toUpperCase() === "ACTIVE" ? "Active" : "Inactive",
+    lastActive: dateOnly(u.lastLoginAt || u.updatedAt),
+  };
+}

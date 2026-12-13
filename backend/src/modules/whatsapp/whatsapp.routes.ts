@@ -1,0 +1,275 @@
+import { Router } from "express";
+import { z } from "zod";
+import {
+  authenticate,
+  requireAnyPermission,
+  requireBranchAccess,
+  requireOrganization,
+  requirePermission,
+} from "../../middleware/auth";
+import { validateRequest } from "../../middleware/validateRequest";
+import { sendSuccess } from "../../utils/apiResponse";
+import * as waService from "./whatsapp.service";
+import {
+  connectWhatsAppSchema,
+  createWhatsAppTemplateSchema,
+  ListWhatsAppMessagesQuery,
+  listWhatsAppMessagesQuerySchema,
+  ListWhatsAppTemplatesQuery,
+  listWhatsAppTemplatesQuerySchema,
+  sendWhatsAppMessageSchema,
+  updateWhatsAppTemplateSchema,
+  upsertWhatsAppConsentSchema,
+} from "./whatsapp.validation";
+
+const router = Router();
+const idParamSchema = z.object({ id: z.string().uuid() });
+
+router.use(authenticate, requireOrganization);
+
+// -----------------------------------------------------------------------------
+// CONNECTION MANAGEMENT
+// -----------------------------------------------------------------------------
+
+router.post(
+  "/connect",
+  requirePermission("whatsapp.connect"),
+  validateRequest({ body: connectWhatsAppSchema }),
+  async (req, res, next) => {
+    try {
+      const conn = await waService.connectWhatsAppAccount(req.auth!, req.body, req.ip);
+      return sendSuccess(res, "WhatsApp Business account connected", conn, 201);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.get(
+  "/connection",
+  requirePermission("whatsapp.view"),
+  async (req, res, next) => {
+    try {
+      const state = await waService.getWhatsAppConnection(req.auth!);
+      return sendSuccess(res, "WhatsApp Business connection retrieved", state);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.post(
+  "/disconnect",
+  requirePermission("whatsapp.disconnect"),
+  async (req, res, next) => {
+    try {
+      const conn = await waService.disconnectWhatsAppAccount(req.auth!, req.ip);
+      return sendSuccess(res, "WhatsApp Business account disconnected", conn);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.post(
+  "/test-connection",
+  requirePermission("whatsapp.connect"),
+  async (req, res, next) => {
+    try {
+      const result = await waService.testWhatsAppConnection(req.auth!, req.ip);
+      return sendSuccess(res, "WhatsApp connection verified", result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.get(
+  "/phone-numbers",
+  requirePermission("whatsapp.view"),
+  async (req, res, next) => {
+    try {
+      const data = await waService.listWhatsAppPhoneNumbers(req.auth!);
+      return sendSuccess(res, "WhatsApp Business phone numbers retrieved", data);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// -----------------------------------------------------------------------------
+// CONSENT MANAGEMENT
+// -----------------------------------------------------------------------------
+
+router.post(
+  "/consent",
+  requirePermission("whatsapp.send"),
+  validateRequest({ body: upsertWhatsAppConsentSchema }),
+  async (req, res, next) => {
+    try {
+      const consent = await waService.upsertWhatsAppConsent(req.auth!, req.body, req.ip);
+      return sendSuccess(res, "WhatsApp consent updated", consent);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// -----------------------------------------------------------------------------
+// MESSAGES (static routes before /:id)
+// -----------------------------------------------------------------------------
+
+router.post(
+  "/messages/send",
+  requirePermission("whatsapp.send"),
+  validateRequest({ body: sendWhatsAppMessageSchema }),
+  requireBranchAccess("branchId"),
+  async (req, res, next) => {
+    try {
+      const headerIdem = req.header("idempotency-key");
+      const bodyPayload = {
+        ...req.body,
+        ...(headerIdem && !req.body.idempotencyKey ? { idempotencyKey: headerIdem } : {}),
+      };
+      const result = await waService.queueWhatsAppMessage(req.auth!, bodyPayload, req.ip);
+      return sendSuccess(
+        res,
+        result.idempotentReplay ? "Idempotent WhatsApp message replay" : "WhatsApp message queued",
+        result,
+        result.idempotentReplay ? 200 : 202
+      );
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.get(
+  "/messages/stats",
+  requirePermission("whatsapp.view"),
+  requireBranchAccess("branchId"),
+  async (req, res, next) => {
+    try {
+      const branchId = typeof req.query.branchId === "string" ? req.query.branchId : undefined;
+      const stats = await waService.getWhatsAppMessageStats(req.auth!, branchId);
+      return sendSuccess(res, "WhatsApp message statistics retrieved", stats);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.get(
+  "/messages",
+  requirePermission("whatsapp.view"),
+  validateRequest({ query: listWhatsAppMessagesQuerySchema }),
+  requireBranchAccess("branchId"),
+  async (req, res, next) => {
+    try {
+      const query = req.query as unknown as ListWhatsAppMessagesQuery;
+      const result = await waService.listWhatsAppMessages(req.auth!, query);
+      return res.status(200).json({
+        success: true,
+        message: "WhatsApp messages retrieved",
+        data: result.items,
+        pagination: result.pagination,
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.get(
+  "/messages/:id",
+  requirePermission("whatsapp.view"),
+  validateRequest({ params: idParamSchema }),
+  async (req, res, next) => {
+    try {
+      const msg = await waService.getWhatsAppMessageById(req.auth!, String(req.params.id));
+      return sendSuccess(res, "WhatsApp message details retrieved", msg);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// -----------------------------------------------------------------------------
+// TEMPLATES (static /sync before /:id)
+// -----------------------------------------------------------------------------
+
+router.post(
+  "/templates",
+  requireAnyPermission("whatsapp.templates.manage", "whatsapp.manage"),
+  validateRequest({ body: createWhatsAppTemplateSchema }),
+  async (req, res, next) => {
+    try {
+      const tpl = await waService.createWhatsAppTemplate(req.auth!, req.body, req.ip);
+      return sendSuccess(res, "WhatsApp template created", tpl, 201);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.post(
+  "/templates/sync",
+  requireAnyPermission("whatsapp.templates.manage", "whatsapp.manage"),
+  async (req, res, next) => {
+    try {
+      const result = await waService.syncWhatsAppTemplatesFromProvider(req.auth!, req.ip);
+      return sendSuccess(res, "WhatsApp templates synchronized from Meta", result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.get(
+  "/templates",
+  requirePermission("whatsapp.view"),
+  validateRequest({ query: listWhatsAppTemplatesQuerySchema }),
+  async (req, res, next) => {
+    try {
+      const query = req.query as unknown as ListWhatsAppTemplatesQuery;
+      const templates = await waService.listWhatsAppTemplates(req.auth!, query);
+      return sendSuccess(res, "WhatsApp templates retrieved", templates);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.get(
+  "/templates/:id",
+  requirePermission("whatsapp.view"),
+  validateRequest({ params: idParamSchema }),
+  async (req, res, next) => {
+    try {
+      const tpl = await waService.getWhatsAppTemplateById(req.auth!, String(req.params.id));
+      return sendSuccess(res, "WhatsApp template retrieved", tpl);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.patch(
+  "/templates/:id",
+  requireAnyPermission("whatsapp.templates.manage", "whatsapp.manage"),
+  validateRequest({ params: idParamSchema, body: updateWhatsAppTemplateSchema }),
+  async (req, res, next) => {
+    try {
+      const tpl = await waService.updateWhatsAppTemplate(
+        req.auth!,
+        String(req.params.id),
+        req.body
+      );
+      return sendSuccess(res, "WhatsApp template updated", tpl);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+export default router;

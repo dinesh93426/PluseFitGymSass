@@ -1,0 +1,135 @@
+import {
+  ConsentStatus,
+  WhatsAppMessageStatus,
+  WhatsAppTemplateCategory,
+  WhatsAppTemplateStatus,
+} from "@prisma/client";
+import { z } from "zod";
+
+const phoneSchema = z
+  .string()
+  .trim()
+  .min(8, "Valid phone number is required")
+  .max(24)
+  .regex(/^[+\d][\d\s-]{6,22}$/, "Valid phone number required");
+
+export const connectWhatsAppSchema = z.object({
+  wabaId: z.string().trim().min(5, "WhatsApp Business Account ID is required").max(80),
+  phoneNumberId: z.string().trim().min(5, "Phone Number ID is required").max(80),
+  displayPhoneNumber: phoneSchema.optional(),
+  verifiedBusinessName: z.string().trim().min(2).max(120).optional(),
+  accessToken: z.string().trim().min(16, "Valid Meta access token is required").max(2048),
+  tokenExpiresAt: z
+    .string()
+    .trim()
+    .refine((v) => !Number.isNaN(Date.parse(v)), { message: "Invalid tokenExpiresAt date" })
+    .optional(),
+  verifyWithProvider: z.boolean().default(true),
+});
+
+export const sendWhatsAppMessageSchema = z
+  .object({
+    branchId: z.string().uuid().optional(),
+    memberId: z.string().uuid().optional(),
+    leadId: z.string().uuid().optional(),
+    recipientPhone: phoneSchema.optional(),
+    messageType: z.enum(["TEXT", "TEMPLATE", "IMAGE", "DOCUMENT"]).default("TEMPLATE"),
+    templateId: z.string().uuid().optional(),
+    templateName: z.string().trim().max(120).optional(),
+    language: z.string().trim().min(2).max(16).default("en"),
+    templateParameters: z.array(z.union([z.string(), z.number()])).max(20).default([]),
+    textBody: z.string().trim().min(1).max(4096).optional(),
+    mediaUrl: z.string().trim().url().optional(),
+    mediaCaption: z.string().trim().max(1024).optional(),
+    scheduledFor: z
+      .string()
+      .trim()
+      .refine((v) => !Number.isNaN(Date.parse(v)), { message: "Invalid scheduledFor timestamp" })
+      .optional(),
+    idempotencyKey: z.string().trim().min(4).max(120).optional(),
+  })
+  .refine((d) => Boolean(d.memberId || d.leadId || d.recipientPhone), {
+    message: "One of memberId, leadId, or recipientPhone is required",
+  })
+  .refine(
+    (d) =>
+      d.messageType !== "TEMPLATE" || Boolean(d.templateId || d.templateName),
+    { message: "templateId or templateName is required when messageType is TEMPLATE" }
+  )
+  .refine(
+    (d) => d.messageType !== "TEXT" || Boolean(d.textBody),
+    { message: "textBody is required when messageType is TEXT" }
+  )
+  .refine(
+    (d) => (d.messageType !== "IMAGE" && d.messageType !== "DOCUMENT") || Boolean(d.mediaUrl),
+    { message: "mediaUrl is required for media messages" }
+  );
+
+export const listWhatsAppMessagesQuerySchema = z.object({
+  branchId: z.string().uuid().optional(),
+  memberId: z.string().uuid().optional(),
+  leadId: z.string().uuid().optional(),
+  status: z.nativeEnum(WhatsAppMessageStatus).optional(),
+  direction: z.enum(["OUTBOUND", "INBOUND"]).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+export const upsertWhatsAppConsentSchema = z
+  .object({
+    memberId: z.string().uuid().optional(),
+    leadId: z.string().uuid().optional(),
+    phone: phoneSchema.optional(),
+    transactionalStatus: z.nativeEnum(ConsentStatus).optional(),
+    promotionalStatus: z.nativeEnum(ConsentStatus).optional(),
+    optedOut: z.boolean().optional(),
+    optOutReason: z.string().trim().max(250).nullable().optional(),
+    optInSource: z.string().trim().max(80).optional(),
+  })
+  .refine((d) => Boolean(d.memberId || d.leadId || d.phone), {
+    message: "One of memberId, leadId, or phone is required",
+  });
+
+export const createWhatsAppTemplateSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2)
+    .max(120)
+    .regex(/^[a-z0-9_]+$/, "Meta template name must be lowercase alphanumeric with underscores"),
+  displayName: z.string().trim().min(2).max(160),
+  templateKey: z.string().trim().max(80).optional(),
+  category: z.nativeEnum(WhatsAppTemplateCategory).default("UTILITY"),
+  language: z.string().trim().min(2).max(16).default("en"),
+  headerType: z.enum(["NONE", "TEXT", "IMAGE", "DOCUMENT"]).optional(),
+  headerText: z.string().trim().max(60).nullable().optional(),
+  bodyText: z.string().trim().min(5).max(1024),
+  footerText: z.string().trim().max(60).nullable().optional(),
+  variables: z.array(z.string().trim().min(1).max(60)).max(20).default([]),
+  sampleValuesJson: z.record(z.string()).default({}),
+  submitToMeta: z.boolean().default(false),
+});
+
+export const updateWhatsAppTemplateSchema = z.object({
+  displayName: z.string().trim().min(2).max(160).optional(),
+  category: z.nativeEnum(WhatsAppTemplateCategory).optional(),
+  headerText: z.string().trim().max(60).nullable().optional(),
+  bodyText: z.string().trim().min(5).max(1024).optional(),
+  footerText: z.string().trim().max(60).nullable().optional(),
+  variables: z.array(z.string().trim().min(1).max(60)).max(20).optional(),
+  sampleValuesJson: z.record(z.string()).optional(),
+});
+
+export const listWhatsAppTemplatesQuerySchema = z.object({
+  category: z.nativeEnum(WhatsAppTemplateCategory).optional(),
+  approvalStatus: z.nativeEnum(WhatsAppTemplateStatus).optional(),
+  q: z.string().trim().max(120).optional(),
+});
+
+export type ConnectWhatsAppInput = z.infer<typeof connectWhatsAppSchema>;
+export type SendWhatsAppMessageInput = z.infer<typeof sendWhatsAppMessageSchema>;
+export type ListWhatsAppMessagesQuery = z.infer<typeof listWhatsAppMessagesQuerySchema>;
+export type UpsertWhatsAppConsentInput = z.infer<typeof upsertWhatsAppConsentSchema>;
+export type CreateWhatsAppTemplateInput = z.infer<typeof createWhatsAppTemplateSchema>;
+export type UpdateWhatsAppTemplateInput = z.infer<typeof updateWhatsAppTemplateSchema>;
+export type ListWhatsAppTemplatesQuery = z.infer<typeof listWhatsAppTemplatesQuerySchema>;

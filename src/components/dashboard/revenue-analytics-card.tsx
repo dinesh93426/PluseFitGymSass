@@ -1,0 +1,213 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Line,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import { ChartCard } from "@/components/shared/chart-card";
+import {
+  REVENUE_DAILY_DATA,
+  REVENUE_TREND_DATA,
+  REVENUE_WEEKLY_DATA,
+} from "@/data/engagement-fitness-ai";
+import { formatINR } from "@/lib/format";
+import { cn } from "@/lib/utils";
+
+type Granularity = "daily" | "weekly" | "monthly";
+type ViewMode = "comparison" | "breakdown";
+
+export function RevenueAnalyticsCard({ branchScale = 1 }: { branchScale?: number }) {
+  const [granularity, setGranularity] = useState<Granularity>("monthly");
+  const [viewMode, setViewMode] = useState<ViewMode>("comparison");
+
+  const chartData = useMemo(() => {
+    const base =
+      granularity === "daily"
+        ? REVENUE_DAILY_DATA.map((d) => ({ ...d, name: d.label }))
+        : granularity === "weekly"
+          ? REVENUE_WEEKLY_DATA.map((d) => ({ ...d, name: d.label }))
+          : REVENUE_TREND_DATA.map((d) => ({ ...d, name: d.month }));
+
+    return base.map((row) => ({
+      name: row.name,
+      revenue: Math.round(row.revenue * branchScale),
+      prevPeriod: Math.round(row.prevPeriod * branchScale),
+      membership: Math.round(row.membership * branchScale),
+      pt: Math.round(row.pt * branchScale),
+      other: Math.round(row.other * branchScale),
+    }));
+  }, [granularity, branchScale]);
+
+  const totals = useMemo(() => {
+    return chartData.reduce(
+      (acc, r) => ({
+        revenue: acc.revenue + r.revenue,
+        prev: acc.prev + r.prevPeriod,
+        membership: acc.membership + r.membership,
+        pt: acc.pt + r.pt,
+        other: acc.other + r.other,
+      }),
+      { revenue: 0, prev: 0, membership: 0, pt: 0, other: 0 }
+    );
+  }, [chartData]);
+
+  const growthPct = totals.prev > 0 ? (((totals.revenue - totals.prev) / totals.prev) * 100).toFixed(1) : "0.0";
+
+  return (
+    <ChartCard
+      title="Revenue Analytics"
+      description="Membership, personal training & other income vs previous period (INR)"
+      className="lg:col-span-7"
+      rightSlot={
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-xl border border-[#E4EAE5] bg-[#EEF2EA] p-0.5 text-[11px] font-medium">
+            {(["daily", "weekly", "monthly"] as const).map((g) => (
+              <button
+                key={g}
+                type="button"
+                onClick={() => setGranularity(g)}
+                className={cn(
+                  "rounded-lg px-2.5 py-1 capitalize transition-colors cursor-pointer",
+                  granularity === g ? "bg-white text-[#075B55] font-semibold shadow-xs" : "text-[#84918D] hover:text-[#202C2B]"
+                )}
+              >
+                {g}
+              </button>
+            ))}
+          </div>
+          <div className="inline-flex rounded-xl border border-[#E4EAE5] bg-[#EEF2EA] p-0.5 text-[11px] font-medium">
+            <button
+              type="button"
+              onClick={() => setViewMode("comparison")}
+              className={cn(
+                "rounded-lg px-2.5 py-1 transition-colors cursor-pointer",
+                viewMode === "comparison"
+                  ? "bg-white text-[#075B55] font-semibold shadow-xs"
+                  : "text-[#84918D] hover:text-[#202C2B]"
+              )}
+            >
+              vs Prior
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("breakdown")}
+              className={cn(
+                "rounded-lg px-2.5 py-1 transition-colors cursor-pointer",
+                viewMode === "breakdown"
+                  ? "bg-white text-[#075B55] font-semibold shadow-xs"
+                  : "text-[#84918D] hover:text-[#202C2B]"
+              )}
+            >
+              By Stream
+            </button>
+          </div>
+        </div>
+      }
+    >
+      {/* Revenue Stream Summary Strip */}
+      <div className="mb-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+        <div className="rounded-xl border border-[#DCECE5] bg-[#E8F3EF]/70 px-3 py-2">
+          <p className="text-[10px] font-medium uppercase tracking-wider text-[#84918D]">Period Total</p>
+          <p className="mt-0.5 text-sm font-bold text-[#202C2B] tabular-nums">
+            {formatINR(totals.revenue, true)}
+          </p>
+          <p className="text-[10px] font-medium text-[#27845C] tabular-nums">+{growthPct}% vs prior</p>
+        </div>
+        <div className="rounded-xl border border-[#E4EAE5] bg-white px-3 py-2">
+          <p className="text-[10px] font-medium uppercase tracking-wider text-[#84918D]">Memberships</p>
+          <p className="mt-0.5 text-sm font-semibold text-[#202C2B] tabular-nums">
+            {formatINR(totals.membership, true)}
+          </p>
+          <p className="text-[10px] text-[#84918D]">74% share</p>
+        </div>
+        <div className="rounded-xl border border-[#E4EAE5] bg-white px-3 py-2">
+          <p className="text-[10px] font-medium uppercase tracking-wider text-[#84918D]">Personal Training</p>
+          <p className="mt-0.5 text-sm font-semibold text-[#075B55] tabular-nums">
+            {formatINR(totals.pt, true)}
+          </p>
+          <p className="text-[10px] text-[#84918D]">19% share</p>
+        </div>
+        <div className="rounded-xl border border-[#E4EAE5] bg-white px-3 py-2">
+          <p className="text-[10px] font-medium uppercase tracking-wider text-[#84918D]">Other Income</p>
+          <p className="mt-0.5 text-sm font-semibold text-[#202C2B] tabular-nums">
+            {formatINR(totals.other, true)}
+          </p>
+          <p className="text-[10px] text-[#84918D]">Cafe &amp; day pass</p>
+        </div>
+      </div>
+
+      <div className="h-64 w-full">
+        <ResponsiveContainer width="100%" height="100%">
+          {viewMode === "comparison" ? (
+            <AreaChart data={chartData} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
+              <defs>
+                <linearGradient id="revCurrentFill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="#075B55" stopOpacity={0.18} />
+                  <stop offset="95%" stopColor="#075B55" stopOpacity={0} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EEF2EA" />
+              <XAxis dataKey="name" tick={{ fontSize: 11, fill: "#84918D" }} axisLine={false} tickLine={false} />
+              <YAxis
+                tickFormatter={(v) => (v >= 100000 ? `₹${(v / 100000).toFixed(1)}L` : `₹${(v / 1000).toFixed(0)}K`)}
+                tick={{ fontSize: 11, fill: "#84918D" }}
+                axisLine={false}
+                tickLine={false}
+                width={52}
+              />
+              <Tooltip
+                formatter={(value) => [formatINR(Number(value ?? 0)), ""]}
+                contentStyle={{ borderRadius: "12px", border: "1px solid #D6E1DA", fontSize: "12px", color: "#202C2B" }}
+              />
+              <Area
+                type="monotone"
+                dataKey="revenue"
+                name="Current Period"
+                stroke="#075B55"
+                strokeWidth={2.2}
+                fill="url(#revCurrentFill)"
+              />
+              <Line
+                type="monotone"
+                dataKey="prevPeriod"
+                name="Previous Period"
+                stroke="#A8D5C8"
+                strokeDasharray="4 4"
+                strokeWidth={2}
+                dot={false}
+              />
+            </AreaChart>
+          ) : (
+            <BarChart data={chartData} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EEF2EA" />
+              <XAxis dataKey="name" tick={{ fontSize: 11, fill: "#84918D" }} axisLine={false} tickLine={false} />
+              <YAxis
+                tickFormatter={(v) => (v >= 100000 ? `₹${(v / 100000).toFixed(1)}L` : `₹${(v / 1000).toFixed(0)}K`)}
+                tick={{ fontSize: 11, fill: "#84918D" }}
+                axisLine={false}
+                tickLine={false}
+                width={52}
+              />
+              <Tooltip
+                formatter={(value) => [formatINR(Number(value ?? 0)), ""]}
+                contentStyle={{ borderRadius: "12px", border: "1px solid #D6E1DA", fontSize: "12px", color: "#202C2B" }}
+              />
+              <Bar dataKey="membership" name="Membership" stackId="a" fill="#075B55" />
+              <Bar dataKey="pt" name="Personal Training" stackId="a" fill="#A8D5C8" />
+              <Bar dataKey="other" name="Other Income" stackId="a" fill="#F2D77A" radius={[6, 6, 0, 0]} />
+            </BarChart>
+          )}
+        </ResponsiveContainer>
+      </div>
+    </ChartCard>
+  );
+}

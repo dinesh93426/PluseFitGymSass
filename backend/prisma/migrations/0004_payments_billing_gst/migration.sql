@@ -1,0 +1,19 @@
+-- CreateEnum
+CREATE TYPE "TaxMode" AS ENUM ('EXCLUSIVE', 'INCLUSIVE');
+
+-- CreateEnum
+CREATE TYPE "RefundStatus" AS ENUM ('PENDING', 'PROCESSED', 'FAILED', 'CANCELLED');
+
+-- AlterEnum
+ALTER TYPE "InvoiceStatus" ADD VALUE 'DRAFT';
+ALTER TYPE "InvoiceStatus" ADD VALUE 'ISSUED';
+
+-- AlterEnum
+ALTER TYPE "PaymentMethod" ADD VALUE 'ONLINE';
+ALTER TYPE "PaymentMethod" ADD VALUE 'CHEQUE';
+ALTER TYPE "PaymentMethod" ADD VALUE 'OTHER';
+
+-- AlterEnum
+ALTER TYPE "PaymentStatus" ADD VALUE 'SUCCESS';
+ALTER TYPE "PaymentStatus" ADD VALUE 'FAILED';
+ALTER TYPE "PaymentStatus" ADD VALUE 'PARTIALLY_REFUNDED';

@@ -1,0 +1,75 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, SFMono-Regular, monospace;
+  --color-background: #f4f5e9;
+  --color-foreground: #202c2b;
+  --color-brand: #075b55;
+  --color-brand-hover: #064943;
+  --color-brand-secondary: #0b7168;
+  --color-brand-soft: #e8f3ef;
+  --color-mint: #a8d5c8;
+  --color-sage: #dcece5;
+}
+
+:root {
+  color-scheme: light;
+  --background: #f4f5e9;
+  --background-secondary: #eef2ea;
+  --foreground: #202c2b;
+  --card: #ffffff;
+  --card-foreground: #202c2b;
+  --border: #e4eae5;
+  --border-strong: #d6e1da;
+  --muted: #eef2ea;
+  --muted-foreground: #84918d;
+  --muted-subtle: #a3ada8;
+  --accent: #075b55;
+  --accent-secondary: #0b7168;
+  --accent-dark: #064943;
+  --accent-foreground: #ffffff;
+  --mint: #a8d5c8;
+  --sage: #dcece5;
+  --light-teal: #e8f3ef;
+  --status-success: #27845c;
+  --status-warning: #f2d77a;
+  --status-danger: #d96c6c;
+  --status-info: #6d9fc4;
+}
+
+* {
+  border-color: var(--border);
+}
+
+html,
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle custom scrollbars for SaaS density */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #d6e1da;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #84918d;
+}

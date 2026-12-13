@@ -1,37 +1,38 @@
 {
-  "name": "fitledger-monorepo",
+  "name": "pulsefit-os",
   "version": "0.1.0",
   "private": true,
-  "description": "Multi-tenant Gym Management SaaS for India and the GCC",
-  "packageManager": "pnpm@9.15.4",
-  "engines": {
-    "node": ">=22.0.0",
-    "pnpm": ">=9.0.0"
-  },
   "scripts": {
-    "dev": "turbo run dev",
-    "build": "turbo run build",
-    "lint": "turbo run lint",
-    "typecheck": "turbo run typecheck",
-    "test": "turbo run test",
-    "test:unit": "turbo run test:unit",
-    "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md,yml,yaml}\"",
-    "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json,md,yml,yaml}\"",
-    "db:generate": "pnpm --filter @fitledger/db generate",
-    "db:validate": "pnpm --filter @fitledger/db validate",
-    "db:migrate": "pnpm --filter @fitledger/db migrate:dev",
-    "db:migrate:deploy": "pnpm --filter @fitledger/db migrate:deploy",
-    "db:seed": "pnpm --filter @fitledger/db seed",
-    "infra:up": "docker compose -f infra/docker/docker-compose.yml up -d",
-    "infra:down": "docker compose -f infra/docker/docker-compose.yml down",
-    "clean": "turbo run clean"
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint"
+  },
+  "dependencies": {
+    "@hookform/resolvers": "^7.0.13",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "framer-motion": "^15.0.2",
+    "lucide-react": "^1.90.0",
+    "next": "16.5.1",
+    "radix-ui": "^1.8.4",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-hook-form": "^7.93.0",
+    "recharts": "^3.11.3",
+    "sonner": "^2.0.8",
+    "tailwind-merge": "^3.7.3",
+    "zod": "^4.6.7",
+    "zustand": "^5.1.0"
   },
   "devDependencies": {
-    "@types/node": "^22.10.1",
-    "eslint": "^9.17.0",
-    "prettier": "^3.4.2",
-    "turbo": "^2.3.3",
-    "typescript": "^5.7.2"
+    "@tailwindcss/turbopack": "4.3.3",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^10",
+    "eslint-config-next": "16.5.1",
+    "tailwindcss": "4.3.3",
+    "typescript": "^5"
   }
 }
-

@@ -1,9 +1,0 @@
-{
-  "extends": "@fitledger/config/tsconfig/nestjs.json",
-  "compilerOptions": {
-    "outDir": "./dist",
-    "baseUrl": "./"
-  },
-  "include": ["src/**/*"]
-}
-

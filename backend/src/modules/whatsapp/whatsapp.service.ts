@@ -1,0 +1,1281 @@
+import crypto from "node:crypto";
+import {
+  ConsentStatus,
+  Prisma,
+  WhatsAppConnectionStatus,
+  WhatsAppMessageDirection,
+  WhatsAppMessageStatus,
+  WhatsAppMessageType,
+  WhatsAppTemplateCategory,
+  WhatsAppTemplateStatus,
+} from "@prisma/client";
+import { prisma } from "../../config/database";
+import { env } from "../../config/env";
+import {
+  enqueueBackgroundJob,
+  markJobCompleted,
+  markJobFailedOrRetry,
+  markJobProcessing,
+  QUEUE_NAMES,
+} from "../../jobs/queue.manager";
+import { AuthenticatedContext } from "../../middleware/tenantContext";
+import { recordAuditLog } from "../../services/audit.service";
+import { AppError } from "../../utils/apiResponse";
+import {
+  decryptSecret,
+  encryptSecret,
+  maskSecret,
+  verifyMetaWebhookSignature,
+} from "../../utils/encryption";
+import { seedDefaultWhatsAppTemplatesForOrg } from "./whatsapp.defaults";
+import { getWhatsAppProviderAdapter } from "./whatsapp.provider";
+import {
+  ConnectWhatsAppInput,
+  CreateWhatsAppTemplateInput,
+  ListWhatsAppMessagesQuery,
+  ListWhatsAppTemplatesQuery,
+  SendWhatsAppMessageInput,
+  UpdateWhatsAppTemplateInput,
+  UpsertWhatsAppConsentInput,
+} from "./whatsapp.validation";
+
+function normalizePhone(phone: string): string {
+  const cleaned = phone.replace(/[^\d+]/g, "");
+  if (cleaned.startsWith("+")) return cleaned;
+  if (cleaned.length === 10) return `+91${cleaned}`;
+  return `+${cleaned}`;
+}
+
+function serializeConnection(c: {
+  id: string;
+  organizationId: string;
+  provider: string;
+  wabaId: string;
+  phoneNumberId: string;
+  displayPhoneNumber: string;
+  verifiedBusinessName: string;
+  status: WhatsAppConnectionStatus;
+  tokenHint: string;
+  tokenExpiresAt: Date | null;
+  webhookConfigured: boolean;
+  lastTestedAt: Date | null;
+  lastSyncedAt: Date | null;
+  lastError: string | null;
+  disconnectedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}) {
+  return {
+    id: c.id,
+    organizationId: c.organizationId,
+    provider: c.provider,
+    wabaId: c.wabaId,
+    phoneNumberId: c.phoneNumberId,
+    displayPhoneNumber: c.displayPhoneNumber,
+    verifiedBusinessName: c.verifiedBusinessName,
+    status: c.status,
+    tokenHint: c.tokenHint,
+    tokenExpiresAt: c.tokenExpiresAt,
+    webhookConfigured: c.webhookConfigured,
+    lastTestedAt: c.lastTestedAt,
+    lastSyncedAt: c.lastSyncedAt,
+    lastError: c.lastError,
+    disconnectedAt: c.disconnectedAt,
+    createdAt: c.createdAt,
+    updatedAt: c.updatedAt,
+  };
+}
+
+// -----------------------------------------------------------------------------
+// CONNECTION MANAGEMENT
+// -----------------------------------------------------------------------------
+
+export async function connectWhatsAppAccount(
+  caller: AuthenticatedContext,
+  input: ConnectWhatsAppInput,
+  ipAddress?: string
+) {
+  const provider = getWhatsAppProviderAdapter();
+  let verifiedName = input.verifiedBusinessName ?? "WhatsApp Business Account";
+  let displayPhone = input.displayPhoneNumber ? normalizePhone(input.displayPhoneNumber) : "";
+  let status: WhatsAppConnectionStatus;
+  let lastTestedAt: Date | null = null;
+  let lastError: string | null = null;
+
+  if (input.verifyWithProvider) {
+    try {
+      const testRes = await provider.testConnection({
+        phoneNumberId: input.phoneNumberId,
+        accessToken: input.accessToken,
+      });
+      if (!testRes.ok) {
+        throw new AppError("Meta WhatsApp connection verification failed", 400);
+      }
+      verifiedName = testRes.verifiedName || verifiedName;
+      displayPhone = testRes.displayPhoneNumber
+        ? normalizePhone(testRes.displayPhoneNumber)
+        : displayPhone;
+      status = WhatsAppConnectionStatus.CONNECTED;
+      lastTestedAt = new Date();
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : "Verification error";
+      throw err instanceof AppError
+        ? err
+        : new AppError(`Failed to verify Meta WhatsApp credentials: ${lastError}`, 400);
+    }
+  } else {
+    status = WhatsAppConnectionStatus.CONNECTED;
+  }
+
+  if (!displayPhone) {
+    throw new AppError("displayPhoneNumber could not be resolved from Meta and is required", 400);
+  }
+
+  const encryptedAccessToken = encryptSecret(input.accessToken);
+  const tokenHint = maskSecret(input.accessToken);
+  const webhookVerifyHint = env.META_WEBHOOK_VERIFY_TOKEN
+    ? maskSecret(env.META_WEBHOOK_VERIFY_TOKEN)
+    : null;
+
+  const conn = await prisma.whatsAppConnection.upsert({
+    where: { organizationId: caller.organizationId },
+    create: {
+      organizationId: caller.organizationId,
+      provider: provider.providerName,
+      wabaId: input.wabaId,
+      phoneNumberId: input.phoneNumberId,
+      displayPhoneNumber: displayPhone,
+      verifiedBusinessName: verifiedName,
+      status,
+      encryptedAccessToken,
+      tokenHint,
+      tokenExpiresAt: input.tokenExpiresAt ? new Date(input.tokenExpiresAt) : null,
+      webhookConfigured: Boolean(env.META_WEBHOOK_VERIFY_TOKEN && env.META_APP_SECRET),
+      webhookVerifyHint,
+      lastTestedAt,
+      lastError,
+      connectedByUserId: caller.userId,
+      disconnectedAt: null,
+    },
+    update: {
+      provider: provider.providerName,
+      wabaId: input.wabaId,
+      phoneNumberId: input.phoneNumberId,
+      displayPhoneNumber: displayPhone,
+      verifiedBusinessName: verifiedName,
+      status,
+      encryptedAccessToken,
+      tokenHint,
+      tokenExpiresAt: input.tokenExpiresAt ? new Date(input.tokenExpiresAt) : null,
+      webhookConfigured: Boolean(env.META_WEBHOOK_VERIFY_TOKEN && env.META_APP_SECRET),
+      webhookVerifyHint,
+      lastTestedAt,
+      lastError: null,
+      connectedByUserId: caller.userId,
+      disconnectedAt: null,
+    },
+  });
+
+  await seedDefaultWhatsAppTemplatesForOrg(caller.organizationId);
+
+  await recordAuditLog({
+    organizationId: caller.organizationId,
+    actorUserId: caller.userId,
+    action: "WHATSAPP_CONNECTED",
+    targetType: "WhatsAppConnection",
+    targetId: conn.id,
+    metadata: { wabaId: conn.wabaId, phoneNumberId: conn.phoneNumberId, status: conn.status },
+    ipAddress,
+  });
+
+  return serializeConnection(conn);
+}
+
+export async function getWhatsAppConnection(caller: AuthenticatedContext) {
+  const conn = await prisma.whatsAppConnection.findUnique({
+    where: { organizationId: caller.organizationId },
+  });
+  if (!conn) {
+    return {
+      connected: false,
+      status: "DISCONNECTED" as WhatsAppConnectionStatus,
+      connection: null,
+    };
+  }
+  const isExpired = Boolean(conn.tokenExpiresAt && conn.tokenExpiresAt < new Date());
+  return {
+    connected: conn.status === "CONNECTED" && !isExpired,
+    status: isExpired ? "TOKEN_EXPIRED" : conn.status,
+    connection: serializeConnection(conn),
+  };
+}
+
+export async function disconnectWhatsAppAccount(caller: AuthenticatedContext, ipAddress?: string) {
+  const existing = await prisma.whatsAppConnection.findUnique({
+    where: { organizationId: caller.organizationId },
+  });
+  if (!existing) {
+    throw new AppError("WhatsApp Business connection not found", 404);
+  }
+
+  const updated = await prisma.whatsAppConnection.update({
+    where: { id: existing.id },
+    data: {
+      status: WhatsAppConnectionStatus.DISCONNECTED,
+      encryptedAccessToken: "",
+      tokenHint: "",
+      disconnectedAt: new Date(),
+    },
+  });
+
+  await recordAuditLog({
+    organizationId: caller.organizationId,
+    actorUserId: caller.userId,
+    action: "WHATSAPP_DISCONNECTED",
+    targetType: "WhatsAppConnection",
+    targetId: updated.id,
+    ipAddress,
+  });
+
+  return serializeConnection(updated);
+}
+
+async function getActiveConnectionWithDecryptedToken(organizationId: string) {
+  const conn = await prisma.whatsAppConnection.findUnique({
+    where: { organizationId },
+  });
+  if (!conn || conn.status === "DISCONNECTED" || !conn.encryptedAccessToken) {
+    throw new AppError("No active WhatsApp Business connection for your organization", 400);
+  }
+  if (conn.tokenExpiresAt && conn.tokenExpiresAt < new Date()) {
+    await prisma.whatsAppConnection.update({
+      where: { id: conn.id },
+      data: { status: "TOKEN_EXPIRED", lastError: "Meta access token has expired" },
+    });
+    throw new AppError("WhatsApp Business access token has expired. Please reconnect.", 401);
+  }
+
+  const accessToken = decryptSecret(conn.encryptedAccessToken);
+  return { conn, accessToken };
+}
+
+export async function testWhatsAppConnection(caller: AuthenticatedContext, ipAddress?: string) {
+  const { conn, accessToken } = await getActiveConnectionWithDecryptedToken(caller.organizationId);
+  const provider = getWhatsAppProviderAdapter();
+
+  try {
+    const result = await provider.testConnection({
+      phoneNumberId: conn.phoneNumberId,
+      accessToken,
+    });
+    const updated = await prisma.whatsAppConnection.update({
+      where: { id: conn.id },
+      data: {
+        status: result.ok ? WhatsAppConnectionStatus.CONNECTED : WhatsAppConnectionStatus.ERROR,
+        displayPhoneNumber: result.displayPhoneNumber
+          ? normalizePhone(result.displayPhoneNumber)
+          : conn.displayPhoneNumber,
+        verifiedBusinessName: result.verifiedName || conn.verifiedBusinessName,
+        lastTestedAt: new Date(),
+        lastError: result.ok ? null : "Provider verification returned false",
+      },
+    });
+
+    await recordAuditLog({
+      organizationId: caller.organizationId,
+      actorUserId: caller.userId,
+      action: "WHATSAPP_CONNECTION_TESTED",
+      targetType: "WhatsAppConnection",
+      targetId: conn.id,
+      metadata: { ok: result.ok, qualityRating: result.qualityRating },
+      ipAddress,
+    });
+
+    return {
+      ok: result.ok,
+      qualityRating: result.qualityRating ?? null,
+      connection: serializeConnection(updated),
+    };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Provider connection test failed";
+    await prisma.whatsAppConnection.update({
+      where: { id: conn.id },
+      data: {
+        status: WhatsAppConnectionStatus.ERROR,
+        lastTestedAt: new Date(),
+        lastError: message.slice(0, 500),
+      },
+    });
+    throw err;
+  }
+}
+
+export async function listWhatsAppPhoneNumbers(caller: AuthenticatedContext) {
+  const { conn, accessToken } = await getActiveConnectionWithDecryptedToken(caller.organizationId);
+  const provider = getWhatsAppProviderAdapter();
+  const numbers = await provider.fetchPhoneNumbers({
+    wabaId: conn.wabaId,
+    accessToken,
+  });
+  return {
+    wabaId: conn.wabaId,
+    activePhoneNumberId: conn.phoneNumberId,
+    phoneNumbers: numbers,
+  };
+}
+
+// -----------------------------------------------------------------------------
+// CONSENT & OPT-OUT POLICY
+// -----------------------------------------------------------------------------
+
+export async function upsertWhatsAppConsent(
+  caller: AuthenticatedContext,
+  input: UpsertWhatsAppConsentInput,
+  ipAddress?: string
+) {
+  let phone = input.phone ? normalizePhone(input.phone) : "";
+  if (!phone && input.memberId) {
+    const member = await prisma.member.findFirst({
+      where: { id: input.memberId, organizationId: caller.organizationId, deletedAt: null },
+      select: { phone: true },
+    });
+    if (!member) throw new AppError("Member not found in your organization", 404);
+    phone = normalizePhone(member.phone);
+  } else if (!phone && input.leadId) {
+    const lead = await prisma.lead.findFirst({
+      where: { id: input.leadId, organizationId: caller.organizationId, deletedAt: null },
+      select: { phone: true },
+    });
+    if (!lead) throw new AppError("Lead not found in your organization", 404);
+    phone = normalizePhone(lead.phone);
+  }
+
+  const now = new Date();
+  const optedOut = input.optedOut ?? false;
+  const saved = await prisma.whatsAppConsent.upsert({
+    where: {
+      organizationId_phone: {
+        organizationId: caller.organizationId,
+        phone,
+      },
+    },
+    create: {
+      organizationId: caller.organizationId,
+      memberId: input.memberId ?? null,
+      leadId: input.leadId ?? null,
+      phone,
+      transactionalStatus:
+        input.transactionalStatus ?? (optedOut ? ConsentStatus.OPTED_OUT : ConsentStatus.OPTED_IN),
+      promotionalStatus:
+        input.promotionalStatus ?? (optedOut ? ConsentStatus.OPTED_OUT : ConsentStatus.UNKNOWN),
+      optedOut,
+      optOutReason: optedOut ? (input.optOutReason ?? "Manual opt-out") : null,
+      optOutAt: optedOut ? now : null,
+      optInSource: input.optInSource ?? "API",
+      optInAt: !optedOut ? now : null,
+    },
+    update: {
+      ...(input.memberId !== undefined ? { memberId: input.memberId } : {}),
+      ...(input.leadId !== undefined ? { leadId: input.leadId } : {}),
+      ...(input.transactionalStatus !== undefined
+        ? { transactionalStatus: input.transactionalStatus }
+        : {}),
+      ...(input.promotionalStatus !== undefined
+        ? { promotionalStatus: input.promotionalStatus }
+        : {}),
+      ...(input.optedOut !== undefined
+        ? {
+            optedOut: input.optedOut,
+            optOutReason: input.optedOut ? (input.optOutReason ?? "Manual opt-out") : null,
+            optOutAt: input.optedOut ? now : null,
+            ...(input.optedOut ? { promotionalStatus: ConsentStatus.OPTED_OUT } : {}),
+          }
+        : {}),
+      ...(input.optInSource !== undefined ? { optInSource: input.optInSource } : {}),
+    },
+  });
+
+  await recordAuditLog({
+    organizationId: caller.organizationId,
+    actorUserId: caller.userId,
+    action: "WHATSAPP_CONSENT_UPDATED",
+    targetType: "WhatsAppConsent",
+    targetId: saved.id,
+    metadata: {
+      phone: maskSecret(saved.phone),
+      optedOut: saved.optedOut,
+      promotionalStatus: saved.promotionalStatus,
+    },
+    ipAddress,
+  });
+
+  return saved;
+}
+
+export async function assertWhatsAppCompliancePolicy(params: {
+  organizationId: string;
+  phone: string;
+  messageType: WhatsAppMessageType;
+  category?: WhatsAppTemplateCategory;
+  approvalStatus?: WhatsAppTemplateStatus;
+}) {
+  const normalized = normalizePhone(params.phone);
+  const consent = await prisma.whatsAppConsent.findUnique({
+    where: {
+      organizationId_phone: {
+        organizationId: params.organizationId,
+        phone: normalized,
+      },
+    },
+  });
+
+  if (consent?.optedOut || consent?.transactionalStatus === "OPTED_OUT") {
+    throw new AppError("Recipient has opted out of WhatsApp messages", 403);
+  }
+
+  if (params.messageType === "TEMPLATE") {
+    if (params.approvalStatus !== "APPROVED") {
+      throw new AppError(
+        `Template is not approved by Meta (current status: ${params.approvalStatus ?? "UNKNOWN"})`,
+        400
+      );
+    }
+    if (params.category === "MARKETING") {
+      if (consent?.promotionalStatus !== "OPTED_IN") {
+        throw new AppError(
+          "Marketing WhatsApp templates require explicit promotional opt-in consent",
+          403
+        );
+      }
+    }
+    return;
+  }
+
+  // Free-form TEXT / IMAGE / DOCUMENT requires active 24-hour customer service window
+  const windowLimitMs = 24 * 60 * 60 * 1000;
+  if (!consent?.lastInboundAt || Date.now() - consent.lastInboundAt.getTime() > windowLimitMs) {
+    throw new AppError(
+      "Free-form messages require an inbound reply within the last 24 hours; send an approved template instead",
+      400
+    );
+  }
+}
+
+// -----------------------------------------------------------------------------
+// TEMPLATES
+// -----------------------------------------------------------------------------
+
+export async function createWhatsAppTemplate(
+  caller: AuthenticatedContext,
+  input: CreateWhatsAppTemplateInput,
+  ipAddress?: string
+) {
+  const conn = await prisma.whatsAppConnection.findUnique({
+    where: { organizationId: caller.organizationId },
+    select: { id: true, wabaId: true, encryptedAccessToken: true, status: true },
+  });
+
+  let metaTemplateId: string | null = null;
+  let approvalStatus: WhatsAppTemplateStatus = WhatsAppTemplateStatus.DRAFT;
+
+  if (input.submitToMeta) {
+    if (!conn || conn.status !== "CONNECTED" || !conn.encryptedAccessToken) {
+      throw new AppError("Connect an active WhatsApp Business account before submitting templates to Meta", 400);
+    }
+    const provider = getWhatsAppProviderAdapter();
+    if (provider.submitTemplate) {
+      const submitted = await provider.submitTemplate({
+        wabaId: conn.wabaId,
+        accessToken: decryptSecret(conn.encryptedAccessToken),
+        name: input.name,
+        category: input.category,
+        language: input.language,
+        bodyText: input.bodyText,
+        headerText: input.headerText ?? null,
+        footerText: input.footerText ?? null,
+      });
+      metaTemplateId = submitted.metaTemplateId;
+      approvalStatus = submitted.status === "APPROVED" ? "PENDING" : submitted.status;
+    }
+  }
+
+  const created = await prisma.whatsAppTemplate.create({
+    data: {
+      organizationId: caller.organizationId,
+      connectionId: conn?.id ?? null,
+      name: input.name,
+      displayName: input.displayName,
+      templateKey: input.templateKey ?? null,
+      category: input.category,
+      language: input.language,
+      headerType: input.headerType ?? null,
+      headerText: input.headerText ?? null,
+      bodyText: input.bodyText,
+      footerText: input.footerText ?? null,
+      variables: input.variables,
+      sampleValuesJson: input.sampleValuesJson,
+      metaTemplateId,
+      approvalStatus,
+      createdByUserId: caller.userId,
+    },
+  });
+
+  await recordAuditLog({
+    organizationId: caller.organizationId,
+    actorUserId: caller.userId,
+    action: "WHATSAPP_TEMPLATE_CREATED",
+    targetType: "WhatsAppTemplate",
+    targetId: created.id,
+    metadata: { name: created.name, category: created.category, approvalStatus: created.approvalStatus },
+    ipAddress,
+  });
+
+  return created;
+}
+
+export async function listWhatsAppTemplates(
+  caller: AuthenticatedContext,
+  query: ListWhatsAppTemplatesQuery
+) {
+  return prisma.whatsAppTemplate.findMany({
+    where: {
+      organizationId: caller.organizationId,
+      ...(query.category ? { category: query.category } : {}),
+      ...(query.approvalStatus ? { approvalStatus: query.approvalStatus } : {}),
+      ...(query.q
+        ? {
+            OR: [
+              { name: { contains: query.q, mode: "insensitive" } },
+              { displayName: { contains: query.q, mode: "insensitive" } },
+              { bodyText: { contains: query.q, mode: "insensitive" } },
+            ],
+          }
+        : {}),
+    },
+    orderBy: [{ isDefault: "desc" }, { createdAt: "desc" }],
+  });
+}
+
+export async function getWhatsAppTemplateById(caller: AuthenticatedContext, templateId: string) {
+  const tpl = await prisma.whatsAppTemplate.findFirst({
+    where: { id: templateId, organizationId: caller.organizationId },
+  });
+  if (!tpl) throw new AppError("WhatsApp template not found", 404);
+  return tpl;
+}
+
+export async function updateWhatsAppTemplate(
+  caller: AuthenticatedContext,
+  templateId: string,
+  input: UpdateWhatsAppTemplateInput
+) {
+  const existing = await getWhatsAppTemplateById(caller, templateId);
+  // Editing content invalidates prior approval until re-synced from Meta
+  const resetToDraft =
+    input.bodyText !== undefined || input.headerText !== undefined || input.category !== undefined;
+
+  return prisma.whatsAppTemplate.update({
+    where: { id: existing.id },
+    data: {
+      ...(input.displayName !== undefined ? { displayName: input.displayName } : {}),
+      ...(input.category !== undefined ? { category: input.category } : {}),
+      ...(input.headerText !== undefined ? { headerText: input.headerText } : {}),
+      ...(input.bodyText !== undefined ? { bodyText: input.bodyText } : {}),
+      ...(input.footerText !== undefined ? { footerText: input.footerText } : {}),
+      ...(input.variables !== undefined ? { variables: input.variables } : {}),
+      ...(input.sampleValuesJson !== undefined ? { sampleValuesJson: input.sampleValuesJson } : {}),
+      ...(resetToDraft ? { approvalStatus: WhatsAppTemplateStatus.DRAFT } : {}),
+    },
+  });
+}
+
+export async function syncWhatsAppTemplatesFromProvider(
+  caller: AuthenticatedContext,
+  ipAddress?: string
+) {
+  const { conn, accessToken } = await getActiveConnectionWithDecryptedToken(caller.organizationId);
+  const provider = getWhatsAppProviderAdapter();
+  const remoteTemplates = await provider.fetchTemplates({
+    wabaId: conn.wabaId,
+    accessToken,
+  });
+
+  const synced: string[] = [];
+  for (const r of remoteTemplates) {
+    const existing = await prisma.whatsAppTemplate.findUnique({
+      where: {
+        organizationId_name_language: {
+          organizationId: caller.organizationId,
+          name: r.name,
+          language: r.language,
+        },
+      },
+    });
+    if (existing) {
+      await prisma.whatsAppTemplate.update({
+        where: { id: existing.id },
+        data: {
+          connectionId: conn.id,
+          metaTemplateId: r.metaTemplateId,
+          category: r.category,
+          approvalStatus: r.status,
+          rejectionReason: r.rejectedReason ?? null,
+          lastSyncedAt: new Date(),
+        },
+      });
+      synced.push(existing.id);
+    } else {
+      const created = await prisma.whatsAppTemplate.create({
+        data: {
+          organizationId: caller.organizationId,
+          connectionId: conn.id,
+          name: r.name,
+          displayName: r.name.replace(/_/g, " "),
+          category: r.category,
+          language: r.language,
+          bodyText: "Synced from Meta WhatsApp Business Manager",
+          metaTemplateId: r.metaTemplateId,
+          approvalStatus: r.status,
+          rejectionReason: r.rejectedReason ?? null,
+          lastSyncedAt: new Date(),
+        },
+      });
+      synced.push(created.id);
+    }
+  }
+
+  await prisma.whatsAppConnection.update({
+    where: { id: conn.id },
+    data: { lastSyncedAt: new Date() },
+  });
+
+  await recordAuditLog({
+    organizationId: caller.organizationId,
+    actorUserId: caller.userId,
+    action: "WHATSAPP_TEMPLATES_SYNCED",
+    targetType: "WhatsAppConnection",
+    targetId: conn.id,
+    metadata: { syncedCount: synced.length },
+    ipAddress,
+  });
+
+  return { syncedCount: synced.length, templateIds: synced };
+}
+
+// -----------------------------------------------------------------------------
+// MESSAGE QUEUING, DELIVERY & STATS
+// -----------------------------------------------------------------------------
+
+export async function queueWhatsAppMessage(
+  caller: AuthenticatedContext,
+  input: SendWhatsAppMessageInput,
+  ipAddress?: string,
+  internalContext?: {
+    automationExecutionId?: string;
+    dedupKey?: string;
+  }
+) {
+  if (input.branchId && !caller.allBranchesAccess && !caller.branchIds.includes(input.branchId)) {
+    throw new AppError("Forbidden: you do not have access to this branch", 403);
+  }
+
+  // Idempotency return if already created
+  if (input.idempotencyKey) {
+    const existing = await prisma.whatsAppMessage.findUnique({
+      where: {
+        organizationId_idempotencyKey: {
+          organizationId: caller.organizationId,
+          idempotencyKey: input.idempotencyKey,
+        },
+      },
+    });
+    if (existing) {
+      return { message: existing, idempotentReplay: true };
+    }
+  }
+
+  // Active WhatsApp Business connection required
+  const { conn } = await getActiveConnectionWithDecryptedToken(caller.organizationId);
+
+  let recipientPhone = input.recipientPhone ? normalizePhone(input.recipientPhone) : "";
+  let resolvedBranchId = input.branchId ?? null;
+
+  if (input.memberId) {
+    const member = await prisma.member.findFirst({
+      where: { id: input.memberId, organizationId: caller.organizationId, deletedAt: null },
+      select: { id: true, branchId: true, phone: true },
+    });
+    if (!member) throw new AppError("Member not found in your organization", 404);
+    if (!caller.allBranchesAccess && !caller.branchIds.includes(member.branchId)) {
+      throw new AppError("Forbidden: member belongs to an unassigned branch", 403);
+    }
+    recipientPhone = recipientPhone || normalizePhone(member.phone);
+    resolvedBranchId = resolvedBranchId ?? member.branchId;
+  } else if (input.leadId) {
+    const lead = await prisma.lead.findFirst({
+      where: { id: input.leadId, organizationId: caller.organizationId, deletedAt: null },
+      select: { id: true, branchId: true, phone: true },
+    });
+    if (!lead) throw new AppError("Lead not found in your organization", 404);
+    if (!caller.allBranchesAccess && !caller.branchIds.includes(lead.branchId)) {
+      throw new AppError("Forbidden: lead belongs to an unassigned branch", 403);
+    }
+    recipientPhone = recipientPhone || normalizePhone(lead.phone);
+    resolvedBranchId = resolvedBranchId ?? lead.branchId;
+  }
+
+  let template = null;
+  if (input.messageType === "TEMPLATE") {
+    template = await prisma.whatsAppTemplate.findFirst({
+      where: {
+        organizationId: caller.organizationId,
+        ...(input.templateId
+          ? { id: input.templateId }
+          : { name: input.templateName, language: input.language }),
+      },
+    });
+    if (!template) throw new AppError("WhatsApp template not found in your organization", 404);
+  }
+
+  await assertWhatsAppCompliancePolicy({
+    organizationId: caller.organizationId,
+    phone: recipientPhone,
+    messageType: input.messageType,
+    category: template?.category,
+    approvalStatus: template?.approvalStatus,
+  });
+
+  const scheduledFor = input.scheduledFor ? new Date(input.scheduledFor) : new Date();
+  const delayMs = Math.max(0, scheduledFor.getTime() - Date.now());
+  const initialStatus: WhatsAppMessageStatus =
+    delayMs > 0 ? WhatsAppMessageStatus.SCHEDULED : WhatsAppMessageStatus.QUEUED;
+
+  const message = await prisma.whatsAppMessage.create({
+    data: {
+      organizationId: caller.organizationId,
+      branchId: resolvedBranchId,
+      connectionId: conn.id,
+      templateId: template?.id ?? null,
+      automationExecutionId: internalContext?.automationExecutionId ?? null,
+      memberId: input.memberId ?? null,
+      leadId: input.leadId ?? null,
+      direction: WhatsAppMessageDirection.OUTBOUND,
+      messageType: input.messageType,
+      recipientPhone,
+      senderPhone: conn.displayPhoneNumber,
+      textBody: input.textBody ?? template?.bodyText ?? null,
+      templateName: template?.name ?? null,
+      templateParamsJson: input.templateParameters,
+      mediaUrl: input.mediaUrl ?? null,
+      mediaCaption: input.mediaCaption ?? null,
+      idempotencyKey: input.idempotencyKey ?? null,
+      dedupKey: internalContext?.dedupKey ?? null,
+      status: initialStatus,
+      scheduledFor,
+      createdByUserId:
+        caller.userId === "00000000-0000-0000-0000-000000000000" ? null : caller.userId,
+    },
+  });
+
+  const job = await enqueueBackgroundJob({
+    queueName: QUEUE_NAMES.WHATSAPP_DELIVERY,
+    jobName: "deliver-whatsapp-message",
+    organizationId: caller.organizationId,
+    dedupKey: internalContext?.dedupKey ?? `wa-msg:${message.id}`,
+    payload: {
+      organizationId: caller.organizationId,
+      whatsappMessageId: message.id,
+    },
+    delayMs,
+    maxAttempts: 4,
+    backoffDelayMs: 60000,
+  });
+
+  await recordAuditLog({
+    organizationId: caller.organizationId,
+    actorUserId:
+      caller.userId === "00000000-0000-0000-0000-000000000000" ? null : caller.userId,
+    action: "WHATSAPP_MESSAGE_QUEUED",
+    targetType: "WhatsAppMessage",
+    targetId: message.id,
+    metadata: {
+      messageType: message.messageType,
+      status: message.status,
+      jobRecordId: job.jobRecordId,
+    },
+    ipAddress,
+  });
+
+  return { message, job, idempotentReplay: false };
+}
+
+/**
+ * Worker processor executing outbound WhatsApp Cloud API delivery safely with retry tracking.
+ */
+export async function processWhatsAppDeliveryJob(
+  whatsappMessageId: string,
+  jobRecordId?: string
+): Promise<{ status: WhatsAppMessageStatus; metaMessageId?: string; skippedReason?: string }> {
+  if (jobRecordId) {
+    await markJobProcessing(jobRecordId).catch(() => undefined);
+  }
+
+  const msg = await prisma.whatsAppMessage.findUnique({
+    where: { id: whatsappMessageId },
+    include: {
+      template: true,
+    },
+  });
+  if (!msg) {
+    if (jobRecordId) await markJobCompleted(jobRecordId, { skipped: "Message not found" });
+    return { status: WhatsAppMessageStatus.CANCELLED, skippedReason: "MESSAGE_NOT_FOUND" };
+  }
+  if (msg.status === "SENT" || msg.status === "DELIVERED" || msg.status === "READ" || msg.status === "CANCELLED") {
+    if (jobRecordId) await markJobCompleted(jobRecordId, { alreadyProcessed: msg.status });
+    return { status: msg.status, metaMessageId: msg.metaMessageId ?? undefined };
+  }
+
+  try {
+    // Re-check policy at execution time (handles opt-outs occurring while queued/delayed)
+    await assertWhatsAppCompliancePolicy({
+      organizationId: msg.organizationId,
+      phone: msg.recipientPhone,
+      messageType: msg.messageType,
+      category: msg.template?.category,
+      approvalStatus: msg.template?.approvalStatus,
+    });
+
+    const { conn, accessToken } = await getActiveConnectionWithDecryptedToken(msg.organizationId);
+    const provider = getWhatsAppProviderAdapter();
+
+    await prisma.whatsAppMessage.update({
+      where: { id: msg.id },
+      data: { status: WhatsAppMessageStatus.SENDING, attempts: { increment: 1 } },
+    });
+
+    const paramsArray = Array.isArray(msg.templateParamsJson)
+      ? (msg.templateParamsJson as Array<string | number>)
+      : [];
+
+    const result = await provider.sendMessage({
+      phoneNumberId: conn.phoneNumberId,
+      accessToken,
+      toPhone: msg.recipientPhone,
+      messageType:
+        msg.messageType === "AUDIO" || msg.messageType === "VIDEO"
+          ? "DOCUMENT"
+          : msg.messageType,
+      textBody: msg.textBody ?? undefined,
+      templateName: msg.templateName ?? msg.template?.name ?? undefined,
+      languageCode: msg.template?.language ?? "en",
+      templateParameters: paramsArray,
+      mediaUrl: msg.mediaUrl ?? undefined,
+      mediaCaption: msg.mediaCaption ?? undefined,
+    });
+
+    await prisma.whatsAppMessage.update({
+      where: { id: msg.id },
+      data: {
+        status: WhatsAppMessageStatus.SENT,
+        metaMessageId: result.metaMessageId,
+        sentAt: new Date(),
+        errorCode: null,
+        errorMessage: null,
+        providerResponseJson: result.rawResponse as Prisma.InputJsonValue,
+      },
+    });
+
+    if (jobRecordId) {
+      await markJobCompleted(jobRecordId, { metaMessageId: result.metaMessageId });
+    }
+
+    return { status: WhatsAppMessageStatus.SENT, metaMessageId: result.metaMessageId };
+  } catch (err) {
+    const errMsg = err instanceof Error ? err.message : "Delivery failed";
+    // Policy errors (403 opt-out / unapproved) should cancel rather than endlessly retry
+    const isPolicyRejection = err instanceof AppError && (err.statusCode === 403 || err.statusCode === 400);
+
+    if (isPolicyRejection) {
+      await prisma.whatsAppMessage.update({
+        where: { id: msg.id },
+        data: {
+          status: WhatsAppMessageStatus.CANCELLED,
+          failedAt: new Date(),
+          errorCode: "POLICY_REJECTED",
+          errorMessage: errMsg.slice(0, 500),
+        },
+      });
+      if (jobRecordId) {
+        await markJobCompleted(jobRecordId, { skippedReason: errMsg });
+      }
+      return { status: WhatsAppMessageStatus.CANCELLED, skippedReason: errMsg };
+    }
+
+    const updatedRetry = jobRecordId
+      ? await markJobFailedOrRetry(jobRecordId, errMsg)
+      : { willRetry: msg.attempts + 1 < msg.maxAttempts, nextRetryAt: null };
+
+    await prisma.whatsAppMessage.update({
+      where: { id: msg.id },
+      data: {
+        status: updatedRetry.willRetry ? WhatsAppMessageStatus.QUEUED : WhatsAppMessageStatus.FAILED,
+        failedAt: updatedRetry.willRetry ? null : new Date(),
+        errorCode: "PROVIDER_ERROR",
+        errorMessage: errMsg.slice(0, 500),
+      },
+    });
+
+    throw err;
+  }
+}
+
+export async function listWhatsAppMessages(
+  caller: AuthenticatedContext,
+  query: ListWhatsAppMessagesQuery
+) {
+  if (query.branchId && !caller.allBranchesAccess && !caller.branchIds.includes(query.branchId)) {
+    throw new AppError("Forbidden: you do not have access to this branch", 403);
+  }
+
+  const where: Prisma.WhatsAppMessageWhereInput = {
+    organizationId: caller.organizationId,
+    ...(query.branchId
+      ? { branchId: query.branchId }
+      : caller.allBranchesAccess
+        ? {}
+        : { OR: [{ branchId: { in: caller.branchIds } }, { branchId: null }] }),
+    ...(query.memberId ? { memberId: query.memberId } : {}),
+    ...(query.leadId ? { leadId: query.leadId } : {}),
+    ...(query.status ? { status: query.status } : {}),
+    ...(query.direction ? { direction: query.direction } : {}),
+  };
+
+  const skip = (query.page - 1) * query.limit;
+  const [total, items] = await Promise.all([
+    prisma.whatsAppMessage.count({ where }),
+    prisma.whatsAppMessage.findMany({
+      where,
+      include: {
+        template: { select: { id: true, name: true, displayName: true, category: true } },
+        member: { select: { id: true, fullName: true, memberCode: true } },
+        lead: { select: { id: true, fullName: true, leadNumber: true } },
+      },
+      orderBy: { createdAt: "desc" },
+      skip,
+      take: query.limit,
+    }),
+  ]);
+
+  return {
+    items,
+    pagination: {
+      page: query.page,
+      limit: query.limit,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / query.limit)),
+    },
+  };
+}
+
+export async function getWhatsAppMessageById(caller: AuthenticatedContext, messageId: string) {
+  const msg = await prisma.whatsAppMessage.findFirst({
+    where: { id: messageId, organizationId: caller.organizationId },
+    include: {
+      template: { select: { id: true, name: true, displayName: true, category: true } },
+      member: { select: { id: true, fullName: true, memberCode: true } },
+      lead: { select: { id: true, fullName: true, leadNumber: true } },
+    },
+  });
+  if (!msg) throw new AppError("WhatsApp message not found", 404);
+  if (
+    msg.branchId &&
+    !caller.allBranchesAccess &&
+    !caller.branchIds.includes(msg.branchId)
+  ) {
+    throw new AppError("Forbidden: message belongs to an unassigned branch", 403);
+  }
+  return msg;
+}
+
+export async function getWhatsAppMessageStats(
+  caller: AuthenticatedContext,
+  branchId?: string
+) {
+  if (branchId && !caller.allBranchesAccess && !caller.branchIds.includes(branchId)) {
+    throw new AppError("Forbidden: you do not have access to this branch", 403);
+  }
+
+  const branchFilter: Prisma.WhatsAppMessageWhereInput = branchId
+    ? { branchId }
+    : caller.allBranchesAccess
+      ? {}
+      : { OR: [{ branchId: { in: caller.branchIds } }, { branchId: null }] };
+
+  const baseWhere: Prisma.WhatsAppMessageWhereInput = {
+    organizationId: caller.organizationId,
+    direction: "OUTBOUND",
+    ...branchFilter,
+  };
+
+  const [grouped, optedOutCount] = await Promise.all([
+    prisma.whatsAppMessage.groupBy({
+      by: ["status"],
+      where: baseWhere,
+      _count: { _all: true },
+    }),
+    prisma.whatsAppConsent.count({
+      where: { organizationId: caller.organizationId, optedOut: true },
+    }),
+  ]);
+
+  const counts: Record<string, number> = {};
+  let totalOutbound = 0;
+  for (const g of grouped) {
+    counts[g.status] = g._count._all;
+    totalOutbound += g._count._all;
+  }
+
+  return {
+    totalOutbound,
+    sent: counts.SENT ?? 0,
+    delivered: (counts.DELIVERED ?? 0) + (counts.READ ?? 0),
+    read: counts.READ ?? 0,
+    failed: counts.FAILED ?? 0,
+    pending: (counts.QUEUED ?? 0) + (counts.SCHEDULED ?? 0) + (counts.SENDING ?? 0),
+    cancelled: counts.CANCELLED ?? 0,
+    optedOutContacts: optedOutCount,
+  };
+}
+
+// -----------------------------------------------------------------------------
+// META CLOUD API WEBHOOKS (VERIFICATION, SIGNATURE & IDEMPOTENT PROCESSING)
+// -----------------------------------------------------------------------------
+
+export function verifyWhatsAppWebhookChallenge(query: Record<string, unknown>): string {
+  const mode = String(query["hub.mode"] ?? "");
+  const token = String(query["hub.verify_token"] ?? "");
+  const challenge = String(query["hub.challenge"] ?? "");
+
+  if (mode !== "subscribe" || !env.META_WEBHOOK_VERIFY_TOKEN) {
+    throw new AppError("Webhook verification failed", 403);
+  }
+
+  const expected = Buffer.from(env.META_WEBHOOK_VERIFY_TOKEN, "utf8");
+  const actual = Buffer.from(token, "utf8");
+  if (expected.length !== actual.length || !crypto.timingSafeEqual(expected, actual)) {
+    throw new AppError("Invalid webhook verify token", 403);
+  }
+
+  return challenge;
+}
+
+export async function processMetaWhatsAppWebhook(params: {
+  rawBody: Buffer | undefined;
+  signatureHeader: string | undefined;
+  payload: Record<string, unknown>;
+}) {
+  if (!env.META_APP_SECRET) {
+    throw new AppError("META_APP_SECRET is not configured for webhook verification", 500);
+  }
+  if (!verifyMetaWebhookSignature(params.rawBody, params.signatureHeader, env.META_APP_SECRET)) {
+    throw new AppError("Invalid webhook signature", 401);
+  }
+
+  const eventKey = crypto
+    .createHash("sha256")
+    .update(params.rawBody ?? Buffer.from(JSON.stringify(params.payload)))
+    .digest("hex");
+
+  const existingEvent = await prisma.whatsAppWebhookEvent.findUnique({
+    where: { eventKey },
+  });
+  if (existingEvent) {
+    return { received: true, deduplicated: true, eventId: existingEvent.id };
+  }
+
+  const entries = Array.isArray(params.payload.entry)
+    ? (params.payload.entry as Array<Record<string, unknown>>)
+    : [];
+
+  let firstOrgId: string | null = null;
+  let firstPhoneNumberId: string | null = null;
+  let firstWabaId: string | null = null;
+  let firstMetaMessageId: string | null = null;
+  let processedStatuses = 0;
+  let processedInbound = 0;
+
+  for (const entry of entries) {
+    const wabaId = typeof entry.id === "string" ? entry.id : null;
+    if (!firstWabaId && wabaId) firstWabaId = wabaId;
+
+    const changes = Array.isArray(entry.changes)
+      ? (entry.changes as Array<Record<string, unknown>>)
+      : [];
+
+    for (const change of changes) {
+      const value = (change.value as Record<string, unknown> | undefined) ?? {};
+      const metadata = (value.metadata as Record<string, unknown> | undefined) ?? {};
+      const phoneNumberId =
+        typeof metadata.phone_number_id === "string" ? metadata.phone_number_id : null;
+      if (!firstPhoneNumberId && phoneNumberId) firstPhoneNumberId = phoneNumberId;
+
+      const conn = phoneNumberId
+        ? await prisma.whatsAppConnection.findFirst({
+            where: { phoneNumberId, status: { not: "DISCONNECTED" } },
+          })
+        : null;
+      if (conn && !firstOrgId) firstOrgId = conn.organizationId;
+
+      // 1. Delivery Status Updates
+      const statuses = Array.isArray(value.statuses)
+        ? (value.statuses as Array<Record<string, unknown>>)
+        : [];
+      for (const st of statuses) {
+        const metaMsgId = typeof st.id === "string" ? st.id : null;
+        if (!metaMsgId) continue;
+        if (!firstMetaMessageId) firstMetaMessageId = metaMsgId;
+
+        const statusStr = String(st.status ?? "").toLowerCase();
+        const now = new Date();
+        const errArr = Array.isArray(st.errors) ? (st.errors as Array<Record<string, unknown>>) : [];
+        const errCode = errArr[0]?.code ? String(errArr[0].code) : null;
+        const errMsg = typeof errArr[0]?.title === "string" ? errArr[0].title : null;
+
+        const targetStatus: WhatsAppMessageStatus | null =
+          statusStr === "sent"
+            ? "SENT"
+            : statusStr === "delivered"
+              ? "DELIVERED"
+              : statusStr === "read"
+                ? "READ"
+                : statusStr === "failed"
+                  ? "FAILED"
+                  : null;
+
+        if (targetStatus && conn) {
+          await prisma.whatsAppMessage.updateMany({
+            where: {
+              organizationId: conn.organizationId,
+              metaMessageId: metaMsgId,
+            },
+            data: {
+              status: targetStatus,
+              ...(targetStatus === "SENT" ? { sentAt: now } : {}),
+              ...(targetStatus === "DELIVERED" ? { deliveredAt: now } : {}),
+              ...(targetStatus === "READ" ? { deliveredAt: now, readAt: now } : {}),
+              ...(targetStatus === "FAILED"
+                ? { failedAt: now, errorCode: errCode, errorMessage: errMsg }
+                : {}),
+            },
+          });
+          processedStatuses += 1;
+        }
+      }
+
+      // 2. Inbound Messages (opens 24h window & handles STOP opt-out requests)
+      const inboundMessages = Array.isArray(value.messages)
+        ? (value.messages as Array<Record<string, unknown>>)
+        : [];
+      for (const inMsg of inboundMessages) {
+        const metaMsgId = typeof inMsg.id === "string" ? inMsg.id : null;
+        if (!firstMetaMessageId && metaMsgId) firstMetaMessageId = metaMsgId;
+        const fromRaw = typeof inMsg.from === "string" ? inMsg.from : "";
+        const fromPhone = fromRaw ? normalizePhone(fromRaw) : "";
+        const textObj = (inMsg.text as Record<string, unknown> | undefined) ?? {};
+        const bodyText = typeof textObj.body === "string" ? textObj.body.trim() : "";
+
+        if (conn && fromPhone) {
+          const isStop = /^(stop|unsubscribe|opt\s*out|cancel)$/i.test(bodyText);
+          const now = new Date();
+
+          await prisma.whatsAppConsent.upsert({
+            where: {
+              organizationId_phone: {
+                organizationId: conn.organizationId,
+                phone: fromPhone,
+              },
+            },
+            create: {
+              organizationId: conn.organizationId,
+              phone: fromPhone,
+              transactionalStatus: isStop ? ConsentStatus.OPTED_OUT : ConsentStatus.OPTED_IN,
+              promotionalStatus: isStop ? ConsentStatus.OPTED_OUT : ConsentStatus.UNKNOWN,
+              optedOut: isStop,
+              optOutReason: isStop ? "Inbound STOP keyword via WhatsApp" : null,
+              optOutAt: isStop ? now : null,
+              lastInboundAt: now,
+            },
+            update: {
+              lastInboundAt: now,
+              ...(isStop
+                ? {
+                    optedOut: true,
+                    transactionalStatus: ConsentStatus.OPTED_OUT,
+                    promotionalStatus: ConsentStatus.OPTED_OUT,
+                    optOutReason: "Inbound STOP keyword via WhatsApp",
+                    optOutAt: now,
+                  }
+                : {}),
+            },
+          });
+
+          if (metaMsgId) {
+            await prisma.whatsAppMessage.upsert({
+              where: {
+                organizationId_metaMessageId: {
+                  organizationId: conn.organizationId,
+                  metaMessageId: metaMsgId,
+                },
+              },
+              update: {},
+              create: {
+                organizationId: conn.organizationId,
+                connectionId: conn.id,
+                direction: WhatsAppMessageDirection.INBOUND,
+                messageType: WhatsAppMessageType.TEXT,
+                recipientPhone: conn.displayPhoneNumber,
+                senderPhone: fromPhone,
+                textBody: bodyText || "[Media/Interactive]",
+                metaMessageId: metaMsgId,
+                status: WhatsAppMessageStatus.DELIVERED,
+                deliveredAt: now,
+              },
+            });
+          }
+
+          processedInbound += 1;
+        }
+      }
+    }
+  }
+
+  let webhookEvent;
+  try {
+    webhookEvent = await prisma.whatsAppWebhookEvent.create({
+      data: {
+        organizationId: firstOrgId,
+        eventKey,
+        provider: "META_CLOUD",
+        eventType: processedInbound > 0 ? "INBOUND_MESSAGE" : "MESSAGE_STATUS",
+        phoneNumberId: firstPhoneNumberId,
+        wabaId: firstWabaId,
+        metaMessageId: firstMetaMessageId,
+        payloadJson: params.payload as Prisma.InputJsonValue,
+        processingStatus: "PROCESSED",
+      },
+    });
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+      return { received: true, deduplicated: true, eventId: null };
+    }
+    throw err;
+  }
+
+  return {
+    received: true,
+    deduplicated: false,
+    eventId: webhookEvent.id,
+    processedStatuses,
+    processedInbound,
+  };
+}

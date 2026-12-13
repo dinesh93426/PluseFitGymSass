@@ -1,16 +1,64 @@
-# Infrastructure & Deployment Manifests
+# FitBoat / PulseFit OS Backend — Cloud Deployment Guide
 
-## Environments
-- **Local**: `infra/docker/docker-compose.yml` (PostgreSQL 16, Redis 7, MinIO S3, Mailpit).
-- **Staging / Production**: Separate AWS accounts or isolated Railway/Render projects with dedicated managed PostgreSQL 16 (PITR enabled), managed Redis, Cloudflare R2 / AWS S3, and KMS/Secrets Manager.
+This guide covers deploying the multi-tenant backend (`backend/`) to **Render** (or any Node.js container host) with **Neon Cloud PostgreSQL** and **Managed Redis** (Upstash / Redis Cloud).
 
-## Deployment Topology (Recommended)
-1. **API & BullMQ Workers (`apps/api`)**: Containerized NestJS service + separate worker process replica set behind ALB/Cloudflare.
-2. **Next.js Apps (`apps/web`, `apps/member-web`, `apps/admin`)**: Node/Docker or Vercel deployments with edge caching disabled for authenticated tenant routes.
-3. **Marketing (`apps/marketing`)**: Static SSG export (`next build` -> `/out`) served from Cloudflare Pages / S3 + CloudFront.
-4. **Database Migrations**: Expand/contract pattern executed via `pnpm db:migrate:deploy` in CI/CD pre-deploy hook before rolling app instances.
+## 1. Service Topology (Separate API & Workers)
 
-## IaC Notes
-- Terraform / Pulumi modules for AWS (ECS Fargate, RDS Postgres 16 Multi-AZ, ElastiCache Redis, S3, CloudFront, SES) will be placed under `infra/terraform/` in M13 hardening.
-- Daily automated snapshots + WAL archiving (PITR) with quarterly restore drills documented in `/docs/RUNBOOKS/data-restore.md`.
+Deploy three separate services from `render.yaml`:
+1. **API Web Service (`fitboat-pulsefit-api`)**
+   - Build: `npm ci && npx prisma generate && npm run build`
+   - Controlled Migration (`preDeployCommand`): `npx prisma migrate deploy`
+   - Start: `npm run start` (`node dist/src/server.js`)
+   - Health Check: `GET /ready` (verifies Cloud PostgreSQL + Redis connectivity)
+2. **Automation & AI Worker (`fitboat-pulsefit-automation-worker`)**
+   - Start: `node dist/src/workers/automation.worker.js`
+   - Processes 7 BullMQ queues including recurring membership expiry, payment due, birthday, lead follow-up, and AI insight jobs.
+3. **WhatsApp Delivery Worker (`fitboat-pulsefit-whatsapp-worker`)**
+   - Start: `node dist/src/workers/whatsapp.worker.js`
+   - Processes Meta WhatsApp Cloud API outbound delivery and exponential-backoff retries.
 
+> **Important:** Migrations run **only** in `preDeployCommand` (`npx prisma migrate deploy`), never automatically inside application/worker startup across replicas.
+
+---
+
+## 2. Cloud PostgreSQL (Neon / Supabase)
+
+- **`DATABASE_URL`**: Pooled connection string (`-pooler`, `?sslmode=require&pgbouncer=true&connect_timeout=30&pool_timeout=30`) used at runtime by Prisma Client.
+- **`DIRECT_URL`**: Direct unpooled connection string (`?sslmode=require&connect_timeout=30`) used exclusively by `npx prisma migrate deploy`.
+
+---
+
+## 3. Required Production Environment Variables
+
+Configure these in Render / your secrets manager (never commit `.env`):
+
+- `NODE_ENV=production`
+- `PORT=5000`
+- `DATABASE_URL` & `DIRECT_URL`
+- `REDIS_URL` (`rediss://...` for TLS-enabled Upstash / Redis Cloud)
+- `JWT_ACCESS_SECRET` (32+ random characters)
+- `JWT_REFRESH_SECRET` (distinct 32+ random characters)
+- `ENCRYPTION_KEY` (64 hex chars / 32+ chars for AES-256-GCM WhatsApp token encryption)
+- `CORS_ORIGIN` & `FRONTEND_URL` (e.g., `https://app.yourdomain.com`)
+- `BACKEND_URL` (e.g., `https://api.yourdomain.com`)
+- `COOKIE_SECURE=true`, `COOKIE_SAME_SITE=none` (for cross-subdomain frontend/backend cookies)
+- `AI_API_KEY` (or `AI_PROVIDER_API_KEY`), `AI_MODEL`, `AI_BASE_URL`
+- `META_APP_SECRET` (or `WHATSAPP_APP_SECRET`), `META_WEBHOOK_VERIFY_TOKEN` (or `WHATSAPP_VERIFY_TOKEN`)
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM`
+
+---
+
+## 4. Meta WhatsApp Webhook URL
+
+Set your Meta Developer App callback URL to:
+`https://<BACKEND_URL>/api/v1/webhooks/whatsapp`
+
+Verify token must match `META_WEBHOOK_VERIFY_TOKEN`.
+
+---
+
+## 5. Post-Deploy Verification
+
+1. `GET https://<BACKEND_URL>/health` -> `200 OK`
+2. `GET https://<BACKEND_URL>/ready` -> `200 OK` (`database: "connected"`, `redis: "connected"`)
+3. `GET https://<BACKEND_URL>/api/docs` -> OpenAPI 3.0 Swagger UI

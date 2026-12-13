@@ -1,0 +1,252 @@
+"use client";
+
+import { API_ENDPOINTS } from "./endpoints";
+
+export interface ApiFieldError {
+  field?: string;
+  message: string;
+}
+
+export interface ApiSuccessEnvelope<T> {
+  success: true;
+  message: string;
+  data: T;
+  meta?: Record<string, unknown> | null;
+}
+
+export interface ApiErrorEnvelope {
+  success: false;
+  message: string;
+  errors?: ApiFieldError[];
+  error?: {
+    code?: string;
+    details?: unknown[];
+  };
+}
+
+export class ApiClientError extends Error {
+  public readonly status: number;
+  public readonly code: string;
+  public readonly fieldErrors: ApiFieldError[];
+
+  constructor(
+    message: string,
+    status: number,
+    code = "API_ERROR",
+    fieldErrors: ApiFieldError[] = []
+  ) {
+    super(message);
+    this.name = "ApiClientError";
+    this.status = status;
+    this.code = code;
+    this.fieldErrors = fieldErrors;
+  }
+}
+
+export function getApiBaseUrl(): string {
+  const configured = process.env.NEXT_PUBLIC_API_BASE_URL?.trim();
+  if (configured) {
+    return configured.replace(/\/+$/, "");
+  }
+  if (typeof window !== "undefined" && window.location.hostname === "localhost") {
+    return "http://localhost:5000/api/v1";
+  }
+  throw new Error(
+    "NEXT_PUBLIC_API_BASE_URL is not configured. Set it in your environment variables."
+  );
+}
+
+// In-memory access token state (refresh tokens remain strictly in HttpOnly cookies)
+let accessTokenMemory: string | null = null;
+let onUnauthorizedCallback: (() => void) | null = null;
+let inFlightRefresh: Promise<string | null> | null = null;
+
+export function setAccessToken(token: string | null) {
+  accessTokenMemory = token;
+}
+
+export function getAccessToken(): string | null {
+  return accessTokenMemory;
+}
+
+export function setUnauthorizedHandler(handler: (() => void) | null) {
+  onUnauthorizedCallback = handler;
+}
+
+export function buildQueryString(params?: Record<string, unknown>): string {
+  if (!params) return "";
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null || value === "" || value === "all") continue;
+    search.set(key, String(value));
+  }
+  const qs = search.toString();
+  return qs ? `?${qs}` : "";
+}
+
+export async function refreshAccessTokenSingleFlight(): Promise<string | null> {
+  if (inFlightRefresh) {
+    return inFlightRefresh;
+  }
+
+  inFlightRefresh = (async () => {
+    try {
+      const baseUrl = getApiBaseUrl();
+      const res = await fetch(`${baseUrl}${API_ENDPOINTS.AUTH.REFRESH}`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+      });
+
+      if (!res.ok) {
+        setAccessToken(null);
+        return null;
+      }
+
+      const json = (await res.json()) as ApiSuccessEnvelope<{ accessToken: string }>;
+      const nextToken = json?.data?.accessToken ?? null;
+      setAccessToken(nextToken);
+      return nextToken;
+    } catch {
+      setAccessToken(null);
+      return null;
+    } finally {
+      inFlightRefresh = null;
+    }
+  })();
+
+  return inFlightRefresh;
+}
+
+export interface ApiRequestOptions extends Omit<RequestInit, "body"> {
+  body?: unknown;
+  query?: Record<string, unknown>;
+  timeoutMs?: number;
+  skipAuth?: boolean;
+  skipRefreshRetry?: boolean;
+}
+
+async function parseErrorResponse(res: Response): Promise<ApiClientError> {
+  const payload = (await res.json().catch(() => null)) as ApiErrorEnvelope | null;
+  const message =
+    payload?.message ||
+    (res.status === 401
+      ? "Session expired. Please sign in again."
+      : res.status === 403
+        ? "You do not have permission to perform this action."
+        : res.status === 404
+          ? "Requested resource was not found."
+          : `Request failed with status ${res.status}`);
+
+  const code = payload?.error?.code || `HTTP_${res.status}`;
+  const fieldErrors = Array.isArray(payload?.errors) ? payload.errors : [];
+  return new ApiClientError(message, res.status, code, fieldErrors);
+}
+
+export async function apiRequest<T>(
+  path: string,
+  options: ApiRequestOptions = {}
+): Promise<ApiSuccessEnvelope<T>> {
+  const {
+    body,
+    query,
+    timeoutMs = 25000,
+    skipAuth = false,
+    skipRefreshRetry = false,
+    headers: customHeaders,
+    signal: externalSignal,
+    ...rest
+  } = options;
+
+  const baseUrl = getApiBaseUrl();
+  const url = `${baseUrl}${path}${buildQueryString(query)}`;
+
+  const executeFetch = async (token: string | null): Promise<Response> => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+    const onExternalAbort = () => controller.abort();
+    if (externalSignal) {
+      if (externalSignal.aborted) {
+        controller.abort();
+      } else {
+        externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+      }
+    }
+
+    try {
+      const headers = new Headers(customHeaders);
+      if (body !== undefined && !(body instanceof FormData) && !headers.has("Content-Type")) {
+        headers.set("Content-Type", "application/json");
+      }
+      if (!skipAuth && token) {
+        headers.set("Authorization", `Bearer ${token}`);
+      }
+
+      return await fetch(url, {
+        ...rest,
+        credentials: "include",
+        headers,
+        signal: controller.signal,
+        body:
+          body === undefined
+            ? undefined
+            : body instanceof FormData
+              ? body
+              : JSON.stringify(body),
+      });
+    } catch (err) {
+      if (err instanceof Error && err.name === "AbortError") {
+        throw new ApiClientError(
+          "Request timed out. Please check your connection and try again.",
+          408,
+          "REQUEST_TIMEOUT"
+        );
+      }
+      throw new ApiClientError(
+        err instanceof Error ? err.message : "Network error while contacting server.",
+        0,
+        "NETWORK_ERROR"
+      );
+    } finally {
+      clearTimeout(timer);
+      if (externalSignal) {
+        externalSignal.removeEventListener("abort", onExternalAbort);
+      }
+    }
+  };
+
+  let res = await executeFetch(accessTokenMemory);
+
+  if (
+    res.status === 401 &&
+    !skipAuth &&
+    !skipRefreshRetry &&
+    !path.includes("/auth/login") &&
+    !path.includes("/auth/refresh")
+  ) {
+    const refreshed = await refreshAccessTokenSingleFlight();
+    if (refreshed) {
+      res = await executeFetch(refreshed);
+    } else {
+      onUnauthorizedCallback?.();
+    }
+  }
+
+  if (!res.ok) {
+    throw await parseErrorResponse(res);
+  }
+
+  return (await res.json()) as ApiSuccessEnvelope<T>;
+}
+
+export const apiClient = {
+  get: <T>(path: string, options?: Omit<ApiRequestOptions, "method" | "body">) =>
+    apiRequest<T>(path, { ...options, method: "GET" }),
+  post: <T>(path: string, body?: unknown, options?: Omit<ApiRequestOptions, "method" | "body">) =>
+    apiRequest<T>(path, { ...options, method: "POST", body }),
+  patch: <T>(path: string, body?: unknown, options?: Omit<ApiRequestOptions, "method" | "body">) =>
+    apiRequest<T>(path, { ...options, method: "PATCH", body }),
+  delete: <T>(path: string, options?: Omit<ApiRequestOptions, "method">) =>
+    apiRequest<T>(path, { ...options, method: "DELETE" }),
+};
