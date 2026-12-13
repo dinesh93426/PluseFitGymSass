@@ -60,16 +60,47 @@ export interface RegisterOrganizationPayload {
   };
 }
 
+function normalizeAuthUser(
+  rawUser: Partial<AuthUser>,
+  rawTop: {
+    organization?: AuthOrganizationSummary;
+    roles?: string[];
+    permissions?: string[];
+    branchIds?: string[];
+    allBranchesAccess?: boolean;
+  }
+): AuthUser {
+  return {
+    id: rawUser.id ?? "",
+    organizationId: rawUser.organizationId ?? rawTop.organization?.id ?? "",
+    fullName: rawUser.fullName ?? "",
+    email: rawUser.email ?? "",
+    phone: rawUser.phone ?? null,
+    roles: rawUser.roles ?? rawTop.roles ?? [],
+    permissions: rawUser.permissions ?? rawTop.permissions ?? [],
+    branchIds: rawUser.branchIds ?? rawTop.branchIds ?? [],
+    allBranchesAccess: rawUser.allBranchesAccess ?? rawTop.allBranchesAccess ?? false,
+    emailVerified: rawUser.emailVerified,
+  };
+}
+
 export const authService = {
   async login(payload: LoginPayload) {
     const res = await apiClient.post<{
       accessToken: string;
       expiresIn: string;
-      user: AuthUser;
+      user: Partial<AuthUser>;
       organization?: AuthOrganizationSummary;
+      roles?: string[];
+      permissions?: string[];
+      branchIds?: string[];
+      allBranchesAccess?: boolean;
     }>(API_ENDPOINTS.AUTH.LOGIN, payload, { skipAuth: true });
     setAccessToken(res.data.accessToken);
-    return res.data;
+    return {
+      ...res.data,
+      user: normalizeAuthUser(res.data.user, res.data),
+    };
   },
 
   async registerOrganization(payload: RegisterOrganizationPayload) {
@@ -91,10 +122,17 @@ export const authService = {
 
   async getMe() {
     const res = await apiClient.get<{
-      user: AuthUser;
+      user: Partial<AuthUser>;
       organization: AuthOrganizationSummary;
+      roles?: string[];
+      permissions?: string[];
+      branchIds?: string[];
+      allBranchesAccess?: boolean;
     }>(API_ENDPOINTS.AUTH.ME);
-    return res.data;
+    return {
+      ...res.data,
+      user: normalizeAuthUser(res.data.user, res.data),
+    };
   },
 
   async forgotPassword(email: string) {

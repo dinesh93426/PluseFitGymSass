@@ -208,25 +208,31 @@ export const useAuthStore = create<AuthState>((set, get) => {
     hasPermission: (permission) => {
       const user = get().user;
       if (!user) return false;
-      if (user.roles.includes("SUPER_ADMIN") || user.roles.includes("GYM_OWNER")) return true;
-      return user.permissions.includes(permission);
+      const roles = user.roles ?? [];
+      const perms = user.permissions ?? [];
+      if (roles.includes("SUPER_ADMIN") || roles.includes("GYM_OWNER")) return true;
+      return perms.includes(permission);
     },
 
     hasAnyPermission: (...permissions) => {
       if (permissions.length === 0) return true;
       const user = get().user;
       if (!user) return false;
-      if (user.roles.includes("SUPER_ADMIN") || user.roles.includes("GYM_OWNER")) return true;
-      return permissions.some((p) => user.permissions.includes(p));
+      const roles = user.roles ?? [];
+      const perms = user.permissions ?? [];
+      if (roles.includes("SUPER_ADMIN") || roles.includes("GYM_OWNER")) return true;
+      return permissions.some((p) => perms.includes(p));
     },
 
     canAccessRoute: (href) => {
       const user = get().user;
       if (!user) return false;
-      if (user.roles.includes("SUPER_ADMIN") || user.roles.includes("GYM_OWNER")) return true;
+      const roles = user.roles ?? [];
+      const perms = user.permissions ?? [];
+      if (roles.includes("SUPER_ADMIN") || roles.includes("GYM_OWNER")) return true;
       const required = ROUTE_PERMISSION_MAP[href];
       if (!required || required.length === 0) return true;
-      return required.some((p) => user.permissions.includes(p));
+      return required.some((p) => perms.includes(p));
     },
   };
 });
