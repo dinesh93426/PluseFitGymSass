@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useAdminAuth } from "@/auth/admin-auth-provider";
 import { AdminShell } from "@/components/admin-shell";
 
-const PUBLIC_ROUTES = ["/login", "/forgot-password", "/reset-password"];
+const PUBLIC_ROUTES = ["/login", "/forgot-password", "/reset-password", "/offline"];
 
 function centeredMessage(label: string) {
   return (

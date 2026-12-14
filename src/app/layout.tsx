@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "sonner";
@@ -17,9 +17,30 @@ const jetbrains = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "PulseFit OS — Gym Management & AI Business Automation",
+  title: "FitBoat — Gym Management",
+  applicationName: "FitBoat",
   description:
     "All-in-one commercial gym operating system for multi-branch operations, memberships, CRM, WhatsApp automation, fitness programming, and AI business intelligence.",
+  icons: {
+    icon: [
+      { url: "/icons/fitboat-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/fitboat-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: "/icons/fitboat-180.png",
+  },
+  appleWebApp: {
+    capable: true,
+    title: "FitBoat",
+    statusBarStyle: "default",
+  },
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#075B55",
+  colorScheme: "light",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

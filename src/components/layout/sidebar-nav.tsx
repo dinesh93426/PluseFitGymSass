@@ -192,7 +192,7 @@ export function SidebarNav() {
             {!sidebarCollapsed && (
               <div className="min-w-0">
                 <p className="truncate text-sm font-bold tracking-tight text-white">
-                  PulseFit <span className="text-[#A8D5C8]">OS</span>
+                  FitBoat
                 </p>
                 <p className="truncate text-[10px] text-[#A8D5C8]">{activeGym?.name}</p>
               </div>
@@ -246,7 +246,7 @@ export function SidebarNav() {
                 </div>
                 <div>
                   <p className="text-sm font-bold text-white">
-                    PulseFit <span className="text-[#A8D5C8]">OS</span>
+                    FitBoat
                   </p>
                   <p className="text-[10px] text-[#A8D5C8]">{activeGym?.name}</p>
                 </div>
@@ -254,7 +254,7 @@ export function SidebarNav() {
               <button
                 type="button"
                 onClick={() => setMobileNavOpen(false)}
-                className="rounded-lg p-1 text-[#A8D5C8] hover:bg-[#0B7168] hover:text-white"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2.5 text-[#A8D5C8] hover:bg-[#0B7168] hover:text-white"
               >
                 <X className="h-4 w-4" />
               </button>

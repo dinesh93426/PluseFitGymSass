@@ -9,6 +9,7 @@ import { useAuthStore } from "@/store/useAuthStore";
 import { useGymStore } from "@/store/useGymStore";
 import { AppErrorBoundary } from "@/components/shared/error-boundary";
 import { installGlobalFrontendErrorListeners } from "@/lib/monitoring";
+import { PwaRuntime } from "@/components/pwa/pwa-controls";
 
 const PUBLIC_AUTH_ROUTES = [
   "/login",
@@ -20,6 +21,7 @@ const PUBLIC_AUTH_ROUTES = [
   "/privacy",
   "/terms",
   "/pricing",
+  "/offline",
 ];
 
 function AppShellContent({ children }: { children: React.ReactNode }) {
@@ -62,7 +64,12 @@ function AppShellContent({ children }: { children: React.ReactNode }) {
   ]);
 
   if (isPublicRoute) {
-    return <>{children}</>;
+    return (
+      <>
+        <PwaRuntime appName="FitBoat" />
+        {children}
+      </>
+    );
   }
 
   if (!hasBootstrapped || isBootstrapping || !isAuthenticated) {
@@ -88,6 +95,7 @@ function AppShellContent({ children }: { children: React.ReactNode }) {
         <Suspense fallback={<div className="h-14 border-b border-[#064943] bg-[#075B55]" />}>
           <TopNav />
         </Suspense>
+        <PwaRuntime appName="FitBoat" />
         <main className="flex-1 p-4 lg:p-6">
           <div className="mx-auto max-w-[1440px] space-y-6">
             <Suspense fallback={<div className="h-64 animate-pulse rounded-2xl bg-white border border-[#E4EAE5]" />}>

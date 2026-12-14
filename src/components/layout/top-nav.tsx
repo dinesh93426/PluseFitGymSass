@@ -95,7 +95,7 @@ export function TopNav() {
         <button
           type="button"
           onClick={() => setMobileNavOpen(true)}
-          className="rounded-lg border border-white/15 bg-[#0B7168] p-1.5 text-white hover:bg-[#064943] lg:hidden cursor-pointer"
+          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-white/15 bg-[#0B7168] p-2.5 text-white hover:bg-[#064943] lg:hidden cursor-pointer"
           aria-label="Open menu"
         >
           <Menu className="h-4 w-4" />

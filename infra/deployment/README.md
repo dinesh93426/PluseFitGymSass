@@ -75,3 +75,10 @@ Verify token must match `META_WEBHOOK_VERIFY_TOKEN`.
 - **Database & Backups**: Neon Cloud PostgreSQL with `-pooler` (`DATABASE_URL` + `pgbouncer=true`) and unpooled `DIRECT_URL` for `prisma migrate deploy`. Enable Neon Point-In-Time Recovery (PITR) and automated daily snapshots in the Neon console.
 - **Redis & Queues**: Upstash / Managed Redis (`rediss://...` with TLS). Configure eviction policy `noeviction` for BullMQ reliability.
 - **Cost & Rate Guardrails**: `AI_DAILY_TOKEN_LIMIT_PER_ORG=100000`, `RATE_LIMIT_MAX=200` per 15m window, `AUTH_RATE_LIMIT_MAX=25` per 15m window, `WORKER_CONCURRENCY=5`. Configure Render/Vercel/Neon/Upstash billing alerts before onboarding pilot gyms.
+
+## 7. PWA Deployment
+
+- Keep the gym owner app and platform admin app on separate HTTPS origins (for example, `app.yourdomain.com` and `admin.yourdomain.com`). Each service worker has `/` scope on its own origin.
+- Both apps serve an independent manifest, icon set, install experience, and static offline page. The workers cache only the offline page, manifest, icons, and same-origin versioned Next.js static assets; `/api/` requests and writes are never cached or queued.
+- The service worker response is configured with `no-cache` headers so browsers can discover deployments and activate updates. Validate install and update behavior after each production deployment.
+- Push display handlers are present in each service worker, but this backend does not yet expose Web Push subscription or delivery endpoints. Real push notifications require VAPID keys, authenticated subscription storage, user consent/preferences, and a backend sender before enabling subscription prompts.

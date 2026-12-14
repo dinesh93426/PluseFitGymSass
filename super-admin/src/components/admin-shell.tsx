@@ -154,7 +154,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              className="rounded-lg border p-2 text-[#416264] lg:hidden"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border p-2.5 text-[#416264] lg:hidden"
               aria-label="Open navigation"
             >
               <Activity size={18} />
