@@ -22,7 +22,7 @@ export const DEFAULT_GYM_WHATSAPP_TEMPLATES: readonly DefaultGymTemplateSpec[] =
       "Welcome to {{1}}, {{2}}! Your {{3}} membership is active until {{4}}. Reply HELP anytime.",
     footerText: "PulseFit Gym Management",
     variables: ["gym_name", "member_name", "membership_plan", "expiry_date"],
-    sampleValuesJson: { "1": "IronPeak Studio", "2": "Aarav", "3": "Annual Pro", "4": "2027-01-15" },
+    sampleValuesJson: {},
   },
   {
     templateKey: "RENEWAL_REMINDER",
@@ -33,7 +33,7 @@ export const DEFAULT_GYM_WHATSAPP_TEMPLATES: readonly DefaultGymTemplateSpec[] =
       "Hi {{1}}, your {{2}} plan at {{3}} expires on {{4}}. Renew early to keep your streak uninterrupted!",
     footerText: "Reply STOP to opt out",
     variables: ["member_name", "membership_plan", "gym_name", "expiry_date"],
-    sampleValuesJson: { "1": "Aarav", "2": "Quarterly Gold", "3": "IronPeak Studio", "4": "2026-12-20" },
+    sampleValuesJson: {},
   },
   {
     templateKey: "PAYMENT_REMINDER",
@@ -44,7 +44,7 @@ export const DEFAULT_GYM_WHATSAPP_TEMPLATES: readonly DefaultGymTemplateSpec[] =
       "Hi {{1}}, a payment of INR {{2}} for {{3}} at {{4}} is due since {{5}}. Contact the front desk for assistance.",
     footerText: "Accounts & Billing",
     variables: ["member_name", "amount_due", "membership_plan", "gym_name", "due_date"],
-    sampleValuesJson: { "1": "Priya", "2": "4500", "3": "Monthly Fit", "4": "IronPeak", "5": "2026-12-10" },
+    sampleValuesJson: {},
   },
   {
     templateKey: "PAYMENT_CONFIRMATION",
@@ -55,7 +55,7 @@ export const DEFAULT_GYM_WHATSAPP_TEMPLATES: readonly DefaultGymTemplateSpec[] =
       "Thank you {{1}}! We received INR {{2}} on {{3}} at {{4}} (Receipt #{{5}}).",
     footerText: "Thank you for training with us",
     variables: ["member_name", "amount_paid", "payment_date", "gym_name", "receipt_ref"],
-    sampleValuesJson: { "1": "Priya", "2": "5900", "3": "2026-12-12", "4": "IronPeak", "5": "PAY-1042" },
+    sampleValuesJson: {},
   },
   {
     templateKey: "BIRTHDAY_GREETING",
@@ -66,7 +66,7 @@ export const DEFAULT_GYM_WHATSAPP_TEMPLATES: readonly DefaultGymTemplateSpec[] =
       "Happy Birthday, {{1}}! Team {{2}} wishes you strength, health, and new personal records this year.",
     footerText: "Reply STOP to unsubscribe",
     variables: ["member_name", "gym_name"],
-    sampleValuesJson: { "1": "Aarav", "2": "IronPeak Studio" },
+    sampleValuesJson: {},
   },
   {
     templateKey: "TRIAL_BOOKING_CONFIRMATION",
@@ -77,7 +77,7 @@ export const DEFAULT_GYM_WHATSAPP_TEMPLATES: readonly DefaultGymTemplateSpec[] =
       "Hi {{1}}, your trial session at {{2}} is confirmed for {{3}} at {{4}}. Please bring training shoes.",
     footerText: "See you on the floor",
     variables: ["lead_name", "gym_name", "trial_date", "trial_time"],
-    sampleValuesJson: { "1": "Riya", "2": "IronPeak", "3": "2026-12-14", "4": "07:00 AM" },
+    sampleValuesJson: {},
   },
   {
     templateKey: "TRIAL_REMINDER",
@@ -88,7 +88,7 @@ export const DEFAULT_GYM_WHATSAPP_TEMPLATES: readonly DefaultGymTemplateSpec[] =
       "Reminder {{1}}: your trial workout at {{2}} starts in 2 hours ({{3}}). Reply if you need to reschedule.",
     footerText: "PulseFit Bookings",
     variables: ["lead_name", "gym_name", "trial_time"],
-    sampleValuesJson: { "1": "Riya", "2": "IronPeak", "3": "07:00 AM" },
+    sampleValuesJson: {},
   },
   {
     templateKey: "LEAD_FOLLOW_UP",
@@ -99,7 +99,7 @@ export const DEFAULT_GYM_WHATSAPP_TEMPLATES: readonly DefaultGymTemplateSpec[] =
       "Hi {{1}}, thanks for reaching out to {{2}}! Let us know a good time to share membership plans tailored to your goals.",
     footerText: "Reply STOP to opt out",
     variables: ["lead_name", "gym_name"],
-    sampleValuesJson: { "1": "Karan", "2": "IronPeak Studio" },
+    sampleValuesJson: {},
   },
   {
     templateKey: "MEMBERSHIP_EXPIRING_NOTICE",
@@ -110,7 +110,7 @@ export const DEFAULT_GYM_WHATSAPP_TEMPLATES: readonly DefaultGymTemplateSpec[] =
       "Heads up {{1}}! Your {{2}} plan at {{3}} expires tomorrow ({{4}}). Visit or message us to renew seamlessly.",
     footerText: "Membership Desk",
     variables: ["member_name", "membership_plan", "gym_name", "expiry_date"],
-    sampleValuesJson: { "1": "Aarav", "2": "Annual Pro", "3": "IronPeak", "4": "2026-12-13" },
+    sampleValuesJson: {},
   },
   {
     templateKey: "MEMBERSHIP_EXPIRED_NOTICE",
@@ -121,7 +121,7 @@ export const DEFAULT_GYM_WHATSAPP_TEMPLATES: readonly DefaultGymTemplateSpec[] =
       "Hi {{1}}, your {{2}} membership at {{3}} expired on {{4}}. Renew anytime to regain gym check-in access.",
     footerText: "We look forward to welcoming you back",
     variables: ["member_name", "membership_plan", "gym_name", "expiry_date"],
-    sampleValuesJson: { "1": "Aarav", "2": "Annual Pro", "3": "IronPeak", "4": "2026-12-10" },
+    sampleValuesJson: {},
   },
 ];
 

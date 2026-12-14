@@ -1075,7 +1075,7 @@ export async function createPlatformAdminUser(
 ) {
   const existing = await prisma.user.findUnique({ where: { email: input.email }, select: { id: true } });
   if (existing) throw new AppError("A user with this email already exists", 409);
-  const { hashPassword } = await import("../../utils/crypto");
+  const { hashPassword } = await import("../../utils/crypto.js");
   const passwordHash = await hashPassword(input.password);
 
   return prisma.$transaction(async (tx) => {

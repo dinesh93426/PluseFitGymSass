@@ -71,8 +71,12 @@ npm run prisma:migrate -- --name init
 # 3. (Optional / Recommended for prod) Apply PostgreSQL Row-Level Security policies
 # Run prisma/rls-policies.sql against your cloud database SQL Editor or via psql
 
-# 4. Seed fictional Indian demo organization (1 org, 2 branches, users, plans, trainers, members)
+# 4. Seed the platform's subscription plan catalog
 npm run prisma:seed
+
+# Optional: remove known fictional demo data (demo organization and default template sample values)
+# This does not remove platform admins, real organization records, or the subscription plan catalog.
+$env:CONFIRM_DEMO_DATA_CLEANUP="all-nonproduction-seed-data"; npm run prisma:cleanup-demo
 ```
 
 ---

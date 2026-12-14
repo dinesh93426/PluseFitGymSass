@@ -43,7 +43,7 @@ router.post("/webhooks/razorpay", async (req, res, next) => {
       throw new AppError("Missing Razorpay webhook signature, event ID, or raw request body", 400);
     }
 
-    const { processRazorpayWebhook } = await import("./saas.service");
+    const { processRazorpayWebhook } = await import("./saas.service.js");
     const result = await processRazorpayWebhook({ signature, eventId, rawBody });
     return sendSuccess(res, result.duplicate ? "Webhook event already processed" : "Webhook accepted", result);
   } catch (err) {

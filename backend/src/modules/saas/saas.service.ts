@@ -515,7 +515,7 @@ export async function processRazorpayWebhook(params: {
   signature: string;
   rawBody: Buffer;
 }) {
-  const { verifyRazorpayWebhookSignature } = await import("./razorpay.provider");
+  const { verifyRazorpayWebhookSignature } = await import("./razorpay.provider.js");
   if (!verifyRazorpayWebhookSignature(params.rawBody, params.signature)) {
     throw new AppError("Invalid Razorpay webhook signature", 401, [], "INVALID_WEBHOOK_SIGNATURE");
   }
