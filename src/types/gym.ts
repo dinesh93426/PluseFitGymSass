@@ -449,6 +449,7 @@ export interface Invoice {
   discount?: number;
   cgst: number;
   sgst: number;
+  igst?: number;
   total: number;
   amountPaid?: number;
   balanceDue?: number;

@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Activity,
   Building2,
   Clock,
+  RefreshCw,
   ScanLine,
   UserCheck,
   Users,
@@ -17,9 +18,6 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
-  Cell,
-  Pie,
-  PieChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -30,80 +28,113 @@ import { ChartCard } from "@/components/shared/chart-card";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { SelectField } from "@/components/ui/select";
-import { AttendanceLog, Branch, Member, MembershipPlan } from "@/types/gym";
-import { ATTENDANCE_WEEKLY_DATA, PEAK_HOURS_DATA } from "@/data/engagement-fitness-ai";
+import { AttendanceLog, Branch, Member } from "@/types/gym";
+import { attendanceService, type AttendanceDashboardData } from "@/services/attendance.service";
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-const MONTHLY_ATTENDANCE_DATA = [
-  { label: "Jul", checkIns: 8420 },
-  { label: "Aug", checkIns: 8910 },
-  { label: "Sep", checkIns: 9150 },
-  { label: "Oct", checkIns: 9480 },
-  { label: "Nov", checkIns: 9760 },
-  { label: "Dec (Est.)", checkIns: 10240 },
-];
-
-const PLAN_PIE_COLORS = ["#075B55", "#202C2B", "#27845C", "#6D9FC4", "#D4A72C"];
+function getDateRange(range: "today" | "7d" | "30d") {
+  const now = new Date();
+  const from = new Date(now);
+  from.setHours(0, 0, 0, 0);
+  from.setDate(from.getDate() - (range === "today" ? 0 : range === "7d" ? 6 : 29));
+  return { dateFrom: from.toISOString(), dateTo: now.toISOString() };
+}
 
 export function AttendanceDashboardView({
   attendance,
   members,
-  plans,
   branches,
   activeBranchId,
   onBranchChange,
 }: {
   attendance: AttendanceLog[];
   members: Member[];
-  plans: MembershipPlan[];
   branches: Branch[];
   activeBranchId: string;
   onBranchChange: (branchId: string) => void;
 }) {
   const [dateFilter, setDateFilter] = useState<"today" | "7d" | "30d">("today");
   const [trendMode, setTrendMode] = useState<"daily" | "weekly" | "monthly">("weekly");
+  const [dashboard, setDashboard] = useState<AttendanceDashboardData | null>(null);
+  const [dashboardError, setDashboardError] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
 
-  const todayGranted = attendance.filter(
-    (a) => a.status === "Granted" && a.checkInTime.startsWith("2026-12-11")
-  ).length;
-  const insideNow = attendance.filter(
-    (a) => a.status === "Granted" && !a.checkOutTime && a.checkInTime.startsWith("2026-12-11")
-  ).length;
   const activeMembersCount = members.filter(
     (m) => m.status === "Active" || m.status === "Expiring Soon"
   ).length;
-  const absentToday = Math.max(0, activeMembersCount - todayGranted);
+  const rangeDays = dateFilter === "today" ? 1 : dateFilter === "7d" ? 7 : 30;
 
-  const scale = dateFilter === "today" ? 1 : dateFilter === "7d" ? 0.95 : 1.05;
+  useEffect(() => {
+    let active = true;
+    const loadDashboard = async () => {
+      try {
+        const range = getDateRange(dateFilter);
+        const result = await attendanceService.getDashboard({
+          branchId: activeBranchId === "all" ? undefined : activeBranchId,
+          ...range,
+        });
+        if (active) {
+          setDashboard(result);
+          setDashboardError(null);
+        }
+      } catch (error) {
+        if (active) {
+          setDashboardError(error instanceof Error ? error.message : "Could not load attendance data");
+        }
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    };
+
+    void loadDashboard();
+    const intervalId = window.setInterval(() => void loadDashboard(), 30000);
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+    };
+  }, [activeBranchId, dateFilter]);
 
   const trendSeries = useMemo(() => {
-    if (trendMode === "monthly") return MONTHLY_ATTENDANCE_DATA;
+    if (!dashboard) return [];
     if (trendMode === "daily") {
-      return PEAK_HOURS_DATA.map((h) => ({
-        label: h.hour,
-        checkIns: Math.round(h.traffic * scale),
-        morning: h.hour.includes("AM") ? h.traffic : 0,
-        evening: h.hour.includes("PM") ? h.traffic : 0,
+      return dashboard.dailyAttendanceTrends.map((d) => ({
+        label: d.date,
+        checkIns: d.checkIns,
       }));
     }
-    return ATTENDANCE_WEEKLY_DATA.map((d) => ({
-      label: d.day,
-      checkIns: Math.round(d.checkIns * scale),
-      morning: Math.round(d.morning * scale),
-      evening: Math.round(d.evening * scale),
+    if (trendMode === "monthly") {
+      return dashboard.monthlyAttendanceTrends.map((d) => ({
+        label: d.month,
+        checkIns: d.checkIns,
+      }));
+    }
+    return dashboard.weeklyAttendanceTrends.map((d) => ({
+      label: d.weekStart,
+      checkIns: d.checkIns,
     }));
-  }, [trendMode, scale]);
+  }, [dashboard, trendMode]);
 
-  const planAttendance = useMemo(() => {
-    const map: Record<string, number> = {};
-    plans.forEach((p) => {
-      map[p.name] = Math.round(p.activeSubscribers * 0.68);
-    });
-    return Object.entries(map)
-      .slice(0, 5)
-      .map(([name, value]) => ({ name, value }));
-  }, [plans]);
+  const branchAttendance = useMemo(() => {
+    if (!dashboard) return [];
+    const byId = new Map(dashboard.branchWiseAttendance.map((branch) => [branch.branchId, branch.checkIns]));
+    return branches
+      .filter((branch) => activeBranchId === "all" || branch.id === activeBranchId)
+      .map((branch) => ({ name: branch.name, checkIns: byId.get(branch.id) ?? 0 }));
+  }, [activeBranchId, branches, dashboard]);
+  const maxBranchCheckIns = Math.max(0, ...branchAttendance.map((branch) => branch.checkIns));
+  const peakHour = dashboard?.peakAttendanceHours[0];
+  const peakHourLabel = peakHour
+    ? new Date(2000, 0, 1, peakHour.hour).toLocaleTimeString("en-IN", {
+        hour: "numeric",
+        hour12: true,
+      })
+    : "—";
+  const avgDailyAttendance = dashboard
+    ? Math.round(
+        dashboard.dailyAttendanceTrends.reduce((sum, day) => sum + day.checkIns, 0) / rangeDays
+      )
+    : null;
 
   return (
     <div className="space-y-6">
@@ -133,7 +164,7 @@ export function AttendanceDashboardView({
             value={dateFilter}
             onChange={(e) => setDateFilter(e.target.value as "today" | "7d" | "30d")}
             options={[
-              { label: "Today (11 Dec)", value: "today" },
+              { label: `Today (${new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short" })})`, value: "today" },
               { label: "Last 7 Days", value: "7d" },
               { label: "Last 30 Days", value: "30d" },
             ]}
@@ -144,15 +175,27 @@ export function AttendanceDashboardView({
 
       {/* 6 KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-        <KpiCard title="Today's Check-ins" value={todayGranted + 214} delta="+6.4%" icon={ScanLine} accent />
-        <KpiCard title="Currently Inside Gym" value={insideNow + 38} delta="Live floor" deltaType="neutral" icon={Users} accent />
-        <KpiCard title="Active Members" value={activeMembersCount} delta="Valid pass" icon={UserCheck} />
-        <KpiCard title="Absent Members Today" value={absentToday} delta="Not visited" deltaType="neutral" icon={UserX} />
-        <KpiCard title="Avg Daily Attendance" value={390} delta="+4.1%" icon={Activity} />
-        <KpiCard title="Peak Attendance Time" value="6–8 PM" subtitle="114 avg/hr" icon={Clock} />
+        <KpiCard title="Today's Check-ins" value={dashboard?.todayTotalCheckIns ?? "—"} icon={ScanLine} accent />
+        <KpiCard title="Currently Inside Gym" value={dashboard?.currentlyCheckedInMembers ?? "—"} deltaType="neutral" icon={Users} accent />
+        <KpiCard title="Active Members" value={isLoading && !dashboard ? "—" : activeMembersCount} delta="Valid membership" icon={UserCheck} />
+        <KpiCard
+          title="Absent Members Today"
+          value={dashboard ? Math.max(0, activeMembersCount - dashboard.uniqueMembersVisitedToday) : "—"}
+          deltaType="neutral"
+          icon={UserX}
+        />
+        <KpiCard title={`Avg Daily Attendance (${rangeDays}d)`} value={avgDailyAttendance ?? "—"} icon={Activity} />
+        <KpiCard title="Peak Attendance Time" value={peakHourLabel} subtitle={peakHour ? `${peakHour.checkIns} check-ins in range` : "No recorded check-ins"} icon={Clock} />
       </div>
 
-      {/* Trends + Morning vs Evening */}
+      {dashboardError && (
+        <Card className="flex items-center gap-2 p-4 text-xs text-[#D96C6C]">
+          <RefreshCw className="h-4 w-4 shrink-0" />
+          <span>Live attendance data could not be loaded: {dashboardError}</span>
+        </Card>
+      )}
+
+      {/* Trends + Hourly Distribution */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <ChartCard
           title="Attendance Trends"
@@ -176,96 +219,53 @@ export function AttendanceDashboardView({
             </div>
           }
         >
-          <div className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={trendSeries}>
-                <defs>
-                  <linearGradient id="attTrendFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#075B55" stopOpacity={0.18} />
-                    <stop offset="95%" stopColor="#075B55" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EEF2EA" />
-                <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#84918D" }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 11, fill: "#84918D" }} axisLine={false} tickLine={false} width={44} />
-                <Tooltip />
-                <Area type="monotone" dataKey="checkIns" name="Check-ins" stroke="#075B55" strokeWidth={2} fill="url(#attTrendFill)" />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-        </ChartCard>
-
-        <ChartCard
-          title="Morning vs Evening Attendance"
-          description="AM (5:30–12 PM) vs PM (4–10:30 PM) shift split"
-          className="lg:col-span-5"
-        >
-          <div className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={ATTENDANCE_WEEKLY_DATA}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EEF2EA" />
-                <XAxis dataKey="day" tick={{ fontSize: 11, fill: "#84918D" }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 11, fill: "#84918D" }} axisLine={false} tickLine={false} width={34} />
-                <Tooltip />
-                <Bar dataKey="morning" name="Morning" fill="#202C2B" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="evening" name="Evening" fill="#075B55" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </ChartCard>
-      </div>
-
-      {/* Peak Hours + Attendance by Plan */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <ChartCard
-          title="Peak-Hour Distribution"
-          description="Average gym floor check-ins per 2-hour block"
-          className="lg:col-span-6"
-        >
-          <div className="h-56">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={PEAK_HOURS_DATA}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EEF2EA" />
-                <XAxis dataKey="hour" tick={{ fontSize: 11, fill: "#84918D" }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 11, fill: "#84918D" }} axisLine={false} tickLine={false} width={32} />
-                <Tooltip />
-                <Bar dataKey="traffic" name="Avg Traffic" fill="#075B55" radius={[5, 5, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </ChartCard>
-
-        <ChartCard
-          title="Attendance by Membership Plan"
-          description="Daily active participation share by plan tier"
-          className="lg:col-span-6"
-        >
-          <div className="grid grid-cols-1 items-center gap-3 sm:grid-cols-12">
-            <div className="h-48 sm:col-span-6">
+          {trendSeries.length > 0 ? (
+            <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie data={planAttendance} dataKey="value" nameKey="name" innerRadius={42} outerRadius={68} paddingAngle={3}>
-                    {planAttendance.map((_, idx) => (
-                      <Cell key={idx} fill={PLAN_PIE_COLORS[idx % PLAN_PIE_COLORS.length]} />
-                    ))}
-                  </Pie>
+                <AreaChart data={trendSeries}>
+                  <defs>
+                    <linearGradient id="attTrendFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#075B55" stopOpacity={0.18} />
+                      <stop offset="95%" stopColor="#075B55" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EEF2EA" />
+                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#84918D" }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fontSize: 11, fill: "#84918D" }} axisLine={false} tickLine={false} width={44} />
                   <Tooltip />
-                </PieChart>
+                  <Area type="monotone" dataKey="checkIns" name="Check-ins" stroke="#075B55" strokeWidth={2} fill="url(#attTrendFill)" />
+                </AreaChart>
               </ResponsiveContainer>
             </div>
-            <div className="space-y-2 sm:col-span-6">
-              {planAttendance.map((p, idx) => (
-                <div key={p.name} className="flex items-center gap-2 text-xs">
-                  <span
-                    className="h-2.5 w-2.5 shrink-0 rounded-full"
-                    style={{ backgroundColor: PLAN_PIE_COLORS[idx % PLAN_PIE_COLORS.length] }}
-                  />
-                  <span className="truncate text-[#84918D]">{p.name}</span>
-                  <span className="ml-auto font-semibold tabular-nums">{p.value}</span>
-                </div>
-              ))}
+          ) : (
+            <p className="py-16 text-center text-xs text-[#84918D]">
+              {isLoading ? "Loading attendance history…" : "No attendance records in this date range."}
+            </p>
+          )}
+        </ChartCard>
+
+        <ChartCard
+          title="Check-ins by Hour"
+          description="Distribution from recorded check-ins in the selected range"
+          className="lg:col-span-5"
+        >
+          {dashboard && dashboard.peakAttendanceHours.length > 0 ? (
+            <div className="h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={[...dashboard.peakAttendanceHours].sort((a, b) => a.hour - b.hour)}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EEF2EA" />
+                  <XAxis dataKey="label" tick={{ fontSize: 10, fill: "#84918D" }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fontSize: 11, fill: "#84918D" }} axisLine={false} tickLine={false} width={34} />
+                  <Tooltip />
+                  <Bar dataKey="checkIns" name="Check-ins" fill="#075B55" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
             </div>
-          </div>
+          ) : (
+            <p className="py-16 text-center text-xs text-[#84918D]">
+              {isLoading ? "Loading attendance history…" : "No attendance records in this date range."}
+            </p>
+          )}
         </ChartCard>
       </div>
 
@@ -290,6 +290,9 @@ export function AttendanceDashboardView({
                 <StatusBadge status={a.status} />
               </Link>
             ))}
+            {attendance.length === 0 && (
+              <p className="py-6 text-center text-xs text-[#84918D]">No recent check-ins.</p>
+            )}
           </CardContent>
         </Card>
 
@@ -299,18 +302,17 @@ export function AttendanceDashboardView({
             <CardDescription>Daily floor turnout across active clubs</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3 pt-1">
-            {branches.map((br) => {
-              const brTurnout = Math.round(br.activeMembers * 0.48);
-              const pct = Math.min(100, Math.round((brTurnout / br.activeMembers) * 100));
+            {branchAttendance.map((branch) => {
+              const pct = maxBranchCheckIns > 0 ? Math.round((branch.checkIns / maxBranchCheckIns) * 100) : 0;
               return (
-                <div key={br.id} className="rounded-lg border border-[#E4EAE5] p-3 text-xs">
+                <div key={branch.name} className="rounded-lg border border-[#E4EAE5] p-3 text-xs">
                   <div className="flex items-center justify-between">
                     <span className="font-semibold text-[#202C2B] flex items-center gap-1.5">
                       <Building2 className="h-3.5 w-3.5 text-[#075B55]" />
-                      {br.name}
+                      {branch.name}
                     </span>
                     <span className="font-mono font-semibold tabular-nums">
-                      {brTurnout} / {br.activeMembers} active ({pct}%)
+                      {branch.checkIns} check-ins
                     </span>
                   </div>
                   <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#EEF2EA]">
@@ -319,6 +321,11 @@ export function AttendanceDashboardView({
                 </div>
               );
             })}
+            {branchAttendance.length === 0 && (
+              <p className="py-6 text-center text-xs text-[#84918D]">
+                {isLoading ? "Loading branch attendance…" : "No branch attendance records in this date range."}
+              </p>
+            )}
           </CardContent>
         </Card>
       </div>

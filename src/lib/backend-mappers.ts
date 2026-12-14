@@ -232,7 +232,7 @@ export function mapPlan(p: AnyRec, orgId: string): MembershipPlan {
     durationMonths: Math.max(1, Math.round(days / 30)),
     durationValue,
     durationUnit,
-    priceInr: num(p.finalPriceInr || p.basePriceInr),
+    priceInr: num(p.basePriceInr ?? p.priceInr),
     originalPriceInr: num(p.basePriceInr),
     discountInr: num(p.discountInr),
     gstPct: num(p.taxRatePct, 18),
@@ -304,11 +304,14 @@ export function mapPayment(p: AnyRec, orgId: string): PaymentTransaction {
 
 export function mapInvoice(inv: AnyRec, orgId: string): Invoice {
   const memberObj = (inv.member as AnyRec | undefined) ?? {};
+  const items = Array.isArray(inv.items) ? (inv.items as AnyRec[]) : [];
   const statusRaw = str(inv.status).toUpperCase();
+  const total = num(inv.totalInr);
+  const amountPaid = num(inv.amountPaidInr);
   const status: Invoice["status"] =
-    statusRaw === "PAID"
+    statusRaw === "PAID" || (total > 0 && amountPaid >= total)
       ? "Paid"
-      : statusRaw === "PARTIALLY_PAID"
+      : statusRaw === "PARTIALLY_PAID" || amountPaid > 0
         ? "Partially Paid"
         : statusRaw === "OVERDUE"
           ? "Overdue"
@@ -322,13 +325,14 @@ export function mapInvoice(inv: AnyRec, orgId: string): Invoice {
     memberId: str(inv.memberId),
     memberName: str(memberObj.fullName || "Member"),
     memberPhone: str(memberObj.phone || ""),
-    planName: "Membership / Service",
+    planName: items.map((item) => str(item.description)).filter(Boolean).join(", ") || "Membership / Service",
     subtotal: num(inv.subtotalInr),
     discount: num(inv.discountInr),
     cgst: num(inv.cgstInr),
     sgst: num(inv.sgstInr),
-    total: num(inv.totalInr),
-    amountPaid: num(inv.amountPaidInr),
+    igst: num(inv.igstInr),
+    total,
+    amountPaid,
     balanceDue: num(inv.balanceDueInr),
     issueDate: dateOnly(inv.issueDate),
     dueDate: dateOnly(inv.dueDate),

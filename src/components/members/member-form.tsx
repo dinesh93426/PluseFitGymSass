@@ -36,6 +36,8 @@ export const memberFormSchema = z.object({
   planStartDate: z.string().min(4, "Start date is required"),
   discountInr: z.coerce.number().min(0, "Discount cannot be negative").max(25000),
   paymentStatus: z.enum(["Paid", "Partial", "Pending"]),
+  paymentMethod: z.enum(["UPI", "Cash", "Credit/Debit Card", "Bank Transfer"]),
+  amountPaidNow: z.coerce.number().min(0, "Amount paid cannot be negative").optional(),
   goal: z.enum(["Fat Loss", "Muscle Gain", "Strength & Conditioning", "General Fitness", "Mobility"]),
   medicalNotes: z.string().optional(),
   assignedTrainerId: z.string().optional(),
@@ -45,9 +47,16 @@ export const memberFormSchema = z.object({
 
 export type MemberFormValues = z.infer<typeof memberFormSchema>;
 
+function getLocalDateInputValue(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 export function computeExpiryDate(startDateStr: string, durationMonths: number): string {
   const start = new Date(startDateStr);
-  if (Number.isNaN(start.getTime())) return "2027-01-11";
+  if (Number.isNaN(start.getTime())) return "";
   const end = new Date(start);
   end.setMonth(end.getMonth() + durationMonths);
   return end.toISOString().slice(0, 10);
@@ -74,7 +83,7 @@ export function MemberForm({
       planPrice: number;
       finalAmount: number;
     }
-  ) => void;
+  ) => void | Promise<void>;
   onCancel: () => void;
   submitLabel?: string;
 }) {
@@ -84,13 +93,14 @@ export function MemberForm({
     register,
     handleSubmit,
     control,
-    formState: { errors },
+    setError,
+    formState: { errors, isSubmitting },
   } = useForm<MemberFormValues>({
     resolver: zodResolver(memberFormSchema) as never,
     defaultValues: initialMember
       ? {
           fullName: initialMember.fullName,
-          dateOfBirth: initialMember.dateOfBirth || "1995-05-14",
+          dateOfBirth: initialMember.dateOfBirth || "",
           gender: initialMember.gender,
           phone: initialMember.phone,
           email: initialMember.email,
@@ -101,6 +111,8 @@ export function MemberForm({
           planStartDate: initialMember.planStartDate,
           discountInr: initialMember.discountInr ?? 0,
           paymentStatus: initialMember.paymentStatus ?? "Paid",
+          paymentMethod: "UPI",
+          amountPaidNow: 0,
           goal: initialMember.goal,
           medicalNotes: initialMember.medicalNotes ?? "",
           assignedTrainerId: initialMember.assignedTrainerId ?? "",
@@ -109,17 +121,19 @@ export function MemberForm({
         }
       : {
           fullName: "",
-          dateOfBirth: "1996-06-15",
+          dateOfBirth: "",
           gender: "Male",
           phone: "+91 ",
           email: "",
           address: "",
           emergencyContact: "+91 ",
           branchId: branches[0]?.id ?? "",
-          currentPlanId: plans[1]?.id ?? plans[0]?.id ?? "",
-          planStartDate: "2026-12-11",
+          currentPlanId: plans[0]?.id ?? "",
+          planStartDate: getLocalDateInputValue(new Date()),
           discountInr: 0,
-          paymentStatus: "Paid",
+          paymentStatus: "Pending",
+          paymentMethod: "UPI",
+          amountPaidNow: 0,
           goal: "Fat Loss",
           medicalNotes: "",
           assignedTrainerId: "",
@@ -131,6 +145,8 @@ export function MemberForm({
   const watchedPlanId = useWatch({ control, name: "currentPlanId" });
   const watchedStartDate = useWatch({ control, name: "planStartDate" });
   const watchedDiscount = Number(useWatch({ control, name: "discountInr" }) || 0);
+  const watchedPaymentStatus = useWatch({ control, name: "paymentStatus" });
+  const watchedAmountPaidNow = Number(useWatch({ control, name: "amountPaidNow" }) || 0);
   const watchedName = useWatch({ control, name: "fullName" }) || "New Member";
 
   const selectedPlan = useMemo(
@@ -139,8 +155,11 @@ export function MemberForm({
   );
 
   const durationMonths = selectedPlan?.durationMonths ?? 1;
-  const planPrice = selectedPlan?.priceInr ?? 2999;
-  const finalAmount = Math.max(0, planPrice - watchedDiscount);
+  const planPrice = selectedPlan?.priceInr ?? 0;
+  const setupFee = selectedPlan?.setupFeeInr ?? 0;
+  const taxPct = selectedPlan?.gstPct ?? 18;
+  const taxableAmount = Math.max(0, planPrice + setupFee - watchedDiscount);
+  const finalAmount = Math.round(taxableAmount * (1 + taxPct / 100) * 100) / 100;
   const expiryDate = computeExpiryDate(watchedStartDate, durationMonths);
 
   const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -154,7 +173,21 @@ export function MemberForm({
   };
 
   const submitForm = (values: MemberFormValues) => {
-    onSubmitValues({
+    if (!initialMember && values.paymentStatus === "Partial") {
+      const amountPaidNow = values.amountPaidNow ?? 0;
+      if (amountPaidNow <= 0) {
+        setError("amountPaidNow", { message: "Enter the amount received" });
+        return;
+      }
+      if (amountPaidNow >= finalAmount) {
+        setError("amountPaidNow", {
+          message: "Amount must be less than the total payable amount. Select Paid if paid in full.",
+        });
+        return;
+      }
+    }
+
+    return onSubmitValues({
       ...values,
       avatarUrl: avatarPreview,
       planEndDate: expiryDate,
@@ -313,8 +346,13 @@ export function MemberForm({
             </div>
 
             <div className="space-y-1.5">
-              <Label>Plan Price (INR)</Label>
+              <Label>Base Plan Price (INR)</Label>
               <Input value={formatINR(planPrice)} readOnly className="bg-[#EEF2EA] font-mono" />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>Registration Fee (INR)</Label>
+              <Input value={formatINR(setupFee)} readOnly className="bg-[#EEF2EA] font-mono" />
             </div>
 
             <div className="space-y-1.5">
@@ -334,11 +372,56 @@ export function MemberForm({
                 ]}
               />
             </div>
+
+            {!initialMember && watchedPaymentStatus !== "Pending" && (
+              <div className="space-y-1.5">
+                <Label>Payment Method *</Label>
+                <SelectField
+                  {...register("paymentMethod")}
+                  options={[
+                    { label: "UPI", value: "UPI" },
+                    { label: "Cash", value: "Cash" },
+                    { label: "Credit/Debit Card", value: "Credit/Debit Card" },
+                    { label: "Bank Transfer", value: "Bank Transfer" },
+                  ]}
+                />
+              </div>
+            )}
+
+            {!initialMember && watchedPaymentStatus === "Partial" && (
+              <div className="space-y-1.5">
+                <Label htmlFor="amountPaidNow">Amount Received Now (INR) *</Label>
+                <Input
+                  id="amountPaidNow"
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  {...register("amountPaidNow")}
+                />
+                {errors.amountPaidNow && (
+                  <p className="text-xs text-[#D96C6C]">{errors.amountPaidNow.message}</p>
+                )}
+              </div>
+            )}
           </div>
+
+          {!initialMember && watchedPaymentStatus === "Partial" && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E4EAE5] bg-white px-4 py-3 text-xs">
+              <span className="text-[#84918D]">
+                Amount received: <strong>{formatINR(Math.max(0, watchedAmountPaidNow))}</strong>
+              </span>
+              <span className="text-[#84918D]">
+                Remaining balance:{" "}
+                <strong className="text-[#202C2B]">
+                  {formatINR(Math.max(0, finalAmount - watchedAmountPaidNow))}
+                </strong>
+              </span>
+            </div>
+          )}
 
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#A8D5C8] bg-[#E8F3EF] px-4 py-3 text-xs">
             <span className="text-[#84918D]">
-              Final Payable Amount (incl. 18% GST) for <strong>{selectedPlan?.name}</strong>:
+              Final Payable Amount (incl. {taxPct}% GST) for <strong>{selectedPlan?.name}</strong>:
             </span>
             <span className="text-lg font-bold text-[#075B55] tabular-nums">
               {formatINR(finalAmount)}
@@ -422,7 +505,9 @@ export function MemberForm({
         <Button type="button" variant="outline" onClick={onCancel}>
           Cancel
         </Button>
-        <Button type="submit">{submitLabel}</Button>
+        <Button type="submit" disabled={isSubmitting}>
+          {isSubmitting ? "Saving..." : submitLabel}
+        </Button>
       </div>
     </form>
   );

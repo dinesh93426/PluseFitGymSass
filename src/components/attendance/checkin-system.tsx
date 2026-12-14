@@ -4,10 +4,7 @@ import React, { useMemo, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
-  CreditCard,
-  Fingerprint,
   IdCard,
-  QrCode,
   Search,
   ShieldAlert,
   UserCheck,
@@ -18,28 +15,28 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { MembershipBadge } from "@/components/members/membership-badge";
 import { useGymStore } from "@/store/useGymStore";
+import { attendanceService } from "@/services/attendance.service";
 import { AttendanceLog, Member } from "@/types/gym";
 import { formatDate, formatINR, getInitials } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
-type CheckInTab = "qr" | "manual" | "id" | "rfid" | "biometric";
+type CheckInTab = "manual" | "id";
 
 export function CheckInSystemView({
   members,
   attendance,
-  defaultDeviceId,
 }: {
   members: Member[];
   attendance: AttendanceLog[];
-  defaultDeviceId?: string;
 }) {
-  const recordCheckIn = useGymStore((s) => s.recordCheckIn);
+  const hydrateFromBackend = useGymStore((s) => s.hydrateFromBackend);
 
-  const [mode, setMode] = useState<CheckInTab>("qr");
+  const [mode, setMode] = useState<CheckInTab>("manual");
   const [searchText, setSearchText] = useState("");
   const [selectedMemberId, setSelectedMemberId] = useState<string>(members[0]?.id ?? "");
   const [allowOverride, setAllowOverride] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [resultBanner, setResultBanner] = useState<{
     granted: boolean;
     warning?: string;
@@ -64,32 +61,41 @@ export function CheckInSystemView({
 
   const alreadyCheckedIn = useMemo(() => {
     if (!activeMember) return false;
+    const todayKey = new Date().toDateString();
     return attendance.some(
       (a) =>
         a.memberId === activeMember.id &&
         a.status === "Granted" &&
         !a.checkOutTime &&
-        a.checkInTime.startsWith("2026-12-11")
+        new Date(a.checkInTime).toDateString() === todayKey
     );
   }, [attendance, activeMember]);
 
-  const modeToMethod: Record<CheckInTab, AttendanceLog["method"]> = {
-    qr: "QR Scan",
-    manual: "Manual Desk",
-    id: "Manual Desk",
-    rfid: "RFID Card",
-    biometric: "Biometric Face-ID",
-  };
-
-  const executeCheckIn = (memberId: string, method: AttendanceLog["method"]) => {
-    const res = recordCheckIn(memberId, method, defaultDeviceId, { override: allowOverride });
-    setResultBanner(res);
-    if (res.granted) {
-      toast.success(res.message);
-      if (res.warning) toast.warning(res.warning);
+  const executeCheckIn = async () => {
+    if (!activeMember) return;
+    setIsSubmitting(true);
+    try {
+      await attendanceService.checkIn({
+        memberId: activeMember.id,
+        branchId: activeMember.branchId,
+        method: "MANUAL_DESK",
+        manualReason:
+          mode === "id" ? "Membership ID verified at front desk" : "Member verified at front desk",
+        overrideUsed: allowOverride,
+      });
+      setResultBanner({
+        granted: true,
+        message: `Check-in recorded for ${activeMember.fullName} (${activeMember.memberCode})`,
+      });
+      toast.success(`Checked in ${activeMember.fullName}`);
       setAllowOverride(false);
-    } else {
-      toast.error(res.message);
+      await hydrateFromBackend();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Could not check in member";
+      setResultBanner({ granted: false, message });
+      toast.error(message);
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -98,20 +104,17 @@ export function CheckInSystemView({
       {/* Left: Check-In Mode & Scanner */}
       <Card className="lg:col-span-6">
         <CardHeader>
-          <CardTitle>Member Check-In Terminal (Simulated)</CardTitle>
+          <CardTitle>Member Check-In Terminal</CardTitle>
           <CardDescription>
-            Choose a simulated check-in method — QR, Manual Search, Membership ID, RFID, or Biometric
+            Verify the member against your live membership records before recording entry.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex flex-wrap gap-1.5">
             {(
               [
-                { key: "qr", label: "QR Code", icon: QrCode },
                 { key: "manual", label: "Manual Search", icon: Search },
                 { key: "id", label: "Membership ID", icon: IdCard },
-                { key: "rfid", label: "RFID (Demo)", icon: CreditCard },
-                { key: "biometric", label: "Biometric (Demo)", icon: Fingerprint },
               ] as const
             ).map((t) => {
               const Icon = t.icon;
@@ -134,36 +137,6 @@ export function CheckInSystemView({
             })}
           </div>
 
-          {mode === "qr" && (
-            <div className="rounded-xl border border-dashed border-[#075B55]/60 bg-[#FFFFFF] p-6 text-center space-y-3">
-              <div className="mx-auto flex h-28 w-28 items-center justify-center rounded-2xl border-2 border-[#075B55] bg-white shadow-xs">
-                <QrCode className="h-14 w-14 text-[#202C2B]" />
-              </div>
-              <div>
-                <p className="text-xs font-semibold text-[#202C2B]">Simulated QR Scanner Viewport</p>
-                <p className="text-[11px] text-[#84918D]">
-                  Demo simulation only — select a member pass or enter code below to simulate scan
-                </p>
-              </div>
-            </div>
-          )}
-
-          {mode === "rfid" && (
-            <div className="rounded-xl border border-[#E4EAE5] bg-[#EEF2EA] p-5 text-center space-y-2">
-              <CreditCard className="mx-auto h-10 w-10 text-[#075B55]" />
-              <p className="text-xs font-semibold text-[#202C2B]">RFID Reader Demo Interface</p>
-              <p className="text-[11px] text-[#84918D]">Simulated 13.56 MHz RFID tap — select a member on the right to simulate card tap.</p>
-            </div>
-          )}
-
-          {mode === "biometric" && (
-            <div className="rounded-xl border border-[#E4EAE5] bg-[#EEF2EA] p-5 text-center space-y-2">
-              <Fingerprint className="mx-auto h-10 w-10 text-[#27845C]" />
-              <p className="text-xs font-semibold text-[#202C2B]">Biometric Face-ID / Fingerprint Demo</p>
-              <p className="text-[11px] text-[#84918D]">Simulated eSSL terminal match — select a member to test verification.</p>
-            </div>
-          )}
-
           {/* Member Search / ID Lookup */}
           <div className="space-y-2">
             <div className="relative">
@@ -173,7 +146,7 @@ export function CheckInSystemView({
                 onChange={(e) => setSearchText(e.target.value)}
                 placeholder={
                   mode === "id"
-                    ? "Enter Member ID (e.g. IP-1042, IP-1203)..."
+                    ? "Enter member ID..."
                     : "Search member by name, ID, or phone..."
                 }
                 className="pl-9"
@@ -285,17 +258,18 @@ export function CheckInSystemView({
                   className="h-4 w-4 accent-[#075B55]"
                 />
                 <span className="font-medium text-[#202C2B]">
-                  Authorized Staff Override (bypass duplicate or expired block for demo)
+                  Authorized Staff Override (subject to your role permissions)
                 </span>
-                <Badge variant="neutral" className="ml-auto">Supervisor</Badge>
+                <Badge variant="neutral" className="ml-auto">Supervisor approval</Badge>
               </label>
 
               <Button
                 className="w-full"
-                onClick={() => executeCheckIn(activeMember.id, modeToMethod[mode])}
+                disabled={isSubmitting || alreadyCheckedIn}
+                onClick={() => void executeCheckIn()}
               >
                 <UserCheck className="h-4 w-4" />
-                Verify &amp; Check In ({modeToMethod[mode]})
+                {isSubmitting ? "Recording Check-In…" : "Verify & Check In (Manual Desk)"}
               </Button>
 
               {resultBanner && (
@@ -316,6 +290,11 @@ export function CheckInSystemView({
                 </div>
               )}
             </>
+          )}
+          {!activeMember && (
+            <p className="py-8 text-center text-xs text-[#84918D]">
+              No live members are available for check-in.
+            </p>
           )}
         </CardContent>
       </Card>

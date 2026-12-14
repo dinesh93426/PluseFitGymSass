@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Clock, Eye, LogOut, Search, Users } from "lucide-react";
@@ -10,7 +10,9 @@ import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select";
 import { MembershipBadge } from "@/components/members/membership-badge";
 import { useGymStore } from "@/store/useGymStore";
+import { attendanceService } from "@/services/attendance.service";
 import { AttendanceLog, Member, MembershipPlan } from "@/types/gym";
+import { mapAttendance } from "@/lib/backend-mappers";
 import { getInitials } from "@/lib/format";
 import { toast } from "sonner";
 
@@ -24,21 +26,30 @@ function formatDurationMinutes(checkInIso: string, nowMs: number): string {
 }
 
 export function LiveAttendanceView({
-  attendance,
   members,
   plans,
-  maxOccupancy,
+  organizationId,
+  branchId,
+  branchCount,
 }: {
-  attendance: AttendanceLog[];
   members: Member[];
   plans: MembershipPlan[];
-  maxOccupancy: number;
+  organizationId: string;
+  branchId?: string;
+  branchCount: number;
 }) {
-  const checkOutMember = useGymStore((s) => s.checkOutMember);
+  const hydrateFromBackend = useGymStore((s) => s.hydrateFromBackend);
   const [query, setQuery] = useState("");
   const [planFilter, setPlanFilter] = useState("all");
   const [sortDir, setSortDir] = useState<"newest" | "oldest">("newest");
-  const [nowMs, setNowMs] = useState<number>(() => new Date("2026-12-11T13:52:00").getTime());
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [checkingOutId, setCheckingOutId] = useState<string | null>(null);
+  const [maxOccupancy, setMaxOccupancy] = useState<number | null>(null);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
+  const [todayAttendance, setTodayAttendance] = useState<AttendanceLog[]>([]);
+  const [currentlyCheckedIn, setCurrentlyCheckedIn] = useState<number | null>(null);
+  const [attendanceError, setAttendanceError] = useState<string | null>(null);
+  const [isLoadingAttendance, setIsLoadingAttendance] = useState(true);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -47,16 +58,56 @@ export function LiveAttendanceView({
     return () => window.clearInterval(id);
   }, []);
 
+  const refreshAttendance = useCallback(async () => {
+    try {
+      const result = await attendanceService.getToday(branchId);
+      setTodayAttendance(result.records.map((record) => mapAttendance(record, organizationId)));
+      setCurrentlyCheckedIn(result.currentlyCheckedIn);
+      setAttendanceError(null);
+    } catch (error) {
+      setAttendanceError(error instanceof Error ? error.message : "Could not load live attendance");
+    } finally {
+      setIsLoadingAttendance(false);
+    }
+  }, [branchId, organizationId]);
+
+  useEffect(() => {
+    const initialLoadId = window.setTimeout(() => void refreshAttendance(), 0);
+    const intervalId = window.setInterval(() => void refreshAttendance(), 30000);
+    return () => {
+      window.clearTimeout(initialLoadId);
+      window.clearInterval(intervalId);
+    };
+  }, [refreshAttendance]);
+
+  useEffect(() => {
+    let active = true;
+    void attendanceService
+      .getSettings()
+      .then((settings) => {
+        if (active) {
+          setMaxOccupancy(settings.maxOccupancyPerBranch * (branchId ? 1 : Math.max(1, branchCount)));
+        }
+      })
+      .catch((error) => {
+        if (active) {
+          setSettingsError(error instanceof Error ? error.message : "Could not load occupancy settings");
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [branchCount, branchId]);
+
   const memberMap = useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
 
   const insideList = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return attendance
+    return todayAttendance
       .filter(
         (a) =>
           a.status === "Granted" &&
-          !a.checkOutTime &&
-          a.checkInTime.startsWith("2026-12-11")
+          !a.checkOutTime
       )
       .filter((a) => {
         const mem = memberMap.get(a.memberId);
@@ -72,10 +123,13 @@ export function LiveAttendanceView({
           ? b.checkInTime.localeCompare(a.checkInTime)
           : a.checkInTime.localeCompare(b.checkInTime)
       );
-  }, [attendance, memberMap, query, planFilter, sortDir]);
+  }, [memberMap, planFilter, query, sortDir, todayAttendance]);
 
-  const occupancyCount = insideList.length;
-  const occupancyPct = Math.min(100, Math.round((occupancyCount / Math.max(1, maxOccupancy)) * 100));
+  const occupancyCount = currentlyCheckedIn;
+  const occupancyPct =
+    maxOccupancy === null || occupancyCount === null
+      ? null
+      : Math.min(100, Math.round((occupancyCount / Math.max(1, maxOccupancy)) * 100));
 
   return (
     <div className="space-y-4">
@@ -89,7 +143,8 @@ export function LiveAttendanceView({
             <div>
               <div className="flex items-center gap-2">
                 <p className="text-sm font-bold text-[#202C2B]">
-                  Live Gym Occupancy: <span className="text-[#075B55] tabular-nums">{occupancyCount}</span> / {maxOccupancy}
+                  Live Gym Occupancy: <span className="text-[#075B55] tabular-nums">{occupancyCount ?? "—"}</span>
+                  {maxOccupancy !== null && ` / ${maxOccupancy}`}
                 </p>
                 <span className="inline-flex items-center gap-1 rounded-full bg-[#E8F3EF] px-2 py-0.5 text-[10px] font-semibold text-[#27845C]">
                   <span className="h-1.5 w-1.5 rounded-full bg-[#27845C] animate-pulse" />
@@ -97,16 +152,22 @@ export function LiveAttendanceView({
                 </span>
               </div>
               <p className="text-xs text-[#84918D]">
-                {occupancyPct}% floor capacity utilized · Simulated duration updates automatically
+                {attendanceError
+                  ? `Live attendance could not be loaded: ${attendanceError}`
+                  : occupancyPct === null
+                  ? settingsError || "Loading live capacity settings…"
+                  : `${occupancyPct}% floor capacity utilized · Duration from recorded check-ins`}
               </p>
             </div>
           </div>
 
-          <div className="w-full sm:w-56">
-            <div className="h-2 w-full overflow-hidden rounded-full bg-[#EEF2EA]">
-              <div className="h-full rounded-full bg-[#075B55]" style={{ width: `${occupancyPct}%` }} />
+          {occupancyPct !== null && (
+            <div className="w-full sm:w-56">
+              <div className="h-2 w-full overflow-hidden rounded-full bg-[#EEF2EA]">
+                <div className="h-full rounded-full bg-[#075B55]" style={{ width: `${occupancyPct}%` }} />
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </Card>
 
@@ -144,9 +205,15 @@ export function LiveAttendanceView({
       </div>
 
       {/* Live Member Cards */}
-      {insideList.length === 0 ? (
+      {attendanceError ? (
+        <Card className="p-12 text-center text-xs text-[#D96C6C]">
+          Live attendance could not be loaded: {attendanceError}
+        </Card>
+      ) : insideList.length === 0 ? (
         <Card className="p-12 text-center text-xs text-[#84918D]">
-          No members are currently checked in matching your filter.
+          {isLoadingAttendance
+            ? "Loading current attendance…"
+            : "No members are currently checked in matching your filter."}
         </Card>
       ) : (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -206,9 +273,18 @@ export function LiveAttendanceView({
                   <Button
                     size="sm"
                     className="flex-1"
-                    onClick={() => {
-                      checkOutMember(att.id);
-                      toast.success(`Checked out ${att.memberName}`);
+                    disabled={checkingOutId === att.id}
+                    onClick={async () => {
+                      setCheckingOutId(att.id);
+                      try {
+                        await attendanceService.checkOut({ attendanceId: att.id });
+                        toast.success(`Checked out ${att.memberName}`);
+                        await Promise.all([hydrateFromBackend(), refreshAttendance()]);
+                      } catch (error) {
+                        toast.error(error instanceof Error ? error.message : "Could not check out member");
+                      } finally {
+                        setCheckingOutId(null);
+                      }
                     }}
                   >
                     <LogOut className="h-3.5 w-3.5" />

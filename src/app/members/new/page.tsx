@@ -7,18 +7,30 @@ import { ArrowLeft } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { MemberForm } from "@/components/members/member-form";
 import { useGymStore } from "@/store/useGymStore";
+import { useAuthStore } from "@/store/useAuthStore";
 import { useTenantContext } from "@/hooks/useFilteredData";
+import { membersService } from "@/services/members.service";
+import { membershipsService } from "@/services/memberships.service";
+import { paymentsService } from "@/services/payments.service";
 import { toast } from "sonner";
+
+const memberSourceMap = {
+  "Walk-in": "WALK_IN",
+  "Instagram Ads": "INSTAGRAM",
+  Referral: "REFERRAL",
+  "Google Maps": "GOOGLE",
+  "WhatsApp Bot": "WHATSAPP",
+  Corporate: "OTHER",
+} as const;
 
 export default function NewMemberPage() {
   const router = useRouter();
-  const { activeGym, activeGymId, gymBranches, getBranchName } = useTenantContext();
+  const { activeGymId, gymBranches } = useTenantContext();
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const members = useGymStore((s) => s.members);
   const plans = useGymStore((s) => s.plans);
   const trainers = useGymStore((s) => s.trainers);
-  const addMember = useGymStore((s) => s.addMember);
-  const recordPayment = useGymStore((s) => s.recordPayment);
-  const createInvoice = useGymStore((s) => s.createInvoice);
+  const hydrateFromBackend = useGymStore((s) => s.hydrateFromBackend);
 
   const gymPlans = useMemo(() => plans.filter((p) => p.gymId === activeGymId), [plans, activeGymId]);
   const gymTrainers = useMemo(() => trainers.filter((t) => t.gymId === activeGymId), [trainers, activeGymId]);
@@ -46,7 +58,12 @@ export default function NewMemberPage() {
         branches={gymBranches}
         submitLabel="Register Member"
         onCancel={() => router.push("/members")}
-        onSubmitValues={(values) => {
+        onSubmitValues={async (values) => {
+          if (!isAuthenticated) {
+            toast.error("Sign in to register members and record payments in live data.");
+            return;
+          }
+
           const cleanPhone = values.phone.replace(/\s+/g, "");
           const duplicate = members.find(
             (m) =>
@@ -60,101 +77,126 @@ export default function NewMemberPage() {
             return;
           }
 
-          const branch = gymBranches.find((b) => b.id === values.branchId);
-          const pendingDue =
-            values.paymentStatus === "Paid"
-              ? 0
-              : values.paymentStatus === "Partial"
-                ? Math.round(values.finalAmount * 0.4)
-                : values.finalAmount;
-          const paidNow = values.finalAmount - pendingDue;
-
-          const created = addMember({
-            gymId: activeGymId,
-            branchId: values.branchId,
-            fullName: values.fullName,
-            avatarUrl: values.avatarUrl,
-            email: values.email,
-            phone: values.phone,
-            gender: values.gender,
-            dateOfBirth: values.dateOfBirth,
-            city: branch?.city ?? "Bengaluru",
-            address: values.address,
-            emergencyContact: values.emergencyContact,
-            goal: values.goal,
-            medicalNotes: values.medicalNotes,
-            source: values.source,
-            status: "Active",
-            currentPlanId: values.currentPlanId,
-            currentPlanName: values.planName,
-            planStartDate: values.planStartDate,
-            planEndDate: values.planEndDate,
-            discountInr: values.discountInr,
-            paymentStatus: values.paymentStatus,
-            assignedTrainerId: values.assignedTrainerId || undefined,
-            joinDate: values.planStartDate,
-            lastVisitDate: values.planStartDate,
-            visitsThisMonth: 1,
-            pendingDue,
-            totalPaid: paidNow,
-            renewalProbability: 88,
-            churnRisk: "Low",
-            activities: [
-              {
-                id: `act-${Date.now()}`,
-                type: "Membership",
-                title: "New Member Registered",
-                description: `Enrolled on ${values.planName} (${values.paymentStatus}) at ${getBranchName(values.branchId)}.`,
-                actor: "Owner / Desk",
-                timestamp: "Just now",
-              },
-            ],
-            notes: values.notes,
-          });
-
-          if (paidNow > 0) {
-            recordPayment({
-              gymId: activeGymId,
-              branchId: values.branchId,
-              memberId: created.id,
-              memberName: values.fullName,
-              planName: values.planName,
-              amount: paidNow,
-              gstAmount: Math.round((paidNow * 18) / 118),
-              method: "UPI",
-              status: pendingDue > 0 ? "Partially Paid" : "Paid",
-              date: values.planStartDate,
-              referenceId: `UPI-${Date.now().toString().slice(-6)}`,
-            });
+          const selectedPlan = gymPlans.find((plan) => plan.id === values.currentPlanId);
+          if (!selectedPlan) {
+            toast.error("The selected membership plan is unavailable. Refresh and try again.");
+            return;
           }
 
-          if (values.finalAmount > 0) {
-            const subtotal = Math.round(values.finalAmount / 1.18);
-            const gst = values.finalAmount - subtotal;
-            createInvoice({
-              gymId: activeGymId,
+          let memberCreated = false;
+          try {
+            const member = await membersService.create({
               branchId: values.branchId,
-              memberId: created.id,
-              memberName: values.fullName,
-              memberPhone: values.phone,
-              planName: values.planName,
-              subtotal,
-              discount: values.discountInr,
-              cgst: Math.round(gst / 2),
-              sgst: gst - Math.round(gst / 2),
-              total: values.finalAmount,
-              amountPaid: paidNow,
-              balanceDue: pendingDue,
-              paymentMethod: paidNow > 0 ? "UPI" : "Pending",
-              issueDate: values.planStartDate,
-              dueDate: pendingDue > 0 ? "2026-12-25" : values.planStartDate,
-              status: pendingDue === 0 ? "Paid" : paidNow > 0 ? "Partially Paid" : "Pending",
-              gstin: activeGym?.gstin ?? "29AABCI4821M1Z5",
+              fullName: values.fullName,
+              phone: values.phone,
+              email: values.email,
+              gender: values.gender.toUpperCase(),
+              dateOfBirth: values.dateOfBirth,
+              address: values.address,
+              emergencyContactPhone: values.emergencyContact,
+              assignedTrainerId: values.assignedTrainerId || undefined,
+              source: memberSourceMap[values.source],
+              fitnessGoal: values.goal,
+              medicalNotes: values.medicalNotes,
+              notes: values.notes,
+              joinDate: values.planStartDate,
             });
-          }
+            if (typeof member.id !== "string") {
+              throw new Error("Member was created, but the server did not return its ID.");
+            }
+            memberCreated = true;
 
-          toast.success(`Registered ${values.fullName} (${created.memberCode}) successfully!`);
-          router.push("/members");
+            const status =
+              values.paymentStatus === "Paid"
+                ? "PAID"
+                : values.paymentStatus === "Partial"
+                  ? "PARTIALLY_PAID"
+                  : "PENDING";
+            const membership = await membershipsService.assign({
+              memberId: member.id,
+              branchId: values.branchId,
+              membershipPlanId: values.currentPlanId,
+              startDate: values.planStartDate,
+              discountInr: values.discountInr,
+              paymentStatus: status,
+              notes: values.notes,
+              idempotencyKey: `member-enrollment-${crypto.randomUUID()}`,
+            });
+            if (typeof membership.id !== "string") {
+              throw new Error("Membership was assigned, but the server did not return its ID.");
+            }
+
+            const issueDate = new Date();
+            const dueDate = new Date(issueDate);
+            dueDate.setDate(dueDate.getDate() + 7);
+            const invoice = await paymentsService.createInvoice({
+              memberId: member.id,
+              branchId: values.branchId,
+              membershipId: membership.id,
+              issueDate: issueDate.toISOString(),
+              dueDate: dueDate.toISOString(),
+              issueImmediately: true,
+              items: [
+                {
+                  description: `${values.planName} membership`,
+                  membershipPlanId: values.currentPlanId,
+                  quantity: 1,
+                  unitPriceInr:
+                    Number(membership.basePriceInr) + Number(membership.registrationFeeInr),
+                  discountInr: Number(membership.discountInr),
+                  taxRatePct: selectedPlan.gstPct,
+                  taxMode: "EXCLUSIVE",
+                },
+              ],
+            });
+            if (typeof invoice.id !== "string") {
+              throw new Error("Invoice was created, but the server did not return its ID.");
+            }
+
+            const invoiceTotal = Number(invoice.totalInr);
+            const paidNow =
+              values.paymentStatus === "Paid"
+                ? invoiceTotal
+                : values.paymentStatus === "Partial"
+                  ? values.amountPaidNow ?? 0
+                  : 0;
+            if (values.paymentStatus === "Partial" && paidNow >= invoiceTotal) {
+              throw new Error(
+                "The amount entered must be less than the server-calculated invoice total. Review the plan price and try again."
+              );
+            }
+
+            if (paidNow > 0) {
+              const methodMap = {
+                UPI: "UPI",
+                Cash: "CASH",
+                "Credit/Debit Card": "CARD",
+                "Bank Transfer": "BANK_TRANSFER",
+              } as const;
+              await paymentsService.createPayment({
+                memberId: member.id,
+                branchId: values.branchId,
+                membershipId: membership.id,
+                invoiceId: invoice.id,
+                allocations: [{ invoiceId: invoice.id, amountInr: paidNow }],
+                amountInr: paidNow,
+                method: methodMap[values.paymentMethod],
+                status: "SUCCESS",
+                idempotencyKey: `member-payment-${crypto.randomUUID()}`,
+              });
+            }
+
+            await hydrateFromBackend();
+            toast.success(`Registered ${values.fullName} (${member.memberCode}) successfully.`);
+            router.push("/members");
+          } catch (error) {
+            const message = error instanceof Error ? error.message : "Member registration failed.";
+            toast.error(
+              memberCreated
+                ? `Member was saved, but membership or billing setup did not finish: ${message}`
+                : message
+            );
+          }
         }}
       />
     </div>

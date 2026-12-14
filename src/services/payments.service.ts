@@ -4,6 +4,15 @@ import { apiClient, getAccessToken, getApiBaseUrl } from "@/api/client";
 import { API_ENDPOINTS } from "@/api/endpoints";
 
 export const paymentsService = {
+  async getTaxSettings() {
+    const res = await apiClient.get<{
+      gstEnabled: boolean;
+      defaultTaxRatePct: number;
+      defaultTaxMode: "EXCLUSIVE" | "INCLUSIVE";
+    }>(API_ENDPOINTS.BILLING.TAX_SETTINGS);
+    return res.data;
+  },
+
   async listPayments(query?: { branchId?: string; status?: string; method?: string; memberId?: string; page?: number; limit?: number }) {
     const res = await apiClient.get<{
       items: Array<Record<string, unknown>>;
