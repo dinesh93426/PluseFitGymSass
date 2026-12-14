@@ -36,13 +36,15 @@ export function MembershipPlanForm({
   branches,
   onSubmitValues,
   onCancel,
+  isSubmitting = false,
 }: {
   initialPlan?: MembershipPlan | null;
   branches: Branch[];
   onSubmitValues: (
     data: Omit<MembershipPlan, "id" | "gymId" | "activeSubscribers">
-  ) => void;
+  ) => Promise<void>;
   onCancel: () => void;
+  isSubmitting?: boolean;
 }) {
   const [allowedBranches, setAllowedBranches] = useState<string[]>(
     initialPlan?.allowedBranchIds ?? branches.map((b) => b.id)
@@ -105,7 +107,7 @@ export function MembershipPlanForm({
     );
   };
 
-  const handleSave = (values: PlanFormValues) => {
+  const handleSave = async (values: PlanFormValues) => {
     const durationMonths =
       values.durationUnit === "years"
         ? values.durationValue * 12
@@ -113,7 +115,7 @@ export function MembershipPlanForm({
           ? Math.max(1, Math.round(values.durationValue / 30))
           : values.durationValue;
 
-    onSubmitValues({
+    await onSubmitValues({
       name: values.name,
       code: values.code.toUpperCase(),
       description: values.description,
@@ -269,8 +271,10 @@ export function MembershipPlanForm({
       </div>
 
       <div className="flex justify-end gap-2 pt-2">
-        <Button type="button" variant="outline" onClick={onCancel}>Cancel</Button>
-        <Button type="submit">{initialPlan ? "Save Plan" : "Create Plan"}</Button>
+        <Button type="button" variant="outline" onClick={onCancel} disabled={isSubmitting}>Cancel</Button>
+        <Button type="submit" disabled={isSubmitting}>
+          {isSubmitting ? "Saving…" : initialPlan ? "Save Plan" : "Create Plan"}
+        </Button>
       </div>
     </form>
   );

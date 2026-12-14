@@ -261,6 +261,21 @@ export async function updateMembershipPlan(
     throw new AppError("Membership plan not found", 404);
   }
 
+  if (input.code && input.code !== existing.code) {
+    const duplicateCode = await prisma.membershipPlan.findUnique({
+      where: {
+        organizationId_code: {
+          organizationId: caller.organizationId,
+          code: input.code,
+        },
+      },
+      select: { id: true },
+    });
+    if (duplicateCode) {
+      throw new AppError(`Membership plan code '${input.code}' already exists in your organization`, 409);
+    }
+  }
+
   if (input.allowedBranchIds) {
     await validatePlanBranches(caller.organizationId, input.allowedBranchIds);
   }
@@ -295,6 +310,7 @@ export async function updateMembershipPlan(
   const updated = await prisma.membershipPlan.update({
     where: { id: existing.id },
     data: {
+      ...(input.code !== undefined ? { code: input.code } : {}),
       ...(input.name !== undefined ? { name: input.name } : {}),
       ...(input.description !== undefined ? { description: input.description } : {}),
       ...(input.category !== undefined ? { category: input.category } : {}),

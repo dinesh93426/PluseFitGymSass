@@ -213,11 +213,9 @@ interface GymState {
   bulkSendWhatsApp: (memberIds: string[], message: string) => void;
 
   // Plan actions
-  addPlan: (plan: Omit<MembershipPlan, "id" | "activeSubscribers">) => void;
+  addPlan: (plan: MembershipPlan) => void;
   updatePlan: (id: string, patch: Partial<MembershipPlan>) => void;
-  duplicatePlan: (id: string) => void;
   deletePlan: (id: string) => void;
-  togglePlanActive: (id: string) => void;
 
   // Advanced Membership Lifecycle actions
   freezeMembershipWithDates: (memberId: string, startDate: string, endDate: string, reason: string) => { ok: boolean; message: string };
@@ -1132,7 +1130,7 @@ export const useGymStore = create<GymState>((set, get) => ({
 
   addPlan: (plan) =>
     set((s) => ({
-      plans: [{ ...plan, id: uid("plan"), activeSubscribers: 0 }, ...s.plans],
+      plans: [plan, ...s.plans],
     })),
 
   updatePlan: (id, patch) =>
@@ -1140,29 +1138,9 @@ export const useGymStore = create<GymState>((set, get) => ({
       plans: s.plans.map((p) => (p.id === id ? { ...p, ...patch } : p)),
     })),
 
-  duplicatePlan: (id) =>
-    set((s) => {
-      const src = s.plans.find((p) => p.id === id);
-      if (!src) return s;
-      const copy: MembershipPlan = {
-        ...src,
-        id: uid("plan"),
-        name: `${src.name} (Copy)`,
-        code: `${src.code}-2`,
-        activeSubscribers: 0,
-        isPopular: false,
-      };
-      return { plans: [copy, ...s.plans] };
-    }),
-
   deletePlan: (id) =>
     set((s) => ({
       plans: s.plans.filter((p) => p.id !== id),
-    })),
-
-  togglePlanActive: (id) =>
-    set((s) => ({
-      plans: s.plans.map((p) => (p.id === id ? { ...p, isActive: !p.isActive } : p)),
     })),
 
   freezeMembershipWithDates: (memberId, startDate, endDate, reason) => {

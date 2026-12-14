@@ -412,6 +412,57 @@ test("2. Membership Plan backend pricing, Membership assignment (pending payment
   assert.equal(plan.durationDays, 90);
   planId = String(plan.id);
 
+  const persistedPlan = await prisma.membershipPlan.findFirst({
+    where: { id: planId, organizationId: orgAId },
+    select: { id: true, code: true, name: true, finalPriceInr: true },
+  });
+  assert.ok(persistedPlan);
+  assert.equal(persistedPlan.name, "Quarterly Pro Transform");
+  assert.equal(Number(persistedPlan.finalPriceInr), 1298);
+
+  const refreshedPlanList = await apiRequest(
+    server,
+    "GET",
+    "/api/v1/membership-plans?limit=100",
+    { token: orgAOwnerToken }
+  );
+  assert.equal(refreshedPlanList.status, 200);
+  assert.ok(
+    (refreshedPlanList.body.data as Array<{ id: string }>).some((item) => item.id === planId)
+  );
+
+  const updatePlan = await apiRequest(server, "PATCH", `/api/v1/membership-plans/${planId}`, {
+    token: orgAOwnerToken,
+    body: {
+      code: `PRO-EDIT-${runId.slice(-4)}`,
+      name: "Quarterly Pro Transform Updated",
+    },
+  });
+  assert.equal(updatePlan.status, 200);
+  assert.equal(
+    (updatePlan.body.data as { name: string }).name,
+    "Quarterly Pro Transform Updated"
+  );
+  const persistedUpdatedPlan = await prisma.membershipPlan.findFirst({
+    where: { id: planId, organizationId: orgAId },
+    select: { code: true, name: true },
+  });
+  assert.deepEqual(persistedUpdatedPlan, {
+    code: `PRO-EDIT-${runId.slice(-4)}`,
+    name: "Quarterly Pro Transform Updated",
+  });
+  const reloadedUpdatedPlan = await apiRequest(
+    server,
+    "GET",
+    `/api/v1/membership-plans/${planId}`,
+    { token: orgAOwnerToken }
+  );
+  assert.equal(reloadedUpdatedPlan.status, 200);
+  assert.equal(
+    (reloadedUpdatedPlan.body.data as { name: string }).name,
+    "Quarterly Pro Transform Updated"
+  );
+
   // 2b. Assign membership with PENDING payment -> status must be PENDING_PAYMENT (not ACTIVE!)
   const pendingAssign = await apiRequest(server, "POST", "/api/v1/memberships", {
     token: orgAOwnerToken,
@@ -633,6 +684,19 @@ test("2. Membership Plan backend pricing, Membership assignment (pending payment
 
 test("3. Multi-tenancy isolation across Org A & Org B plus soft-delete archival", async () => {
   // Org B cannot view/modify Org A members, profiles, plans, or memberships
+  const crossPlanRead = await apiRequest(server, "GET", `/api/v1/membership-plans/${planId}`, {
+    token: orgBOwnerToken,
+  });
+  assert.equal(crossPlanRead.status, 404);
+  const orgBPlans = await apiRequest(server, "GET", "/api/v1/membership-plans?limit=100", {
+    token: orgBOwnerToken,
+  });
+  assert.equal(orgBPlans.status, 200);
+  assert.equal(
+    (orgBPlans.body.data as Array<{ id: string }>).some((item) => item.id === planId),
+    false
+  );
+
   const crossProfile = await apiRequest(
     server,
     "GET",

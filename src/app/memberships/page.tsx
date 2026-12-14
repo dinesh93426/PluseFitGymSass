@@ -45,12 +45,78 @@ import { MembershipAnalytics } from "@/components/memberships/membership-analyti
 import { MembershipBadge } from "@/components/members/membership-badge";
 import { useGymStore } from "@/store/useGymStore";
 import { useTenantContext } from "@/hooks/useFilteredData";
+import { mapPlan } from "@/lib/backend-mappers";
+import {
+  MembershipPlanWritePayload,
+  membershipsService,
+} from "@/services/memberships.service";
 import { Member, MembershipPlan } from "@/types/gym";
 import { MEMBERSHIP_GROWTH_DATA } from "@/data/engagement-fitness-ai";
 import { formatDate, formatINR } from "@/lib/format";
 import { toast } from "sonner";
 
 const STATUS_PIE_COLORS = ["#27845C", "#D4A72C", "#D96C6C", "#6D9FC4", "#84918D"];
+const API_DURATION_UNITS: Record<
+  NonNullable<MembershipPlan["durationUnit"]>,
+  NonNullable<MembershipPlanWritePayload["durationUnit"]>
+> = {
+  days: "DAYS",
+  months: "MONTHS",
+  years: "YEARS",
+};
+
+function toMembershipPlanPayload(
+  plan: Pick<
+    MembershipPlan,
+    | "name"
+    | "code"
+    | "description"
+    | "category"
+    | "durationMonths"
+    | "durationValue"
+    | "durationUnit"
+    | "priceInr"
+    | "originalPriceInr"
+    | "discountInr"
+    | "gstPct"
+    | "setupFeeInr"
+    | "freezeLimitDays"
+    | "maxAttendancePerDay"
+    | "allowedBranchIds"
+    | "ptSessionsIncluded"
+    | "personalTrainingAccess"
+    | "groupClassAccess"
+    | "lockerAccess"
+    | "freezeAvailable"
+    | "transferAvailable"
+    | "accessScope"
+    | "isActive"
+  >
+): MembershipPlanWritePayload {
+  return {
+    code: plan.code,
+    name: plan.name,
+    description: plan.description,
+    category: plan.category,
+    durationValue: plan.durationValue ?? plan.durationMonths,
+    durationUnit: API_DURATION_UNITS[plan.durationUnit ?? "months"],
+    basePriceInr: plan.originalPriceInr ?? plan.priceInr,
+    registrationFeeInr: plan.setupFeeInr,
+    discountInr: plan.discountInr ?? 0,
+    taxPct: plan.gstPct,
+    maxAttendancePerDay: plan.maxAttendancePerDay ?? 2,
+    freezeLimitDays: plan.freezeLimitDays,
+    allowedBranchIds: plan.allowedBranchIds ?? [],
+    accessScope: plan.accessScope,
+    personalTrainingAccess: plan.personalTrainingAccess ?? false,
+    ptSessionsIncluded: plan.ptSessionsIncluded,
+    groupClassAccess: plan.groupClassAccess ?? true,
+    lockerAccess: plan.lockerAccess ?? false,
+    freezeAvailable: plan.freezeAvailable ?? false,
+    transferAvailable: plan.transferAvailable ?? false,
+    isActive: plan.isActive,
+  };
+}
 
 export default function MembershipsPage() {
   const { activeGymId, gymBranches, filterByScope, getBranchName } = useTenantContext();
@@ -61,9 +127,7 @@ export default function MembershipsPage() {
 
   const addPlan = useGymStore((s) => s.addPlan);
   const updatePlan = useGymStore((s) => s.updatePlan);
-  const duplicatePlan = useGymStore((s) => s.duplicatePlan);
   const deletePlan = useGymStore((s) => s.deletePlan);
-  const togglePlanActive = useGymStore((s) => s.togglePlanActive);
   const resumeMembership = useGymStore((s) => s.resumeMembership);
   const sendQuickWhatsApp = useGymStore((s) => s.sendQuickWhatsApp);
 
@@ -72,6 +136,9 @@ export default function MembershipsPage() {
   const [editingPlan, setEditingPlan] = useState<MembershipPlan | null>(null);
   const [deletePlanTarget, setDeletePlanTarget] = useState<MembershipPlan | null>(null);
   const [subscribersPlan, setSubscribersPlan] = useState<MembershipPlan | null>(null);
+  const [isPlanSubmitting, setIsPlanSubmitting] = useState(false);
+  const [busyPlanId, setBusyPlanId] = useState<string | null>(null);
+  const [isDeletingPlan, setIsDeletingPlan] = useState(false);
 
   const [msFilters, setMsFilters] = useState<MembershipFilterState>({
     query: "",
@@ -145,6 +212,79 @@ export default function MembershipsPage() {
   const openRenewWizard = (member?: Member) => {
     setRenewalSeedMemberId(member?.id);
     setActiveTab("renewals");
+  };
+
+  const saveMembershipPlan = async (
+    data: Omit<MembershipPlan, "id" | "gymId" | "activeSubscribers">
+  ) => {
+    setIsPlanSubmitting(true);
+    try {
+      const payload = toMembershipPlanPayload(data);
+      if (editingPlan) {
+        const updated = await membershipsService.updatePlan(editingPlan.id, payload);
+        updatePlan(editingPlan.id, mapPlan(updated, activeGymId));
+        toast.success(`Updated plan "${data.name}"`);
+      } else {
+        const created = await membershipsService.createPlan(payload);
+        addPlan(mapPlan(created, activeGymId));
+        toast.success(`Created plan "${data.name}"`);
+      }
+      setPlanFormOpen(false);
+      setEditingPlan(null);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not save membership plan.");
+    } finally {
+      setIsPlanSubmitting(false);
+    }
+  };
+
+  const duplicateMembershipPlan = async (plan: MembershipPlan) => {
+    setBusyPlanId(plan.id);
+    try {
+      const codeSuffix = Date.now().toString(36).slice(-6).toUpperCase();
+      const payload = toMembershipPlanPayload({
+        ...plan,
+        name: `${plan.name} (Copy)`,
+        code: `${plan.code.slice(0, 20)}-C-${codeSuffix}`,
+      });
+      const created = await membershipsService.createPlan(payload);
+      addPlan(mapPlan(created, activeGymId));
+      toast.success(`Duplicated plan "${plan.name}"`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not duplicate membership plan.");
+    } finally {
+      setBusyPlanId(null);
+    }
+  };
+
+  const toggleMembershipPlan = async (plan: MembershipPlan) => {
+    setBusyPlanId(plan.id);
+    try {
+      const updated = await membershipsService.updatePlan(plan.id, {
+        isActive: !plan.isActive,
+      });
+      updatePlan(plan.id, mapPlan(updated, activeGymId));
+      toast.success(`${plan.name} ${plan.isActive ? "deactivated" : "activated"}`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not update membership plan.");
+    } finally {
+      setBusyPlanId(null);
+    }
+  };
+
+  const removeMembershipPlan = async () => {
+    if (!deletePlanTarget) return;
+    setIsDeletingPlan(true);
+    try {
+      await membershipsService.deletePlan(deletePlanTarget.id);
+      deletePlan(deletePlanTarget.id);
+      toast.success(`Deleted plan "${deletePlanTarget.name}"`);
+      setDeletePlanTarget(null);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not delete membership plan.");
+    } finally {
+      setIsDeletingPlan(false);
+    }
   };
 
   return (
@@ -341,28 +481,41 @@ export default function MembershipsPage() {
 
         {/* MODULE 2: MEMBERSHIP PLANS */}
         <TabsContent value="plans">
+          {gymPlans.length === 0 ? (
+            <Card>
+              <CardContent className="flex flex-col items-center gap-3 py-10 text-center">
+                <p className="text-sm font-medium text-[#202C2B]">No membership plans yet</p>
+                <p className="text-xs text-[#84918D]">Create a plan to make it available for your members.</p>
+                <Button
+                  onClick={() => {
+                    setEditingPlan(null);
+                    setPlanFormOpen(true);
+                  }}
+                >
+                  <Plus className="h-4 w-4" />
+                  Create Plan
+                </Button>
+              </CardContent>
+            </Card>
+          ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
             {gymPlans.map((plan) => (
               <MembershipPlanCard
                 key={plan.id}
                 plan={plan}
+                isBusy={busyPlanId === plan.id}
                 onEdit={(p) => {
                   setEditingPlan(p);
                   setPlanFormOpen(true);
                 }}
-                onDuplicate={(p) => {
-                  duplicatePlan(p.id);
-                  toast.success(`Duplicated plan "${p.name}"`);
-                }}
-                onToggleActive={(p) => {
-                  togglePlanActive(p.id);
-                  toast.info(`${p.name} ${p.isActive ? "deactivated" : "activated"}`);
-                }}
+                onDuplicate={(p) => void duplicateMembershipPlan(p)}
+                onToggleActive={(p) => void toggleMembershipPlan(p)}
                 onDelete={(p) => setDeletePlanTarget(p)}
                 onViewSubscribers={(p) => setSubscribersPlan(p)}
               />
             ))}
           </div>
+          )}
         </TabsContent>
 
         {/* MODULE 3: ACTIVE & ALL MEMBERSHIPS */}
@@ -579,16 +732,8 @@ export default function MembershipsPage() {
             initialPlan={editingPlan}
             branches={gymBranches}
             onCancel={() => setPlanFormOpen(false)}
-            onSubmitValues={(data) => {
-              if (editingPlan) {
-                updatePlan(editingPlan.id, data);
-                toast.success(`Updated plan "${data.name}"`);
-              } else {
-                addPlan({ ...data, gymId: activeGymId });
-                toast.success(`Created plan "${data.name}"`);
-              }
-              setPlanFormOpen(false);
-            }}
+            onSubmitValues={saveMembershipPlan}
+            isSubmitting={isPlanSubmitting}
           />
         </DialogContent>
       </Dialog>
@@ -603,18 +748,13 @@ export default function MembershipsPage() {
             </DialogDescription>
           </DialogHeader>
           <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setDeletePlanTarget(null)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setDeletePlanTarget(null)} disabled={isDeletingPlan}>Cancel</Button>
             <Button
               variant="destructive"
-              onClick={() => {
-                if (deletePlanTarget) {
-                  deletePlan(deletePlanTarget.id);
-                  toast.success(`Deleted plan "${deletePlanTarget.name}"`);
-                  setDeletePlanTarget(null);
-                }
-              }}
+              onClick={() => void removeMembershipPlan()}
+              disabled={isDeletingPlan}
             >
-              Delete Plan
+              {isDeletingPlan ? "Deleting…" : "Delete Plan"}
             </Button>
           </div>
         </DialogContent>

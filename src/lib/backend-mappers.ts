@@ -197,20 +197,28 @@ export function mapMember(m: AnyRec, orgId: string): Member {
 
 export function mapPlan(p: AnyRec, orgId: string): MembershipPlan {
   const days = num(p.durationDays, 30);
+  const rawDurationUnit = str(p.durationUnit).toUpperCase();
   const durationUnit: MembershipPlan["durationUnit"] =
-    days >= 365 && days % 365 === 0
-      ? "years"
-      : days >= 30 && days % 30 === 0
-        ? "months"
-        : "days";
-  const durationValue =
+    rawDurationUnit === "DAYS"
+      ? "days"
+      : rawDurationUnit === "YEARS"
+        ? "years"
+        : rawDurationUnit === "MONTHS"
+          ? "months"
+          : days >= 365 && days % 365 === 0
+            ? "years"
+            : days >= 30 && days % 30 === 0
+              ? "months"
+              : "days";
+  const calculatedDurationValue =
     durationUnit === "years"
       ? days / 365
       : durationUnit === "months"
         ? days / 30
         : days;
+  const durationValue = num(p.durationValue, calculatedDurationValue);
 
-  const catRaw = str(p.category).toUpperCase();
+  const catRaw = str(p.category).trim().toUpperCase().replace(/[\s-]+/g, "_");
   const category: MembershipPlan["category"] =
     catRaw === "PREMIUM"
       ? "Premium"
@@ -222,6 +230,11 @@ export function mapPlan(p: AnyRec, orgId: string): MembershipPlan {
             ? "Couple"
             : "Standard";
 
+  const basePriceInr = num(p.basePriceInr ?? p.priceInr);
+  const discountInr = num(p.defaultDiscountInr ?? p.discountInr);
+  const allowedBranchIds = p.allowedBranchIds ?? p.branchIds;
+  const rawAccessScope = str(p.accessScope);
+
   return {
     id: str(p.id),
     gymId: str(p.organizationId || orgId),
@@ -232,23 +245,31 @@ export function mapPlan(p: AnyRec, orgId: string): MembershipPlan {
     durationMonths: Math.max(1, Math.round(days / 30)),
     durationValue,
     durationUnit,
-    priceInr: num(p.basePriceInr ?? p.priceInr),
-    originalPriceInr: num(p.basePriceInr),
-    discountInr: num(p.discountInr),
-    gstPct: num(p.taxRatePct, 18),
-    setupFeeInr: num(p.registrationFeeInr),
-    freezeLimitDays: num(p.freezeMaxDays, 30),
-    maxAttendancePerDay: num(p.maxCheckInsPerDay, 1),
-    allowedBranchIds: Array.isArray(p.branchIds) ? p.branchIds.map(String) : [],
-    ptSessionsIncluded: p.personalTrainingAccess ? 4 : 0,
+    priceInr: Math.max(0, basePriceInr - discountInr),
+    originalPriceInr: basePriceInr,
+    discountInr,
+    gstPct: num(p.gstPct ?? p.taxRatePct, 18),
+    setupFeeInr: num(p.registrationFeeInr ?? p.setupFeeInr),
+    freezeLimitDays: num(p.freezeLimitDays ?? p.freezeMaxDays, 30),
+    maxAttendancePerDay: num(p.maxAttendancePerDay ?? p.maxCheckInsPerDay, 1),
+    allowedBranchIds: Array.isArray(allowedBranchIds) ? allowedBranchIds.map(String) : [],
+    ptSessionsIncluded: num(p.ptSessionsIncluded, p.personalTrainingAccess ? 4 : 0),
     personalTrainingAccess: Boolean(p.personalTrainingAccess),
     groupClassAccess: Boolean(p.groupClassAccess),
     lockerAccess: Boolean(p.lockerAccess),
-    freezeAvailable: Boolean(p.freezeAllowed),
-    transferAvailable: Boolean(p.transferAllowed),
-    accessScope: p.allBranches === false ? "Single Branch" : "All Branches",
+    freezeAvailable: Boolean(p.freezeAvailable ?? p.freezeAllowed),
+    transferAvailable: Boolean(p.transferAvailable ?? p.transferAllowed),
+    accessScope:
+      rawAccessScope === "Single Branch" || rawAccessScope === "All Branches"
+        ? rawAccessScope
+        : p.allBranches === false
+          ? "Single Branch"
+          : "All Branches",
     isActive: p.isActive !== false,
-    activeSubscribers: num((p._count as AnyRec | undefined)?.memberships, 0),
+    activeSubscribers: num(
+      p.membershipCount ?? (p._count as AnyRec | undefined)?.memberships,
+      0
+    ),
   };
 }
 

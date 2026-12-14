@@ -37,6 +37,13 @@ export const createMembershipPlanSchema = z.object({
 });
 
 export const updateMembershipPlanSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .min(2)
+    .max(32)
+    .transform((v) => v.toUpperCase())
+    .optional(),
   name: z.string().trim().min(2).max(120).optional(),
   description: z.string().trim().max(1000).nullable().optional(),
   category: z.string().trim().min(2).max(60).optional(),

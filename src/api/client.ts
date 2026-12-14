@@ -90,6 +90,9 @@ export function getApiBaseUrl(): string {
     if (configured) {
       return configured.replace(/\/+$/, "");
     }
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("Set BACKEND_URL or NEXT_PUBLIC_API_BASE_URL for server-side API requests.");
+    }
     return "http://localhost:5000/api/v1";
   }
 

@@ -31,6 +31,7 @@ export function MembershipPlanCard({
   onToggleActive,
   onDelete,
   onViewSubscribers,
+  isBusy = false,
 }: {
   plan: MembershipPlan;
   onEdit: (plan: MembershipPlan) => void;
@@ -38,6 +39,7 @@ export function MembershipPlanCard({
   onToggleActive: (plan: MembershipPlan) => void;
   onDelete: (plan: MembershipPlan) => void;
   onViewSubscribers: (plan: MembershipPlan) => void;
+  isBusy?: boolean;
 }) {
   const durationLabel = plan.durationValue
     ? `${plan.durationValue} ${plan.durationUnit ?? "months"}`
@@ -66,6 +68,7 @@ export function MembershipPlanCard({
             <Switch
               checked={plan.isActive}
               onCheckedChange={() => onToggleActive(plan)}
+              disabled={isBusy}
               aria-label={`Toggle ${plan.name}`}
             />
             <DropdownMenu>
@@ -75,21 +78,22 @@ export function MembershipPlanCard({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent className="w-44">
-                <DropdownMenuItem onClick={() => onEdit(plan)}>
+                <DropdownMenuItem onClick={() => onEdit(plan)} disabled={isBusy}>
                   <Edit2 className="h-3.5 w-3.5" />
                   Edit Plan
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => onDuplicate(plan)}>
+                <DropdownMenuItem onClick={() => onDuplicate(plan)} disabled={isBusy}>
                   <Copy className="h-3.5 w-3.5" />
                   Duplicate Plan
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => onViewSubscribers(plan)}>
+                <DropdownMenuItem onClick={() => onViewSubscribers(plan)} disabled={isBusy}>
                   <Users className="h-3.5 w-3.5" />
                   View Subscribers
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   onClick={() => onDelete(plan)}
+                  disabled={isBusy}
                   className="text-[#D96C6C] focus:bg-[#F9EBEB] focus:text-[#D96C6C]"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
