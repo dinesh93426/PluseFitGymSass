@@ -1,6 +1,12 @@
 "use client";
 
-import { apiClient, getAccessToken, getApiBaseUrl } from "@/api/client";
+import {
+  apiClient,
+  getAccessToken,
+  getApiBaseUrl,
+  normalizePaginatedList,
+  type PaginatedListData,
+} from "@/api/client";
 import { API_ENDPOINTS } from "@/api/endpoints";
 
 export const paymentsService = {
@@ -14,11 +20,11 @@ export const paymentsService = {
   },
 
   async listPayments(query?: { branchId?: string; status?: string; method?: string; memberId?: string; page?: number; limit?: number }) {
-    const res = await apiClient.get<{
-      items: Array<Record<string, unknown>>;
-      pagination: { page: number; limit: number; total: number; totalPages: number };
-    }>(API_ENDPOINTS.PAYMENTS.BASE, { query: query as Record<string, unknown> });
-    return res.data;
+    const res = await apiClient.get<PaginatedListData<Record<string, unknown>>>(
+      API_ENDPOINTS.PAYMENTS.BASE,
+      { query: query as Record<string, unknown> }
+    );
+    return normalizePaginatedList(res);
   },
 
   async createPayment(payload: Record<string, unknown>) {
@@ -39,11 +45,11 @@ export const paymentsService = {
   },
 
   async listInvoices(query?: { branchId?: string; status?: string; memberId?: string; page?: number; limit?: number }) {
-    const res = await apiClient.get<{
-      items: Array<Record<string, unknown>>;
-      pagination: { page: number; limit: number; total: number; totalPages: number };
-    }>(API_ENDPOINTS.INVOICES.BASE, { query: query as Record<string, unknown> });
-    return res.data;
+    const res = await apiClient.get<PaginatedListData<Record<string, unknown>>>(
+      API_ENDPOINTS.INVOICES.BASE,
+      { query: query as Record<string, unknown> }
+    );
+    return normalizePaginatedList(res);
   },
 
   async createInvoice(payload: Record<string, unknown>) {

@@ -1,6 +1,10 @@
 "use client";
 
-import { apiClient } from "@/api/client";
+import {
+  apiClient,
+  normalizePaginatedList,
+  type PaginatedListData,
+} from "@/api/client";
 import { API_ENDPOINTS } from "@/api/endpoints";
 
 export interface MemberQueryParams {
@@ -15,19 +19,19 @@ export interface MemberQueryParams {
 
 export const membersService = {
   async list(query?: MemberQueryParams) {
-    const res = await apiClient.get<{
-      items: Array<Record<string, unknown>>;
-      pagination: { page: number; limit: number; total: number; totalPages: number };
-    }>(API_ENDPOINTS.MEMBERS.BASE, { query: query as Record<string, unknown> });
-    return res.data;
+    const res = await apiClient.get<PaginatedListData<Record<string, unknown>>>(
+      API_ENDPOINTS.MEMBERS.BASE,
+      { query: query as Record<string, unknown> }
+    );
+    return normalizePaginatedList(res);
   },
 
   async search(query: MemberQueryParams) {
-    const res = await apiClient.get<{
-      items: Array<Record<string, unknown>>;
-      pagination: { page: number; limit: number; total: number; totalPages: number };
-    }>(API_ENDPOINTS.MEMBERS.SEARCH, { query: query as Record<string, unknown> });
-    return res.data;
+    const res = await apiClient.get<PaginatedListData<Record<string, unknown>>>(
+      API_ENDPOINTS.MEMBERS.SEARCH,
+      { query: query as Record<string, unknown> }
+    );
+    return normalizePaginatedList(res);
   },
 
   async getStats(branchId?: string) {
@@ -57,10 +61,13 @@ export const membersService = {
     return res.data;
   },
 
-  async addNote(id: string, note: string, isInternal = true) {
+  async addNote(
+    id: string,
+    payload: { title: string; content: string; category?: "INTERNAL" | "FOLLOW_UP" | "MEMBERSHIP" | "MEDICAL" }
+  ) {
     const res = await apiClient.post<Record<string, unknown>>(API_ENDPOINTS.MEMBERS.NOTES(id), {
-      note,
-      isInternal,
+      ...payload,
+      category: payload.category ?? "FOLLOW_UP",
     });
     return res.data;
   },

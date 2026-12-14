@@ -1,6 +1,10 @@
 "use client";
 
-import { apiClient } from "@/api/client";
+import {
+  apiClient,
+  normalizePaginatedList,
+  type PaginatedListData,
+} from "@/api/client";
 import { API_ENDPOINTS } from "@/api/endpoints";
 
 export interface WhatsAppConnectionRecord {
@@ -72,11 +76,11 @@ export const whatsappService = {
   },
 
   async listCampaigns(query?: { status?: string; page?: number; limit?: number }) {
-    const res = await apiClient.get<{
-      items: Array<Record<string, unknown>>;
-      pagination: { page: number; limit: number; total: number; totalPages: number };
-    }>(API_ENDPOINTS.WHATSAPP.CAMPAIGNS, { query: query as Record<string, unknown> });
-    return res.data;
+    const res = await apiClient.get<PaginatedListData<Record<string, unknown>>>(
+      API_ENDPOINTS.WHATSAPP.CAMPAIGNS,
+      { query: query as Record<string, unknown> }
+    );
+    return normalizePaginatedList(res);
   },
 
   async createCampaign(payload: Record<string, unknown>, idempotencyKey: string) {
@@ -99,11 +103,11 @@ export const whatsappService = {
   },
 
   async listMessages(query?: { status?: string; page?: number; limit?: number }) {
-    const res = await apiClient.get<{
-      items: Array<Record<string, unknown>>;
-      pagination: { page: number; limit: number; total: number; totalPages: number };
-    }>(API_ENDPOINTS.WHATSAPP.MESSAGES, { query: query as Record<string, unknown> });
-    return res.data;
+    const res = await apiClient.get<PaginatedListData<Record<string, unknown>>>(
+      API_ENDPOINTS.WHATSAPP.MESSAGES,
+      { query: query as Record<string, unknown> }
+    );
+    return normalizePaginatedList(res);
   },
 
   async sendMessage(payload: Record<string, unknown>) {

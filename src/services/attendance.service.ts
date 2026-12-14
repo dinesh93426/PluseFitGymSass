@@ -1,6 +1,10 @@
 "use client";
 
-import { apiClient } from "@/api/client";
+import {
+  apiClient,
+  normalizePaginatedList,
+  type PaginatedListData,
+} from "@/api/client";
 import { API_ENDPOINTS } from "@/api/endpoints";
 
 export interface AttendanceDashboardData {
@@ -38,11 +42,11 @@ export interface AttendanceSettingsData {
 
 export const attendanceService = {
   async list(query?: { branchId?: string; status?: string; method?: string; dateFrom?: string; dateTo?: string; page?: number; limit?: number }) {
-    const res = await apiClient.get<{
-      items: Array<Record<string, unknown>>;
-      pagination: { page: number; limit: number; total: number; totalPages: number };
-    }>(API_ENDPOINTS.ATTENDANCE.BASE, { query: query as Record<string, unknown> });
-    return res.data;
+    const res = await apiClient.get<PaginatedListData<Record<string, unknown>>>(
+      API_ENDPOINTS.ATTENDANCE.BASE,
+      { query: query as Record<string, unknown> }
+    );
+    return normalizePaginatedList(res);
   },
 
   async getToday(branchId?: string) {

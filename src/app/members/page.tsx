@@ -18,18 +18,16 @@ import { useTenantContext } from "@/hooks/useFilteredData";
 import { Member } from "@/types/gym";
 import { toast } from "sonner";
 
-const TODAY = new Date("2026-12-11");
-
 function daysUntil(isoDate: string): number {
   const d = new Date(isoDate);
   if (Number.isNaN(d.getTime())) return 999;
-  return Math.ceil((d.getTime() - TODAY.getTime()) / (1000 * 60 * 60 * 24));
+  return Math.ceil((d.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
 }
 
 function daysSince(isoDate: string): number {
   const d = new Date(isoDate);
   if (Number.isNaN(d.getTime())) return 0;
-  return Math.floor((TODAY.getTime() - d.getTime()) / (1000 * 60 * 60 * 24));
+  return Math.floor((Date.now() - d.getTime()) / (1000 * 60 * 60 * 24));
 }
 
 function matchesSegment(m: Member, segment: MemberSegment): boolean {
@@ -80,6 +78,8 @@ function exportMembersCsv(list: Member[], filename: string) {
 export default function MembersPage() {
   const { activeGymId, gymBranches, filterByScope } = useTenantContext();
   const members = useGymStore((s) => s.members);
+  const isHydrating = useGymStore((s) => s.isHydrating);
+  const hydrationError = useGymStore((s) => s.hydrationError);
   const plans = useGymStore((s) => s.plans);
   const trainers = useGymStore((s) => s.trainers);
   const bulkSendWhatsApp = useGymStore((s) => s.bulkSendWhatsApp);
@@ -180,6 +180,14 @@ export default function MembersPage() {
           </div>
         }
       />
+
+      {hydrationError ? (
+        <p role="alert" className="rounded-lg border border-[#F2D77A] bg-[#FAF3D4] p-3 text-xs text-[#B45309]">
+          Could not load saved member data: {hydrationError}
+        </p>
+      ) : isHydrating && scopedMembers.length === 0 ? (
+        <p className="text-xs text-[#84918D]">Loading members saved in your organization…</p>
+      ) : null}
 
       {/* Top 4 KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">

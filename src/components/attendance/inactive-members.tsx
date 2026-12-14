@@ -178,7 +178,11 @@ export function InactiveMembersView({
                   try {
                     await membersService.addNote(
                       noteTarget.id,
-                      `${noteTitle.trim()}\n${noteBody.trim()}`
+                      {
+                        title: noteTitle.trim(),
+                        content: noteBody.trim(),
+                        category: "FOLLOW_UP",
+                      }
                     );
                     toast.success("Follow-up note saved to the member record.");
                     setNoteTarget(null);

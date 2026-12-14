@@ -1,15 +1,19 @@
 "use client";
 
-import { apiClient } from "@/api/client";
+import {
+  apiClient,
+  normalizePaginatedList,
+  type PaginatedListData,
+} from "@/api/client";
 import { API_ENDPOINTS } from "@/api/endpoints";
 
 export const staffService = {
   async list(query?: { branchId?: string; department?: string; search?: string; page?: number; limit?: number }) {
-    const res = await apiClient.get<{
-      items: Array<Record<string, unknown>>;
-      pagination: { page: number; limit: number; total: number; totalPages: number };
-    }>(API_ENDPOINTS.STAFF.BASE, { query: query as Record<string, unknown> });
-    return res.data;
+    const res = await apiClient.get<PaginatedListData<Record<string, unknown>>>(
+      API_ENDPOINTS.STAFF.BASE,
+      { query: query as Record<string, unknown> }
+    );
+    return normalizePaginatedList(res);
   },
 
   async create(payload: Record<string, unknown>) {

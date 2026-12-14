@@ -450,6 +450,15 @@ interface GymState {
 
 const uid = (prefix: string) => `${prefix}-${Math.random().toString(36).slice(2, 8)}`;
 
+function hydrationFailure(
+  resource: string,
+  result: PromiseSettledResult<unknown>
+): string | null {
+  if (result.status !== "rejected") return null;
+  const reason = result.reason;
+  return `${resource}: ${reason instanceof Error ? reason.message : String(reason)}`;
+}
+
 export const useGymStore = create<GymState>((set, get) => ({
   gyms: [],
   branches: [],
@@ -717,6 +726,33 @@ export const useGymStore = create<GymState>((set, get) => ({
         exportHistory: [],
         aiChat: [],
       };
+
+      const hydrationFailures = [
+        hydrationFailure("members", membersRes),
+        hydrationFailure("plans", plansRes),
+        hydrationFailure("payments", paymentsRes),
+        hydrationFailure("invoices", invoicesRes),
+        hydrationFailure("attendance", attendanceRes),
+        hydrationFailure("leads", leadsRes),
+        hydrationFailure("notifications", notificationsRes),
+        hydrationFailure("staff", staffRes),
+        hydrationFailure("trainers", trainersRes),
+        hydrationFailure("exercises", exercisesRes),
+        hydrationFailure("workout plans", workoutRes),
+        hydrationFailure("diet plans", dietRes),
+        hydrationFailure("fitness assessments", assessRes),
+        hydrationFailure("classes", classesRes),
+        hydrationFailure("class bookings", bookingsRes),
+        hydrationFailure("WhatsApp templates", waTemplatesRes),
+        hydrationFailure("automations", waAutoRes),
+        hydrationFailure("WhatsApp messages", waMsgsRes),
+        hydrationFailure("AI recommendations", aiRecsRes),
+        hydrationFailure("users", usersRes),
+      ].filter((failure): failure is string => failure !== null);
+      patch.hydrationError =
+        hydrationFailures.length > 0
+          ? `Some workspace data could not be loaded: ${hydrationFailures.join("; ")}`
+          : null;
 
       if (membersRes.status === "fulfilled" && membersRes.value) {
         patch.members = membersRes.value.items.map((m) => mapMember(m, orgId));

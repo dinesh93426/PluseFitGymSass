@@ -11,7 +11,43 @@ export interface ApiSuccessEnvelope<T> {
   success: true;
   message: string;
   data: T;
+  pagination?: ApiPagination;
   meta?: Record<string, unknown> | null;
+}
+
+export interface ApiPagination {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+export type PaginatedListData<T> =
+  | T[]
+  | {
+      items: T[];
+      pagination?: ApiPagination;
+    };
+
+export function normalizePaginatedList<T>(
+  response: ApiSuccessEnvelope<PaginatedListData<T>>
+): { items: T[]; pagination: ApiPagination } {
+  const isArrayData = Array.isArray(response.data);
+  const objectData = response.data as { items: T[]; pagination?: ApiPagination };
+  const items = isArrayData ? response.data as T[] : objectData.items;
+  const pagination = isArrayData
+    ? response.pagination
+    : objectData.pagination ?? response.pagination;
+
+  return {
+    items,
+    pagination: pagination ?? {
+      page: 1,
+      limit: items.length,
+      total: items.length,
+      totalPages: items.length > 0 ? 1 : 0,
+    },
+  };
 }
 
 export interface ApiErrorEnvelope {
