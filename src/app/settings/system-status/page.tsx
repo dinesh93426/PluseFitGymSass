@@ -159,7 +159,7 @@ export default function SystemStatusPage() {
               <CardTitle className="flex items-center justify-between text-base">
                 <span className="flex items-center gap-2">
                   <Mail className="h-4 w-4 text-[#075B55]" />
-                  Transactional Email (SMTP)
+                  Transactional Email (Resend)
                 </span>
                 <Badge variant={integrations.email.configured ? "success" : "warning"}>
                   {integrations.email.configured ? "CONFIGURED" : "PENDING"}

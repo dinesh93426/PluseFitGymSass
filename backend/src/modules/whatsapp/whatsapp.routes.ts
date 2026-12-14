@@ -10,9 +10,13 @@ import {
 import { validateRequest } from "../../middleware/validateRequest";
 import { sendSuccess } from "../../utils/apiResponse";
 import { requireFeature } from "../saas/entitlements.service";
+import { whatsappSendRateLimiter } from "../../middleware/rateLimiter";
 import * as waService from "./whatsapp.service";
 import {
   connectWhatsAppSchema,
+  createWhatsAppCampaignSchema,
+  listWhatsAppCampaignsQuerySchema,
+  embeddedSignupSchema,
   createWhatsAppTemplateSchema,
   ListWhatsAppMessagesQuery,
   listWhatsAppMessagesQuerySchema,
@@ -27,6 +31,20 @@ const router = Router();
 const idParamSchema = z.object({ id: z.string().uuid() });
 
 router.use(authenticate, requireOrganization, requireFeature("whatsappAutomation"));
+
+router.post(
+  "/embedded-signup",
+  requirePermission("whatsapp.connect"),
+  validateRequest({ body: embeddedSignupSchema }),
+  async (req, res, next) => {
+    try {
+      const conn = await waService.connectWhatsAppWithEmbeddedSignup(req.auth!, req.body, req.ip);
+      return sendSuccess(res, "WhatsApp Business account connected", conn, 201);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
 
 // -----------------------------------------------------------------------------
 // CONNECTION MANAGEMENT
@@ -122,6 +140,7 @@ router.post(
 
 router.post(
   "/messages/send",
+  whatsappSendRateLimiter,
   requirePermission("whatsapp.send"),
   validateRequest({ body: sendWhatsAppMessageSchema }),
   requireBranchAccess("branchId"),
@@ -139,6 +158,43 @@ router.post(
         result,
         result.idempotentReplay ? 200 : 202
       );
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.post(
+  "/campaigns",
+  whatsappSendRateLimiter,
+  requirePermission("whatsapp.send"),
+  validateRequest({ body: createWhatsAppCampaignSchema }),
+  requireBranchAccess("branchId"),
+  async (req, res, next) => {
+    try {
+      const body = {
+        ...req.body,
+        idempotencyKey: req.header("idempotency-key") ?? req.body.idempotencyKey,
+      };
+      const result = await waService.createWhatsAppCampaign(req.auth!, body, req.ip);
+      return sendSuccess(res, result.idempotentReplay ? "Campaign already created" : "Campaign queued", result, result.idempotentReplay ? 200 : 202);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.get(
+  "/campaigns",
+  requirePermission("whatsapp.view"),
+  validateRequest({ query: listWhatsAppCampaignsQuerySchema }),
+  async (req, res, next) => {
+    try {
+      const campaigns = await waService.listWhatsAppCampaigns(
+        req.auth!,
+        req.query as unknown as { status?: "DRAFT" | "SCHEDULED" | "RUNNING" | "COMPLETED" | "PAUSED" | "FAILED"; page: number; limit: number }
+      );
+      return sendSuccess(res, "WhatsApp campaigns retrieved", campaigns);
     } catch (err) {
       next(err);
     }

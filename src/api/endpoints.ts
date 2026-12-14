@@ -133,6 +133,7 @@ export const API_ENDPOINTS = {
     DASHBOARD: "/crm/dashboard",
   },
   WHATSAPP: {
+    EMBEDDED_SIGNUP: "/whatsapp/embedded-signup",
     CONNECT: "/whatsapp/connect",
     CONNECTION: "/whatsapp/connection",
     DISCONNECT: "/whatsapp/disconnect",
@@ -141,6 +142,7 @@ export const API_ENDPOINTS = {
     MESSAGES: "/whatsapp/messages",
     SEND_MESSAGE: "/whatsapp/messages/send",
     MESSAGE_STATS: "/whatsapp/messages/stats",
+    CAMPAIGNS: "/whatsapp/campaigns",
     TEMPLATES: "/whatsapp/templates",
     TEMPLATE_SYNC: "/whatsapp/templates/sync",
   },

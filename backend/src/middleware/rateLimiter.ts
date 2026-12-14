@@ -48,3 +48,16 @@ export const aiChatRateLimiter = rateLimit({
     errors: [],
   },
 });
+
+export const whatsappSendRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: env.NODE_ENV === "test" ? 500 : 30,
+  keyGenerator: (req) => req.auth?.organizationId ?? req.ip ?? "unknown",
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "WhatsApp sending rate limit reached for this organization. Please retry shortly.",
+    errors: [],
+  },
+});

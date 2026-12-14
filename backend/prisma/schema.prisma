@@ -678,6 +678,7 @@ model Organization {
   campaigns               Campaign[]
   messageTemplates        MessageTemplate[]
   whatsappConnection      WhatsAppConnection?
+  whatsappCampaigns       WhatsAppCampaign[]
   whatsappTemplates       WhatsAppTemplate[]
   whatsappConsents        WhatsAppConsent[]
   whatsappMessages        WhatsAppMessage[]
@@ -2315,7 +2316,7 @@ model WhatsAppConnection {
   organizationId       String                   @unique @db.Uuid
   provider             WhatsAppProvider         @default(META_CLOUD)
   wabaId               String
-  phoneNumberId        String
+  phoneNumberId        String                   @unique
   displayPhoneNumber   String
   verifiedBusinessName String
   status               WhatsAppConnectionStatus @default(PENDING_VERIFICATION)
@@ -2325,6 +2326,7 @@ model WhatsAppConnection {
   webhookConfigured    Boolean                  @default(false)
   webhookVerifyHint    String?
   lastTestedAt         DateTime?
+  lastConnectedAt      DateTime?
   lastSyncedAt         DateTime?
   lastError            String?
   connectedByUserId    String?                  @db.Uuid
@@ -2335,9 +2337,9 @@ model WhatsAppConnection {
   organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   templates    WhatsAppTemplate[]
   messages     WhatsAppMessage[]
+  campaigns    WhatsAppCampaign[]
 
-  @@index([phoneNumberId])
-  @@index([wabaId])
+  @@unique([wabaId])
   @@index([status])
   @@map("whatsapp_connections")
 }
@@ -2370,6 +2372,7 @@ model WhatsAppTemplate {
   organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   connection   WhatsAppConnection? @relation(fields: [connectionId], references: [id], onDelete: SetNull)
   messages     WhatsAppMessage[]
+  campaigns    WhatsAppCampaign[]
   automations  Automation[]
 
   @@unique([organizationId, name, language])
@@ -2411,6 +2414,7 @@ model WhatsAppMessage {
   organizationId        String                   @db.Uuid
   branchId              String?                  @db.Uuid
   connectionId          String?                  @db.Uuid
+  campaignId            String?                  @db.Uuid
   templateId            String?                  @db.Uuid
   automationExecutionId String?                  @db.Uuid
   memberId              String?                  @db.Uuid
@@ -2445,6 +2449,7 @@ model WhatsAppMessage {
   organization        Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   branch              Branch?              @relation(fields: [branchId], references: [id], onDelete: SetNull)
   connection          WhatsAppConnection?  @relation(fields: [connectionId], references: [id], onDelete: SetNull)
+  campaign            WhatsAppCampaign?    @relation(fields: [campaignId], references: [id], onDelete: SetNull)
   template            WhatsAppTemplate?    @relation(fields: [templateId], references: [id], onDelete: SetNull)
   automationExecution AutomationExecution? @relation(fields: [automationExecutionId], references: [id], onDelete: SetNull)
   member              Member?              @relation(fields: [memberId], references: [id], onDelete: SetNull)
@@ -2460,6 +2465,36 @@ model WhatsAppMessage {
   @@index([organizationId, leadId])
   @@index([metaMessageId])
   @@map("whatsapp_messages")
+}
+
+model WhatsAppCampaign {
+  id              String         @id @default(uuid()) @db.Uuid
+  organizationId  String         @db.Uuid
+  connectionId    String         @db.Uuid
+  templateId      String         @db.Uuid
+  branchId        String?        @db.Uuid
+  name            String
+  description     String?
+  audienceType    String
+  audienceFilter  Json           @default("{}")
+  status          CampaignStatus @default(DRAFT)
+  scheduledAt     DateTime?
+  audienceSize    Int            @default(0)
+  idempotencyKey  String?
+  createdByUserId String?        @db.Uuid
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  connection   WhatsAppConnection @relation(fields: [connectionId], references: [id], onDelete: Restrict)
+  template     WhatsAppTemplate   @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  messages     WhatsAppMessage[]
+
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, status, scheduledAt])
+  @@index([organizationId, createdAt])
+  @@index([organizationId, branchId, status])
+  @@map("whatsapp_campaigns")
 }
 
 model WhatsAppWebhookEvent {

@@ -9,7 +9,7 @@ export default function IntegrationsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Integrations Center"
-        description="Connect payment gateways, messaging providers, analytics, cloud storage, accounting, and access hardware (Simulated Demo)."
+        description="Manage organization integrations, including a dedicated WhatsApp Business Cloud API connection."
       />
       <IntegrationsMarketplace />
     </div>

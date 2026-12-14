@@ -3,14 +3,54 @@
 import { apiClient } from "@/api/client";
 import { API_ENDPOINTS } from "@/api/endpoints";
 
+export interface WhatsAppConnectionRecord {
+  id: string;
+  status: string;
+  wabaId: string;
+  phoneNumberId: string;
+  displayPhoneNumber: string;
+  verifiedBusinessName: string;
+  lastConnectedAt: string | null;
+  lastTestedAt: string | null;
+  webhookConfigured: boolean;
+}
+
+export interface WhatsAppConnectionState {
+  connected: boolean;
+  status: string;
+  connection: WhatsAppConnectionRecord | null;
+  embeddedSignupConfigured: boolean;
+}
+
+export interface WhatsAppMessageStats {
+  totalOutbound: number;
+  delivered: number;
+  read: number;
+  failed: number;
+  pending: number;
+}
+
 export const whatsappService = {
   async getConnection() {
-    const res = await apiClient.get<Record<string, unknown> | null>(API_ENDPOINTS.WHATSAPP.CONNECTION);
+    const res = await apiClient.get<WhatsAppConnectionState>(API_ENDPOINTS.WHATSAPP.CONNECTION);
     return res.data;
   },
 
   async connect(payload: Record<string, unknown>) {
     const res = await apiClient.post<Record<string, unknown>>(API_ENDPOINTS.WHATSAPP.CONNECT, payload);
+    return res.data;
+  },
+
+  async connectEmbeddedSignup(payload: {
+    authorizationCode: string;
+    wabaId: string;
+    phoneNumberId: string;
+    registrationPin: string;
+  }) {
+    const res = await apiClient.post<Record<string, unknown>>(
+      API_ENDPOINTS.WHATSAPP.EMBEDDED_SIGNUP,
+      payload
+    );
     return res.data;
   },
 
@@ -24,13 +64,28 @@ export const whatsappService = {
     return res.data;
   },
 
-  async listTemplates(query?: { page?: number; limit?: number }) {
+  async listTemplates() {
     const res = await apiClient.get<{
       items?: Array<Record<string, unknown>>;
-    } | Array<Record<string, unknown>>>(API_ENDPOINTS.WHATSAPP.TEMPLATES, {
-      query: query as Record<string, unknown>,
-    });
+    } | Array<Record<string, unknown>>>(API_ENDPOINTS.WHATSAPP.TEMPLATES);
     return Array.isArray(res.data) ? res.data : res.data.items ?? [];
+  },
+
+  async listCampaigns(query?: { status?: string; page?: number; limit?: number }) {
+    const res = await apiClient.get<{
+      items: Array<Record<string, unknown>>;
+      pagination: { page: number; limit: number; total: number; totalPages: number };
+    }>(API_ENDPOINTS.WHATSAPP.CAMPAIGNS, { query: query as Record<string, unknown> });
+    return res.data;
+  },
+
+  async createCampaign(payload: Record<string, unknown>, idempotencyKey: string) {
+    const res = await apiClient.post<Record<string, unknown>>(
+      API_ENDPOINTS.WHATSAPP.CAMPAIGNS,
+      payload,
+      { headers: { "Idempotency-Key": idempotencyKey } }
+    );
+    return res.data;
   },
 
   async createTemplate(payload: Record<string, unknown>) {
@@ -57,7 +112,7 @@ export const whatsappService = {
   },
 
   async getMessageStats() {
-    const res = await apiClient.get<Record<string, unknown>>(API_ENDPOINTS.WHATSAPP.MESSAGE_STATS);
+    const res = await apiClient.get<WhatsAppMessageStats>(API_ENDPOINTS.WHATSAPP.MESSAGE_STATS);
     return res.data;
   },
 

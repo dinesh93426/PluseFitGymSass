@@ -50,7 +50,7 @@ Edit `backend/.env` and replace the placeholder values:
 - `JWT_ACCESS_EXPIRES_IN` / `JWT_REFRESH_EXPIRES_IN`: e.g. `"15m"` and `"7d"`
 - `COOKIE_SECURE`: `"false"` in local HTTP dev, `"true"` in production HTTPS
 - `CORS_ORIGIN`: Your frontend origin (default `http://localhost:3000`)
-- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM`: Optional SMTP settings for verification/reset emails (uses `EmailService` interface fallback when unset)
+- `RESEND_API_KEY`, `EMAIL_FROM`: Resend API key and a sender address on a verified Resend domain for verification/reset emails.
 
 > **Security note:** `.env` is ignored by Git in both root `.gitignore` and `backend/.gitignore`. Never commit `.env` or hardcode database passwords or JWT secrets.
 

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import Link from "next/link";
 import {
   BarChart3,
   CheckCircle2,
@@ -156,6 +157,21 @@ export function IntegrationsMarketplace() {
           />
         </div>
       </div>
+
+      <Card className="flex flex-wrap items-center justify-between gap-4 border-[#A8D5C8] bg-[#E8F3EF]/60 p-4">
+        <div className="flex items-start gap-3">
+          <MessageSquareText className="mt-0.5 h-5 w-5 text-[#075B55]" />
+          <div>
+            <p className="text-sm font-semibold text-[#202C2B]">WhatsApp Business Cloud API</p>
+            <p className="mt-1 text-xs text-[#84918D]">
+              Connect and manage this organization&apos;s own Meta WABA, templates, consent, campaigns, and delivery status.
+            </p>
+          </div>
+        </div>
+        <Link href="/whatsapp">
+          <Button variant="outline">Manage WhatsApp Business</Button>
+        </Link>
+      </Card>
 
       {/* Category Filter Pills */}
       <div className="flex flex-wrap gap-2">

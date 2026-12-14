@@ -34,7 +34,7 @@ export default function WhatsAppAutomationPage() {
     <div className="space-y-6">
       <PageHeader
         title="WhatsApp & Marketing Automation"
-        description="Automated retention workflows, dynamic message templates, delivery logs, and communication preferences (Frontend Simulation)."
+        description="Organization-scoped WhatsApp Business messaging, approved templates, campaigns, automation workflows, and delivery reports."
         actions={
           <div className="flex flex-wrap gap-2">
             <Link href="/campaigns">

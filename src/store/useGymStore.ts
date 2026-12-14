@@ -654,7 +654,7 @@ export const useGymStore = create<GymState>((set, get) => ({
           ? classesService.listBookings({ branchId: scopedBranch, limit: 100 })
           : Promise.resolve(null),
         auth.hasPermission("whatsapp.view")
-          ? whatsappService.listTemplates({ limit: 50 })
+          ? whatsappService.listTemplates()
           : Promise.resolve(null),
         auth.hasPermission("automations.view")
           ? whatsappService.listAutomations({ branchId: scopedBranch })

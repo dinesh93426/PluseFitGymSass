@@ -51,6 +51,15 @@ export interface ProviderConnectionTestResult {
 
 export interface WhatsAppProviderAdapter {
   readonly providerName: "META_CLOUD" | "SANDBOX";
+  exchangeEmbeddedSignupCode?(input: {
+    authorizationCode: string;
+  }): Promise<{ accessToken: string; expiresInSeconds?: number }>;
+  completeEmbeddedSignup?(input: {
+    wabaId: string;
+    phoneNumberId: string;
+    accessToken: string;
+    registrationPin: string;
+  }): Promise<void>;
   fetchPhoneNumbers(input: { wabaId: string; accessToken: string }): Promise<ProviderPhoneNumber[]>;
   testConnection(input: {
     phoneNumberId: string;
@@ -143,6 +152,49 @@ export class MetaCloudWhatsAppProvider implements WhatsAppProviderAdapter {
     }
 
     return json as T;
+  }
+
+  async exchangeEmbeddedSignupCode(input: {
+    authorizationCode: string;
+  }): Promise<{ accessToken: string; expiresInSeconds?: number }> {
+    if (!env.META_APP_ID || !env.META_APP_SECRET) {
+      throw new AppError("Meta Embedded Signup is not configured on the server", 503);
+    }
+    const url = new URL(this.baseUrl("oauth/access_token"));
+    url.searchParams.set("client_id", env.META_APP_ID);
+    url.searchParams.set("client_secret", env.META_APP_SECRET);
+    url.searchParams.set("code", input.authorizationCode);
+    const response = await fetch(url, { method: "GET" });
+    const result = (await response.json().catch(() => ({}))) as {
+      access_token?: string;
+      expires_in?: number;
+      error?: { message?: string };
+    };
+    if (!response.ok || !result.access_token) {
+      throw new AppError(result.error?.message ?? "Meta authorization code exchange failed", 400);
+    }
+    return {
+      accessToken: result.access_token,
+      ...(typeof result.expires_in === "number" ? { expiresInSeconds: result.expires_in } : {}),
+    };
+  }
+
+  async completeEmbeddedSignup(input: {
+    wabaId: string;
+    phoneNumberId: string;
+    accessToken: string;
+    registrationPin: string;
+  }): Promise<void> {
+    await this.graphRequest(`${input.wabaId}/subscribed_apps`, input.accessToken, {
+      method: "POST",
+    });
+    await this.graphRequest(`${input.phoneNumberId}/register`, input.accessToken, {
+      method: "POST",
+      body: JSON.stringify({
+        messaging_product: "whatsapp",
+        pin: input.registrationPin,
+      }),
+    });
   }
 
   async fetchPhoneNumbers(input: {

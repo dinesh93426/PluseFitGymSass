@@ -46,7 +46,7 @@ Configure these in Render / your secrets manager (never commit `.env`):
 - `COOKIE_SECURE=true`, `COOKIE_SAME_SITE=none` (for cross-subdomain frontend/backend cookies)
 - `AI_API_KEY` (or `AI_PROVIDER_API_KEY`), `AI_MODEL`, `AI_BASE_URL`
 - `META_APP_SECRET` (or `WHATSAPP_APP_SECRET`), `META_WEBHOOK_VERIFY_TOKEN` (or `WHATSAPP_VERIFY_TOKEN`)
-- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM`
+- `RESEND_API_KEY`, `EMAIL_FROM` (use a sender address on a verified Resend domain)
 
 ---
 

@@ -43,11 +43,9 @@ services:
         sync: false
       - key: META_WEBHOOK_VERIFY_TOKEN
         sync: false
-      - key: SMTP_HOST
+      - key: RESEND_API_KEY
         sync: false
-      - key: SMTP_USER
-        sync: false
-      - key: SMTP_PASS
+      - key: EMAIL_FROM
         sync: false
 
   - type: worker
@@ -69,6 +67,10 @@ services:
       - key: ENCRYPTION_KEY
         sync: false
       - key: META_APP_SECRET
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
         sync: false
       - key: WORKER_CONCURRENCY
         value: "5"

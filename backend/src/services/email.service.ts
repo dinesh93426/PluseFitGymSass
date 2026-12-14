@@ -1,4 +1,3 @@
-import nodemailer, { type Transporter } from "nodemailer";
 import { prisma } from "../config/database";
 import { env } from "../config/env";
 import { logger } from "../utils/logger";
@@ -37,6 +36,40 @@ export interface EmailService {
   }): Promise<{ delivered: boolean; messageId?: string; error?: string }>;
 }
 
+export async function sendWithResend(params: {
+  to: string;
+  subject: string;
+  html: string;
+  text?: string;
+}): Promise<string> {
+  if (!env.RESEND_API_KEY || !env.EMAIL_FROM) {
+    throw new Error("Resend is not configured");
+  }
+
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${env.RESEND_API_KEY}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      from: env.EMAIL_FROM,
+      to: params.to,
+      subject: params.subject,
+      ...(params.text !== undefined ? { text: params.text } : {}),
+      html: params.html,
+    }),
+  });
+  const result = (await response.json().catch(() => ({}))) as {
+    id?: string;
+    message?: string;
+  };
+  if (!response.ok || !result.id) {
+    throw new Error(result.message ?? `Resend API request failed with status ${response.status}`);
+  }
+  return result.id;
+}
+
 const testOutbox: OutboundEmail[] = [];
 
 export function getTestEmailOutbox(): ReadonlyArray<OutboundEmail> {
@@ -50,29 +83,10 @@ export function clearTestEmailOutbox() {
 }
 
 class ConfiguredEmailService implements EmailService {
-  private readonly smtpConfigured = Boolean(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS);
-  private transporter: Transporter | null = null;
+  private readonly resendConfigured = Boolean(env.RESEND_API_KEY && env.EMAIL_FROM);
 
   isConfigured(): boolean {
-    return this.smtpConfigured;
-  }
-
-  private getTransporter(): Transporter {
-    if (!this.transporter) {
-      this.transporter = nodemailer.createTransport({
-        host: env.SMTP_HOST,
-        port: env.SMTP_PORT,
-        secure: env.SMTP_PORT === 465,
-        auth: {
-          user: env.SMTP_USER,
-          pass: env.SMTP_PASS,
-        },
-        connectionTimeout: 10000,
-        greetingTimeout: 10000,
-        socketTimeout: 15000,
-      });
-    }
-    return this.transporter;
+    return this.resendConfigured;
   }
 
   async sendTransactionalEmail(params: {
@@ -94,8 +108,8 @@ class ConfiguredEmailService implements EmailService {
       return { delivered: true, messageId: "test-outbox" };
     }
 
-    if (!this.smtpConfigured) {
-      logger.warn("Email skipped because SMTP is not configured", { kind: params.kind });
+    if (!this.resendConfigured) {
+      logger.warn("Email skipped because Resend is not configured", { kind: params.kind });
       await prisma.emailDeliveryLog
         .create({
           data: {
@@ -104,21 +118,15 @@ class ConfiguredEmailService implements EmailService {
             kind: params.kind,
             subject: params.subject,
             status: "FAILED",
-            errorMessage: "SMTP not configured",
+            errorMessage: "Resend not configured",
           },
         })
         .catch(() => undefined);
-      return { delivered: false, error: "SMTP is not configured" };
+      return { delivered: false, error: "Resend is not configured" };
     }
 
     try {
-      const info = await this.getTransporter().sendMail({
-        from: env.EMAIL_FROM,
-        to: params.to,
-        subject: params.subject,
-        text: params.text,
-        html: params.html,
-      });
+      const messageId = await sendWithResend(params);
 
       await prisma.emailDeliveryLog
         .create({
@@ -128,16 +136,19 @@ class ConfiguredEmailService implements EmailService {
             kind: params.kind,
             subject: params.subject,
             status: "SENT",
-            providerMessageId: info.messageId,
+            providerMessageId: messageId,
             sentAt: new Date(),
           },
         })
         .catch(() => undefined);
 
-      logger.info("Transactional email sent", { kind: params.kind, messageId: info.messageId });
-      return { delivered: true, messageId: info.messageId };
+      logger.info("Transactional email sent", { kind: params.kind, messageId });
+      return { delivered: true, messageId };
     } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : "SMTP send failed";
+      const providerError = err instanceof Error ? err.message : "Resend send failed";
+      const errorMessage = env.RESEND_API_KEY
+        ? providerError.split(env.RESEND_API_KEY).join("[REDACTED]")
+        : providerError;
       logger.error("Transactional email failed", { kind: params.kind, error: errorMessage });
       await prisma.emailDeliveryLog
         .create({

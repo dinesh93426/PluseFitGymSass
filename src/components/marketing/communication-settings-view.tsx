@@ -135,14 +135,14 @@ export function CommunicationSettingsView() {
               <div className="flex items-center justify-between">
                 <CardTitle className="flex items-center gap-2 text-sm">
                   <Mail className="h-4 w-4 text-[#0B7168]" />
-                  Email Integration (Demo)
+                  Email Campaign Settings (Demo)
                 </CardTitle>
                 <Switch
                   checked={form.emailEnabledDemo}
                   onCheckedChange={(v) => setForm({ ...form, emailEnabledDemo: v })}
                 />
               </div>
-              <CardDescription>SMTP / Transactional sender identity</CardDescription>
+              <CardDescription>Campaign sender identity and preferences</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
               <div className="space-y-1">
@@ -160,7 +160,7 @@ export function CommunicationSettingsView() {
                 />
               </div>
               <p className="text-[11px] text-[#84918D]">
-                Simulated receipts & newsletters until backend SMTP is linked.
+                Verification and password-reset emails use the platform&apos;s Resend configuration. Receipts and newsletters in this screen are not wired to backend delivery.
               </p>
             </CardContent>
           </Card>

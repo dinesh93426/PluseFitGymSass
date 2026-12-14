@@ -246,7 +246,7 @@ export const platformService = {
       };
       email: {
         configured: boolean;
-        smtpHost: string | null;
+        provider: string;
         emailFrom: string;
         sent24h: number;
         failed24h: number;

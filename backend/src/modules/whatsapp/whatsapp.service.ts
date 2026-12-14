@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import {
+  CampaignStatus,
   ConsentStatus,
   Prisma,
   WhatsAppConnectionStatus,
@@ -22,11 +23,6 @@ import { AuthenticatedContext } from "../../middleware/tenantContext";
 import { recordAuditLog } from "../../services/audit.service";
 import { AppError } from "../../utils/apiResponse";
 import {
-  finalizeCreditReservation,
-  releaseCreditReservation,
-  reserveCredits,
-} from "../platform-admin/credits.service";
-import {
   decryptSecret,
   encryptSecret,
   maskSecret,
@@ -36,7 +32,9 @@ import { seedDefaultWhatsAppTemplatesForOrg } from "./whatsapp.defaults";
 import { getWhatsAppProviderAdapter } from "./whatsapp.provider";
 import {
   ConnectWhatsAppInput,
+  CreateWhatsAppCampaignInput,
   CreateWhatsAppTemplateInput,
+  ListWhatsAppCampaignsQuery,
   ListWhatsAppMessagesQuery,
   ListWhatsAppTemplatesQuery,
   SendWhatsAppMessageInput,
@@ -64,6 +62,7 @@ function serializeConnection(c: {
   tokenExpiresAt: Date | null;
   webhookConfigured: boolean;
   lastTestedAt: Date | null;
+  lastConnectedAt: Date | null;
   lastSyncedAt: Date | null;
   lastError: string | null;
   disconnectedAt: Date | null;
@@ -83,6 +82,7 @@ function serializeConnection(c: {
     tokenExpiresAt: c.tokenExpiresAt,
     webhookConfigured: c.webhookConfigured,
     lastTestedAt: c.lastTestedAt,
+    lastConnectedAt: c.lastConnectedAt,
     lastSyncedAt: c.lastSyncedAt,
     lastError: c.lastError,
     disconnectedAt: c.disconnectedAt,
@@ -98,38 +98,51 @@ function serializeConnection(c: {
 export async function connectWhatsAppAccount(
   caller: AuthenticatedContext,
   input: ConnectWhatsAppInput,
-  ipAddress?: string
+  ipAddress?: string,
+  embeddedSignup = false,
+  webhookConfigured = false
 ) {
   const provider = getWhatsAppProviderAdapter();
   let verifiedName = input.verifiedBusinessName ?? "WhatsApp Business Account";
   let displayPhone = input.displayPhoneNumber ? normalizePhone(input.displayPhoneNumber) : "";
   let status: WhatsAppConnectionStatus;
-  let lastTestedAt: Date | null = null;
-  let lastError: string | null = null;
+  let lastTestedAt: Date;
+  if (env.NODE_ENV === "production" && !embeddedSignup) {
+    throw new AppError("Manual WhatsApp credential onboarding is disabled in production. Use Meta Embedded Signup.", 403);
+  }
+  if (!input.verifyWithProvider) {
+    throw new AppError("Manual development connections must be verified with Meta before activation", 400);
+  }
 
-  if (input.verifyWithProvider) {
-    try {
-      const testRes = await provider.testConnection({
-        phoneNumberId: input.phoneNumberId,
-        accessToken: input.accessToken,
-      });
-      if (!testRes.ok) {
-        throw new AppError("Meta WhatsApp connection verification failed", 400);
-      }
-      verifiedName = testRes.verifiedName || verifiedName;
-      displayPhone = testRes.displayPhoneNumber
+  try {
+    const testRes = await provider.testConnection({
+      phoneNumberId: input.phoneNumberId,
+      accessToken: input.accessToken,
+    });
+    if (!testRes.ok || testRes.phoneNumberId !== input.phoneNumberId) {
+      throw new AppError("Meta WhatsApp connection verification failed", 400);
+    }
+    const wabaPhones = await provider.fetchPhoneNumbers({
+      wabaId: input.wabaId,
+      accessToken: input.accessToken,
+    });
+    const selectedPhone = wabaPhones.find((phone) => phone.phoneNumberId === input.phoneNumberId);
+    if (!selectedPhone) {
+      throw new AppError("The selected phone number does not belong to this WhatsApp Business Account", 400);
+    }
+    verifiedName = selectedPhone.verifiedName || testRes.verifiedName || verifiedName;
+    displayPhone = selectedPhone.displayPhoneNumber
+      ? normalizePhone(selectedPhone.displayPhoneNumber)
+      : testRes.displayPhoneNumber
         ? normalizePhone(testRes.displayPhoneNumber)
         : displayPhone;
-      status = WhatsAppConnectionStatus.CONNECTED;
-      lastTestedAt = new Date();
-    } catch (err) {
-      lastError = err instanceof Error ? err.message : "Verification error";
-      throw err instanceof AppError
-        ? err
-        : new AppError(`Failed to verify Meta WhatsApp credentials: ${lastError}`, 400);
-    }
-  } else {
     status = WhatsAppConnectionStatus.CONNECTED;
+    lastTestedAt = new Date();
+  } catch (err) {
+    const safeMessage = err instanceof Error ? err.message : "Verification error";
+    throw err instanceof AppError
+      ? err
+      : new AppError(`Failed to verify Meta WhatsApp credentials: ${safeMessage}`, 400);
   }
 
   if (!displayPhone) {
@@ -142,44 +155,54 @@ export async function connectWhatsAppAccount(
     ? maskSecret(env.META_WEBHOOK_VERIFY_TOKEN)
     : null;
 
-  const conn = await prisma.whatsAppConnection.upsert({
-    where: { organizationId: caller.organizationId },
-    create: {
-      organizationId: caller.organizationId,
-      provider: provider.providerName,
-      wabaId: input.wabaId,
-      phoneNumberId: input.phoneNumberId,
-      displayPhoneNumber: displayPhone,
-      verifiedBusinessName: verifiedName,
-      status,
-      encryptedAccessToken,
-      tokenHint,
-      tokenExpiresAt: input.tokenExpiresAt ? new Date(input.tokenExpiresAt) : null,
-      webhookConfigured: Boolean(env.META_WEBHOOK_VERIFY_TOKEN && env.META_APP_SECRET),
-      webhookVerifyHint,
-      lastTestedAt,
-      lastError,
-      connectedByUserId: caller.userId,
-      disconnectedAt: null,
-    },
-    update: {
-      provider: provider.providerName,
-      wabaId: input.wabaId,
-      phoneNumberId: input.phoneNumberId,
-      displayPhoneNumber: displayPhone,
-      verifiedBusinessName: verifiedName,
-      status,
-      encryptedAccessToken,
-      tokenHint,
-      tokenExpiresAt: input.tokenExpiresAt ? new Date(input.tokenExpiresAt) : null,
-      webhookConfigured: Boolean(env.META_WEBHOOK_VERIFY_TOKEN && env.META_APP_SECRET),
-      webhookVerifyHint,
-      lastTestedAt,
-      lastError: null,
-      connectedByUserId: caller.userId,
-      disconnectedAt: null,
-    },
-  });
+  let conn;
+  try {
+    conn = await prisma.whatsAppConnection.upsert({
+      where: { organizationId: caller.organizationId },
+      create: {
+        organizationId: caller.organizationId,
+        provider: provider.providerName,
+        wabaId: input.wabaId,
+        phoneNumberId: input.phoneNumberId,
+        displayPhoneNumber: displayPhone,
+        verifiedBusinessName: verifiedName,
+        status,
+        encryptedAccessToken,
+        tokenHint,
+        tokenExpiresAt: input.tokenExpiresAt ? new Date(input.tokenExpiresAt) : null,
+        webhookConfigured,
+        webhookVerifyHint,
+        lastTestedAt,
+        lastConnectedAt: lastTestedAt,
+        lastError: null,
+        connectedByUserId: caller.userId,
+        disconnectedAt: null,
+      },
+      update: {
+        provider: provider.providerName,
+        wabaId: input.wabaId,
+        phoneNumberId: input.phoneNumberId,
+        displayPhoneNumber: displayPhone,
+        verifiedBusinessName: verifiedName,
+        status,
+        encryptedAccessToken,
+        tokenHint,
+        tokenExpiresAt: input.tokenExpiresAt ? new Date(input.tokenExpiresAt) : null,
+        webhookConfigured,
+        webhookVerifyHint,
+        lastTestedAt,
+        lastConnectedAt: lastTestedAt,
+        lastError: null,
+        connectedByUserId: caller.userId,
+        disconnectedAt: null,
+      },
+    });
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+      throw new AppError("This WhatsApp Business Account or phone number is already connected to another organization", 409);
+    }
+    throw err;
+  }
 
   await seedDefaultWhatsAppTemplatesForOrg(caller.organizationId);
 
@@ -196,6 +219,65 @@ export async function connectWhatsAppAccount(
   return serializeConnection(conn);
 }
 
+export async function connectWhatsAppWithEmbeddedSignup(
+  caller: AuthenticatedContext,
+  input: { authorizationCode: string; wabaId: string; phoneNumberId: string; registrationPin: string },
+  ipAddress?: string
+) {
+  if (
+    env.WHATSAPP_PROVIDER !== "meta_cloud" ||
+    !env.META_EMBEDDED_SIGNUP_CONFIG_ID ||
+    !env.META_APP_ID ||
+    !env.META_APP_SECRET ||
+    !env.META_WEBHOOK_VERIFY_TOKEN
+  ) {
+    throw new AppError(
+      "Meta Embedded Signup is not configured. Set WHATSAPP_PROVIDER=meta_cloud and configure the Meta app, app secret, signup config ID, and webhook verify token.",
+      503
+    );
+  }
+  const provider = getWhatsAppProviderAdapter();
+  if (!provider.exchangeEmbeddedSignupCode) {
+    throw new AppError("The configured WhatsApp provider does not support Meta Embedded Signup", 503);
+  }
+  if (!provider.completeEmbeddedSignup) {
+    throw new AppError("The configured WhatsApp provider cannot subscribe and register the Meta account", 503);
+  }
+  const tokenResult = await provider.exchangeEmbeddedSignupCode({
+    authorizationCode: input.authorizationCode,
+  });
+  const phoneNumbers = await provider.fetchPhoneNumbers({
+    wabaId: input.wabaId,
+    accessToken: tokenResult.accessToken,
+  });
+  if (!phoneNumbers.some((phone) => phone.phoneNumberId === input.phoneNumberId)) {
+    throw new AppError("The selected phone number does not belong to the completed Meta signup", 400);
+  }
+  await provider.completeEmbeddedSignup({
+    wabaId: input.wabaId,
+    phoneNumberId: input.phoneNumberId,
+    accessToken: tokenResult.accessToken,
+    registrationPin: input.registrationPin,
+  });
+  const tokenExpiresAt = tokenResult.expiresInSeconds
+    ? new Date(Date.now() + tokenResult.expiresInSeconds * 1000)
+    : undefined;
+  return connectWhatsAppAccount(
+    caller,
+    {
+      wabaId: input.wabaId,
+      phoneNumberId: input.phoneNumberId,
+      displayPhoneNumber: phoneNumbers.find((phone) => phone.phoneNumberId === input.phoneNumberId)?.displayPhoneNumber,
+      accessToken: tokenResult.accessToken,
+      tokenExpiresAt: tokenExpiresAt?.toISOString(),
+      verifyWithProvider: true,
+    },
+    ipAddress,
+    true,
+    true
+  );
+}
+
 export async function getWhatsAppConnection(caller: AuthenticatedContext) {
   const conn = await prisma.whatsAppConnection.findUnique({
     where: { organizationId: caller.organizationId },
@@ -205,6 +287,13 @@ export async function getWhatsAppConnection(caller: AuthenticatedContext) {
       connected: false,
       status: "DISCONNECTED" as WhatsAppConnectionStatus,
       connection: null,
+      embeddedSignupConfigured: Boolean(
+        env.META_EMBEDDED_SIGNUP_CONFIG_ID &&
+            env.WHATSAPP_PROVIDER === "meta_cloud" &&
+          env.META_APP_ID &&
+          env.META_APP_SECRET &&
+          env.META_WEBHOOK_VERIFY_TOKEN
+      ),
     };
   }
   const isExpired = Boolean(conn.tokenExpiresAt && conn.tokenExpiresAt < new Date());
@@ -212,6 +301,13 @@ export async function getWhatsAppConnection(caller: AuthenticatedContext) {
     connected: conn.status === "CONNECTED" && !isExpired,
     status: isExpired ? "TOKEN_EXPIRED" : conn.status,
     connection: serializeConnection(conn),
+    embeddedSignupConfigured: Boolean(
+      env.META_EMBEDDED_SIGNUP_CONFIG_ID &&
+        env.WHATSAPP_PROVIDER === "meta_cloud" &&
+        env.META_APP_ID &&
+        env.META_APP_SECRET &&
+        env.META_WEBHOOK_VERIFY_TOKEN
+    ),
   };
 }
 
@@ -259,6 +355,9 @@ async function getActiveConnectionWithDecryptedToken(organizationId: string) {
     });
     throw new AppError("WhatsApp Business access token has expired. Please reconnect.", 401);
   }
+  if (conn.status !== "CONNECTED") {
+    throw new AppError(`WhatsApp Business connection is not active (status: ${conn.status})`, 400);
+  }
 
   const accessToken = decryptSecret(conn.encryptedAccessToken);
   return { conn, accessToken };
@@ -282,6 +381,7 @@ export async function testWhatsAppConnection(caller: AuthenticatedContext, ipAdd
           : conn.displayPhoneNumber,
         verifiedBusinessName: result.verifiedName || conn.verifiedBusinessName,
         lastTestedAt: new Date(),
+        ...(result.ok ? { lastConnectedAt: new Date() } : {}),
         lastError: result.ok ? null : "Provider verification returned false",
       },
     });
@@ -436,6 +536,9 @@ export async function assertWhatsAppCompliancePolicy(params: {
 
   if (consent?.optedOut || consent?.transactionalStatus === "OPTED_OUT") {
     throw new AppError("Recipient has opted out of WhatsApp messages", 403);
+  }
+  if (!consent || consent.transactionalStatus !== ConsentStatus.OPTED_IN) {
+    throw new AppError("WhatsApp messages require recorded customer opt-in consent", 403);
   }
 
   if (params.messageType === "TEMPLATE") {
@@ -667,6 +770,333 @@ export async function syncWhatsAppTemplatesFromProvider(
   return { syncedCount: synced.length, templateIds: synced };
 }
 
+function campaignBranchScope(caller: AuthenticatedContext, branchId?: string) {
+  if (branchId) {
+    if (!caller.allBranchesAccess && !caller.branchIds.includes(branchId)) {
+      throw new AppError("Forbidden: you do not have access to this branch", 403);
+    }
+    return { branchId };
+  }
+  return caller.allBranchesAccess ? {} : { branchId: { in: caller.branchIds } };
+}
+
+function campaignStatusCounts(
+  messages: Array<{ status: WhatsAppMessageStatus; _count: { _all: number } }>
+) {
+  const counts: Record<string, number> = {};
+  for (const row of messages) counts[row.status] = row._count._all;
+  return {
+    queued: (counts.QUEUED ?? 0) + (counts.SCHEDULED ?? 0) + (counts.SENDING ?? 0),
+    sent: counts.SENT ?? 0,
+    delivered: (counts.DELIVERED ?? 0) + (counts.READ ?? 0),
+    read: counts.READ ?? 0,
+    failed: counts.FAILED ?? 0,
+  };
+}
+
+export async function createWhatsAppCampaign(
+  caller: AuthenticatedContext,
+  input: CreateWhatsAppCampaignInput,
+  ipAddress?: string
+) {
+  if (env.NODE_ENV === "production" && !env.isRedisConfigured) {
+    throw new AppError("WhatsApp campaign delivery is unavailable because the production queue is not configured", 503);
+  }
+  if (input.branchId && !caller.allBranchesAccess && !caller.branchIds.includes(input.branchId)) {
+    throw new AppError("Forbidden: you do not have access to this branch", 403);
+  }
+
+  const existing = await prisma.whatsAppCampaign.findUnique({
+    where: {
+      organizationId_idempotencyKey: {
+        organizationId: caller.organizationId,
+        idempotencyKey: input.idempotencyKey,
+      },
+    },
+    include: { template: true },
+  });
+  if (existing) return { campaign: existing, idempotentReplay: true };
+
+  const { conn } = await getActiveConnectionWithDecryptedToken(caller.organizationId);
+  const template = await prisma.whatsAppTemplate.findFirst({
+    where: {
+      id: input.templateId,
+      organizationId: caller.organizationId,
+      connectionId: conn.id,
+      approvalStatus: WhatsAppTemplateStatus.APPROVED,
+    },
+  });
+  if (!template) {
+    throw new AppError("Choose an approved WhatsApp template belonging to your connected Meta account", 400);
+  }
+
+  const now = new Date();
+  const renewalLimit = new Date(now.getTime() + input.renewalWithinDays * 86400000);
+  const inactiveBefore = new Date(now.getTime() - input.inactiveDays * 86400000);
+  const scope = campaignBranchScope(caller, input.branchId);
+  let memberIds: string[];
+
+  if (input.audienceType === "SELECTED_MEMBERS") {
+    const selected = await prisma.member.findMany({
+      where: {
+        organizationId: caller.organizationId,
+        deletedAt: null,
+        id: { in: input.memberIds },
+        ...scope,
+      },
+      select: { id: true },
+    });
+    if (selected.length !== new Set(input.memberIds).size) {
+      throw new AppError("One or more selected members are outside your organization or branch access", 404);
+    }
+    memberIds = selected.map((member) => member.id);
+  } else if (input.audienceType === "EXPIRED_MEMBERSHIPS") {
+    const memberships = await prisma.membership.findMany({
+      where: {
+        organizationId: caller.organizationId,
+        ...scope,
+        OR: [{ status: "EXPIRED" }, { endDate: { lt: now }, status: { not: "CANCELLED" } }],
+      },
+      select: { memberId: true },
+      distinct: ["memberId"],
+    });
+    memberIds = memberships.map((membership) => membership.memberId);
+  } else if (input.audienceType === "UPCOMING_RENEWALS") {
+    const memberships = await prisma.membership.findMany({
+      where: {
+        organizationId: caller.organizationId,
+        ...scope,
+        status: "ACTIVE",
+        endDate: { gte: now, lte: renewalLimit },
+      },
+      select: { memberId: true },
+      distinct: ["memberId"],
+    });
+    memberIds = memberships.map((membership) => membership.memberId);
+  } else if (input.audienceType === "INACTIVE_MEMBERS") {
+    const members = await prisma.member.findMany({
+      where: {
+        organizationId: caller.organizationId,
+        deletedAt: null,
+        ...scope,
+        OR: [
+          { status: "INACTIVE" },
+          { lastVisitAt: { lte: inactiveBefore } },
+          { lastVisitAt: null, joinDate: { lte: inactiveBefore } },
+        ],
+      },
+      select: { id: true },
+    });
+    memberIds = members.map((member) => member.id);
+  } else {
+    const members = await prisma.member.findMany({
+      where: {
+        organizationId: caller.organizationId,
+        deletedAt: null,
+        status: "ACTIVE",
+        ...scope,
+      },
+      select: { id: true },
+    });
+    memberIds = members.map((member) => member.id);
+  }
+
+  const members = await prisma.member.findMany({
+    where: {
+      organizationId: caller.organizationId,
+      deletedAt: null,
+      id: { in: memberIds },
+      phone: { not: "" },
+      ...scope,
+    },
+    include: {
+      memberships: {
+        where: { status: { in: ["ACTIVE", "EXPIRED"] } },
+        orderBy: { endDate: "desc" },
+        take: 1,
+        include: { membershipPlan: { select: { name: true } } },
+      },
+    },
+  });
+  if (members.length === 0) throw new AppError("No matching members were found for this campaign", 400);
+
+  const phoneNumbers = members.map((member) => normalizePhone(member.phone));
+  const consents = await prisma.whatsAppConsent.findMany({
+    where: { organizationId: caller.organizationId, phone: { in: phoneNumbers } },
+    select: { phone: true, optedOut: true, transactionalStatus: true, promotionalStatus: true },
+  });
+  const consentByPhone = new Map(consents.map((consent) => [consent.phone, consent]));
+  const eligibleMembers = members.filter((member) => {
+    const consent = consentByPhone.get(normalizePhone(member.phone));
+    if (!consent || consent.optedOut || consent.transactionalStatus !== ConsentStatus.OPTED_IN) return false;
+    return template.category !== WhatsAppTemplateCategory.MARKETING ||
+      consent.promotionalStatus === ConsentStatus.OPTED_IN;
+  });
+  if (eligibleMembers.length === 0) {
+    throw new AppError("No members match the campaign audience and recorded WhatsApp consent requirements", 400);
+  }
+
+  const scheduledAt = input.scheduledFor ? new Date(input.scheduledFor) : now;
+  const status: CampaignStatus = scheduledAt.getTime() > now.getTime() ? "SCHEDULED" : "RUNNING";
+  let campaign;
+  try {
+    campaign = await prisma.whatsAppCampaign.create({
+      data: {
+        organizationId: caller.organizationId,
+        connectionId: conn.id,
+        templateId: template.id,
+        branchId: input.branchId ?? null,
+        name: input.name,
+        description: input.description ?? null,
+        audienceType: input.audienceType,
+        audienceFilter: {
+          renewalWithinDays: input.renewalWithinDays,
+          inactiveDays: input.inactiveDays,
+          branchId: input.branchId ?? null,
+        },
+        status,
+        scheduledAt,
+        audienceSize: eligibleMembers.length,
+        idempotencyKey: input.idempotencyKey,
+        createdByUserId: caller.userId,
+      },
+      include: { template: true },
+    });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      const replay = await prisma.whatsAppCampaign.findUnique({
+        where: {
+          organizationId_idempotencyKey: {
+            organizationId: caller.organizationId,
+            idempotencyKey: input.idempotencyKey,
+          },
+        },
+        include: { template: true },
+      });
+      if (replay) return { campaign: replay, idempotentReplay: true };
+    }
+    throw error;
+  }
+
+  const organization = await prisma.organization.findUniqueOrThrow({
+    where: { id: caller.organizationId },
+    select: { name: true, phone: true, locale: true },
+  });
+  const queued: string[] = [];
+  for (let offset = 0; offset < eligibleMembers.length; offset += 10) {
+    const batch = eligibleMembers.slice(offset, offset + 10);
+    const results = await Promise.all(batch.map(async (member) => {
+      const membership = member.memberships[0];
+      const firstName = member.firstName ?? member.fullName.split(/\s+/)[0] ?? member.fullName;
+      const values: Record<string, string> = {
+        member_name: member.fullName,
+        first_name: firstName,
+        gym_name: organization.name,
+        gym_phone: organization.phone,
+        membership_plan: membership?.membershipPlan.name ?? "",
+        expiry_date: membership?.endDate.toLocaleDateString(organization.locale) ?? "",
+      };
+      const result = await queueWhatsAppMessage(
+        caller,
+        {
+          memberId: member.id,
+          branchId: member.branchId,
+          messageType: "TEMPLATE",
+          templateId: template.id,
+          language: template.language,
+          templateParameters: template.variables.map((variable) => values[variable] ?? ""),
+          scheduledFor: scheduledAt.toISOString(),
+          idempotencyKey: `cmp:${campaign.id}:${member.id}`,
+        },
+        undefined,
+        {
+          campaignId: campaign.id,
+          dedupKey: `wa-campaign:${campaign.id}:${member.id}`,
+        }
+      );
+      return result.message.id;
+    }));
+    queued.push(...results);
+  }
+
+  await recordAuditLog({
+    organizationId: caller.organizationId,
+    actorUserId: caller.userId,
+    action: "WHATSAPP_CAMPAIGN_QUEUED",
+    targetType: "WhatsAppCampaign",
+    targetId: campaign.id,
+    metadata: {
+      audienceSize: eligibleMembers.length,
+      status,
+      templateId: template.id,
+      queuedCount: queued.length,
+    },
+    ipAddress,
+  });
+
+  return {
+    campaign: { ...campaign, queuedCount: queued.length },
+    idempotentReplay: false,
+    usage: { queued: queued.length, delivered: 0, read: 0, failed: 0, estimatedMetaCost: null },
+  };
+}
+
+export async function listWhatsAppCampaigns(
+  caller: AuthenticatedContext,
+  query: ListWhatsAppCampaignsQuery
+) {
+  const where: Prisma.WhatsAppCampaignWhereInput = {
+    organizationId: caller.organizationId,
+    ...(query.status ? { status: query.status } : {}),
+    ...(caller.allBranchesAccess
+      ? {}
+      : {
+          OR: [
+            { branchId: { in: caller.branchIds } },
+            { branchId: null, createdByUserId: caller.userId },
+          ],
+        }),
+  };
+  const [total, items] = await Promise.all([
+    prisma.whatsAppCampaign.count({ where }),
+    prisma.whatsAppCampaign.findMany({
+      where,
+      include: { template: { select: { id: true, name: true, displayName: true, category: true } } },
+      orderBy: { createdAt: "desc" },
+      skip: (query.page - 1) * query.limit,
+      take: query.limit,
+    }),
+  ]);
+  const grouped = items.length
+    ? await prisma.whatsAppMessage.groupBy({
+        by: ["campaignId", "status"],
+        where: {
+          organizationId: caller.organizationId,
+          campaignId: { in: items.map((item) => item.id) },
+          direction: "OUTBOUND",
+        },
+        _count: { _all: true },
+      })
+    : [];
+  return {
+    items: items.map((campaign) => ({
+      ...campaign,
+      progress: campaignStatusCounts(
+        grouped
+          .filter((row) => row.campaignId === campaign.id)
+          .map(({ status, _count }) => ({ status, _count }))
+      ),
+      estimatedMetaCost: null,
+    })),
+    pagination: {
+      page: query.page,
+      limit: query.limit,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / query.limit)),
+    },
+  };
+}
+
 // -----------------------------------------------------------------------------
 // MESSAGE QUEUING, DELIVERY & STATS
 // -----------------------------------------------------------------------------
@@ -677,6 +1107,7 @@ export async function queueWhatsAppMessage(
   ipAddress?: string,
   internalContext?: {
     automationExecutionId?: string;
+    campaignId?: string;
     dedupKey?: string;
   }
 ) {
@@ -755,14 +1186,6 @@ export async function queueWhatsAppMessage(
   const initialStatus: WhatsAppMessageStatus =
     delayMs > 0 ? WhatsAppMessageStatus.SCHEDULED : WhatsAppMessageStatus.QUEUED;
   const messageId = crypto.randomUUID();
-  const creditReservation = await reserveCredits({
-    organizationId: caller.organizationId,
-    featureCode: "WHATSAPP_MESSAGE",
-    usageUnits: 1,
-    idempotencyKey: `whatsapp-message:${messageId}`,
-    expiresAt: new Date(scheduledFor.getTime() + 7 * 86400000),
-  });
-
   let message: Awaited<ReturnType<typeof prisma.whatsAppMessage.create>>;
   let job: Awaited<ReturnType<typeof enqueueBackgroundJob>>;
   try {
@@ -772,6 +1195,7 @@ export async function queueWhatsAppMessage(
         organizationId: caller.organizationId,
         branchId: resolvedBranchId,
         connectionId: conn.id,
+        campaignId: internalContext?.campaignId ?? null,
         templateId: template?.id ?? null,
         automationExecutionId: internalContext?.automationExecutionId ?? null,
         memberId: input.memberId ?? null,
@@ -808,15 +1232,17 @@ export async function queueWhatsAppMessage(
       backoffDelayMs: 60000,
     });
   } catch (err) {
-    if (creditReservation.reservationId) {
-      try {
-        await releaseCreditReservation(caller.organizationId, creditReservation.idempotencyKey);
-      } catch {
-        throw new AppError(
-          "WhatsApp message could not be queued and its reserved credits could not be released. Contact FitBoat support.",
-          500
-        );
-      }
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+      const replay = await prisma.whatsAppMessage.findFirst({
+        where: {
+          organizationId: caller.organizationId,
+          OR: [
+            ...(input.idempotencyKey ? [{ idempotencyKey: input.idempotencyKey }] : []),
+            ...(internalContext?.dedupKey ? [{ dedupKey: internalContext.dedupKey }] : []),
+          ],
+        },
+      });
+      if (replay) return { message: replay, idempotentReplay: true };
     }
     throw err;
   }
@@ -861,12 +1287,6 @@ export async function processWhatsAppDeliveryJob(
     return { status: WhatsAppMessageStatus.CANCELLED, skippedReason: "MESSAGE_NOT_FOUND" };
   }
   if (msg.status === "SENT" || msg.status === "DELIVERED" || msg.status === "READ" || msg.status === "CANCELLED") {
-    if (
-      msg.direction === WhatsAppMessageDirection.OUTBOUND &&
-      (msg.status === "SENT" || msg.status === "DELIVERED" || msg.status === "READ")
-    ) {
-      await finalizeCreditReservation(msg.organizationId, `whatsapp-message:${msg.id}`);
-    }
     if (jobRecordId) await markJobCompleted(jobRecordId, { alreadyProcessed: msg.status });
     return { status: msg.status, metaMessageId: msg.metaMessageId ?? undefined };
   }
@@ -923,8 +1343,6 @@ export async function processWhatsAppDeliveryJob(
       },
     });
 
-    await finalizeCreditReservation(msg.organizationId, `whatsapp-message:${msg.id}`);
-
     if (jobRecordId) {
       await markJobCompleted(jobRecordId, { metaMessageId: result.metaMessageId });
     }
@@ -940,7 +1358,6 @@ export async function processWhatsAppDeliveryJob(
     const isPolicyRejection = err instanceof AppError && (err.statusCode === 403 || err.statusCode === 400);
 
     if (isPolicyRejection) {
-      await releaseCreditReservation(msg.organizationId, `whatsapp-message:${msg.id}`);
       await prisma.whatsAppMessage.update({
         where: { id: msg.id },
         data: {
@@ -969,10 +1386,6 @@ export async function processWhatsAppDeliveryJob(
         errorMessage: errMsg.slice(0, 500),
       },
     });
-
-    if (!updatedRetry.willRetry) {
-      await releaseCreditReservation(msg.organizationId, `whatsapp-message:${msg.id}`);
-    }
 
     throw err;
   }
@@ -1150,6 +1563,7 @@ export async function processMetaWhatsAppWebhook(params: {
   let firstPhoneNumberId: string | null = null;
   let firstWabaId: string | null = null;
   let firstMetaMessageId: string | null = null;
+  const tenantConnections = new Map<string, { phoneNumberId: string | null; wabaId: string | null }>();
   let processedStatuses = 0;
   let processedInbound = 0;
 
@@ -1168,12 +1582,19 @@ export async function processMetaWhatsAppWebhook(params: {
         typeof metadata.phone_number_id === "string" ? metadata.phone_number_id : null;
       if (!firstPhoneNumberId && phoneNumberId) firstPhoneNumberId = phoneNumberId;
 
-      const conn = phoneNumberId
+      const conn = phoneNumberId || wabaId
         ? await prisma.whatsAppConnection.findFirst({
-            where: { phoneNumberId, status: { not: "DISCONNECTED" } },
+            where: {
+              ...(phoneNumberId ? { phoneNumberId } : {}),
+              ...(wabaId ? { wabaId } : {}),
+              status: { not: "DISCONNECTED" },
+            },
           })
         : null;
-      if (conn && !firstOrgId) firstOrgId = conn.organizationId;
+      if (conn) {
+        firstOrgId ??= conn.organizationId;
+        tenantConnections.set(conn.organizationId, { phoneNumberId, wabaId });
+      }
 
       // 1. Delivery Status Updates
       const statuses = Array.isArray(value.statuses)
@@ -1298,21 +1719,79 @@ export async function processMetaWhatsAppWebhook(params: {
     }
   }
 
+  const sanitizedPayload = {
+    object: params.payload.object,
+    entry: entries.map((entry) => ({
+      id: entry.id,
+      changes: (Array.isArray(entry.changes) ? entry.changes : []).map((change) => {
+        const value = (change.value as Record<string, unknown> | undefined) ?? {};
+        const metadata = (value.metadata as Record<string, unknown> | undefined) ?? {};
+        return {
+          field: change.field,
+          value: {
+            metadata: { phone_number_id: metadata.phone_number_id },
+            statuses: (Array.isArray(value.statuses) ? value.statuses : []).map((item) => {
+              const status = item as Record<string, unknown>;
+              const errors = Array.isArray(status.errors) ? status.errors : [];
+              return {
+                id: status.id,
+                status: status.status,
+                timestamp: status.timestamp,
+                errors: errors.map((error) => ({
+                  code: (error as Record<string, unknown>).code,
+                })),
+              };
+            }),
+            messages: (Array.isArray(value.messages) ? value.messages : []).map((item) => {
+              const message = item as Record<string, unknown>;
+              return { id: message.id, type: message.type, timestamp: message.timestamp };
+            }),
+          },
+        };
+      }),
+    })),
+  } as Prisma.InputJsonValue;
+  const eventType = entries.some((entry) =>
+    (Array.isArray(entry.changes) ? entry.changes : []).some(
+      (change) => (change as Record<string, unknown>).field === "account_update"
+    )
+  )
+    ? "ACCOUNT_UPDATE"
+    : processedInbound > 0
+      ? "INBOUND_MESSAGE"
+      : "MESSAGE_STATUS";
+
   let webhookEvent;
   try {
     webhookEvent = await prisma.whatsAppWebhookEvent.create({
       data: {
-        organizationId: firstOrgId,
+        organizationId: tenantConnections.size === 1 ? firstOrgId : null,
         eventKey,
         provider: "META_CLOUD",
-        eventType: processedInbound > 0 ? "INBOUND_MESSAGE" : "MESSAGE_STATUS",
+        eventType,
         phoneNumberId: firstPhoneNumberId,
         wabaId: firstWabaId,
         metaMessageId: firstMetaMessageId,
-        payloadJson: params.payload as Prisma.InputJsonValue,
+        payloadJson: sanitizedPayload,
         processingStatus: "PROCESSED",
       },
     });
+    if (tenantConnections.size > 1) {
+      await prisma.whatsAppWebhookEvent.createMany({
+        data: Array.from(tenantConnections, ([organizationId, identifiers]) => ({
+          organizationId,
+          eventKey: `${eventKey}:${organizationId}`,
+          provider: "META_CLOUD",
+          eventType,
+          phoneNumberId: identifiers.phoneNumberId,
+          wabaId: identifiers.wabaId,
+          metaMessageId: firstMetaMessageId,
+          payloadJson: sanitizedPayload,
+          processingStatus: "PROCESSED",
+        })),
+        skipDuplicates: true,
+      });
+    }
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
       return { received: true, deduplicated: true, eventId: null };

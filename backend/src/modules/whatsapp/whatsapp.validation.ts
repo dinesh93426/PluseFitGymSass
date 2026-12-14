@@ -27,6 +27,13 @@ export const connectWhatsAppSchema = z.object({
   verifyWithProvider: z.boolean().default(true),
 });
 
+export const embeddedSignupSchema = z.object({
+  authorizationCode: z.string().trim().min(20).max(4096),
+  wabaId: z.string().trim().min(5).max(80),
+  phoneNumberId: z.string().trim().min(5).max(80),
+  registrationPin: z.string().regex(/^\d{6}$/, "WhatsApp Cloud API PIN must be six digits"),
+});
+
 export const sendWhatsAppMessageSchema = z
   .object({
     branchId: z.string().uuid().optional(),
@@ -126,6 +133,38 @@ export const listWhatsAppTemplatesQuerySchema = z.object({
   q: z.string().trim().max(120).optional(),
 });
 
+export const createWhatsAppCampaignSchema = z.object({
+  name: z.string().trim().min(2).max(160),
+  description: z.string().trim().max(1000).optional(),
+  templateId: z.string().uuid(),
+  audienceType: z.enum([
+    "ACTIVE_MEMBERS",
+    "EXPIRED_MEMBERSHIPS",
+    "UPCOMING_RENEWALS",
+    "INACTIVE_MEMBERS",
+    "SELECTED_MEMBERS",
+  ]),
+  memberIds: z.array(z.string().uuid()).max(1000).default([]),
+  branchId: z.string().uuid().optional(),
+  renewalWithinDays: z.coerce.number().int().min(1).max(90).default(14),
+  inactiveDays: z.coerce.number().int().min(1).max(365).default(30),
+  scheduledFor: z
+    .string()
+    .trim()
+    .refine((value) => !Number.isNaN(Date.parse(value)), { message: "Invalid scheduledFor timestamp" })
+    .optional(),
+  idempotencyKey: z.string().trim().min(4).max(120),
+}).refine(
+  (value) => value.audienceType !== "SELECTED_MEMBERS" || value.memberIds.length > 0,
+  { message: "Choose at least one member for a selected-member campaign", path: ["memberIds"] }
+);
+
+export const listWhatsAppCampaignsQuerySchema = z.object({
+  status: z.enum(["DRAFT", "SCHEDULED", "RUNNING", "COMPLETED", "PAUSED", "FAILED"]).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+
 export type ConnectWhatsAppInput = z.infer<typeof connectWhatsAppSchema>;
 export type SendWhatsAppMessageInput = z.infer<typeof sendWhatsAppMessageSchema>;
 export type ListWhatsAppMessagesQuery = z.infer<typeof listWhatsAppMessagesQuerySchema>;
@@ -133,3 +172,5 @@ export type UpsertWhatsAppConsentInput = z.infer<typeof upsertWhatsAppConsentSch
 export type CreateWhatsAppTemplateInput = z.infer<typeof createWhatsAppTemplateSchema>;
 export type UpdateWhatsAppTemplateInput = z.infer<typeof updateWhatsAppTemplateSchema>;
 export type ListWhatsAppTemplatesQuery = z.infer<typeof listWhatsAppTemplatesQuerySchema>;
+export type CreateWhatsAppCampaignInput = z.infer<typeof createWhatsAppCampaignSchema>;
+export type ListWhatsAppCampaignsQuery = z.infer<typeof listWhatsAppCampaignsQuerySchema>;

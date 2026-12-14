@@ -98,34 +98,42 @@ let server: http.Server;
 const runId = `${Date.now()}${Math.floor(Math.random() * 900 + 100)}`;
 
 let orgAId = "";
+let orgBId = "";
 let orgABranch1Id = "";
+let orgBBranchId = "";
 let orgAOwnerToken = "";
 let orgBOwnerToken = "";
 let orgATrainerToken = "";
 
 let memberId = "";
 let memberPhone = "";
+let orgBMemberId = "";
+let orgBMemberPhone = "";
 let planId = "";
 
 // Captured queue dispatches & Meta mock state
 const enqueuedJobs: Array<{ input: EnqueueJobInput; result: JobDispatchResult }> = [];
 let shouldFailNextProviderSend = false;
 let providerSendCounter = 0;
+const sentPhoneNumberIds: string[] = [];
 
 const TEST_META_APP_SECRET = "test_meta_app_secret_key_for_hmac_verification_32";
 const TEST_VERIFY_TOKEN = "pulsefit_meta_verify_token_test";
 const PHONE_NUMBER_ID_A = `100555${runId.slice(-6)}`;
 const WABA_ID_A = `200777${runId.slice(-6)}`;
+const PHONE_NUMBER_ID_B = `300888${runId.slice(-6)}`;
+const WABA_ID_B = `400999${runId.slice(-6)}`;
 
 const mockMetaProvider: WhatsAppProviderAdapter = {
   providerName: "META_CLOUD",
   async fetchPhoneNumbers(input) {
     assert.ok(input.accessToken.length > 10);
+    const isOrgB = input.wabaId === WABA_ID_B;
     return [
       {
-        phoneNumberId: PHONE_NUMBER_ID_A,
-        displayPhoneNumber: "+91 98800 55443",
-        verifiedName: "PulseFit Test Studio",
+        phoneNumberId: isOrgB ? PHONE_NUMBER_ID_B : PHONE_NUMBER_ID_A,
+        displayPhoneNumber: isOrgB ? "+91 97700 66221" : "+91 98800 55443",
+        verifiedName: isOrgB ? "PulseFit Test Studio B" : "PulseFit Test Studio A",
         qualityRating: "GREEN",
         status: "VERIFIED",
       },
@@ -135,11 +143,12 @@ const mockMetaProvider: WhatsAppProviderAdapter = {
     if (input.accessToken === "BAD_TOKEN_1234567890") {
       throw new Error("Invalid OAuth access token");
     }
+    const isOrgB = input.phoneNumberId === PHONE_NUMBER_ID_B;
     return {
       ok: true,
       phoneNumberId: input.phoneNumberId,
-      displayPhoneNumber: "+91 98800 55443",
-      verifiedName: "PulseFit Test Studio",
+      displayPhoneNumber: isOrgB ? "+91 97700 66221" : "+91 98800 55443",
+      verifiedName: isOrgB ? "PulseFit Test Studio B" : "PulseFit Test Studio A",
       qualityRating: "GREEN",
     };
   },
@@ -149,6 +158,7 @@ const mockMetaProvider: WhatsAppProviderAdapter = {
       throw new Error("Transient Meta Graph 503 timeout");
     }
     providerSendCounter += 1;
+    sentPhoneNumberIds.push(input.phoneNumberId);
     return {
       metaMessageId: `wamid.HBgL${runId}_${providerSendCounter}`,
       status: "SENT",
@@ -329,10 +339,26 @@ before(async () => {
     },
   });
   assert.equal(regB.status, 201);
+  const bData = regB.body.data as { organization: { id: string }; branch: { id: string } };
+  orgBId = bData.organization.id;
+  orgBBranchId = bData.branch.id;
   const loginB = await apiRequest(server, "POST", "/api/v1/auth/login", {
     body: { email: emailB, password: "StrongPassword1" },
   });
   orgBOwnerToken = (loginB.body.data as { accessToken: string }).accessToken;
+  orgBMemberPhone = `+9197700${runId.slice(-5).padStart(5, "0")}`;
+  const memberBRes = await apiRequest(server, "POST", "/api/v1/members", {
+    token: orgBOwnerToken,
+    body: {
+      branchId: orgBBranchId,
+      fullName: "Mira Shah",
+      phone: orgBMemberPhone,
+      email: `mira.${runId}@example.com`,
+      gender: "FEMALE",
+    },
+  });
+  assert.equal(memberBRes.status, 201);
+  orgBMemberId = (memberBRes.body.data as { id: string }).id;
 });
 
 after(async () => {
@@ -364,6 +390,7 @@ test("Unit: AES-256-GCM credential encryption, Meta HMAC-SHA256 verification & e
 });
 
 let approvedRenewalTplId = "";
+let approvedRenewalTplBId = "";
 let approvedBdayTplId = "";
 let approvedFollowUpTplId = "";
 let queuedMsgId = "";
@@ -399,6 +426,24 @@ test("WhatsApp Connection & Templates: encrypts tokens, redacts responses, valid
   assert.notEqual(dbConn.encryptedAccessToken, rawAccessToken);
   assert.equal(decryptSecret(dbConn.encryptedAccessToken), rawAccessToken);
 
+  const rawAccessTokenB = `EAAB_MOCK_META_TOKEN_B_${runId}`;
+  const connBRes = await apiRequest(server, "POST", "/api/v1/whatsapp/connect", {
+    token: orgBOwnerToken,
+    body: {
+      wabaId: WABA_ID_B,
+      phoneNumberId: PHONE_NUMBER_ID_B,
+      accessToken: rawAccessTokenB,
+      tokenExpiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+    },
+  });
+  assert.equal(connBRes.status, 201);
+  assert.equal(connBRes.rawText.includes(rawAccessTokenB), false);
+  const dbConnB = await prisma.whatsAppConnection.findUniqueOrThrow({
+    where: { organizationId: orgBId },
+  });
+  assert.notEqual(dbConnB.encryptedAccessToken, rawAccessTokenB);
+  assert.equal(decryptSecret(dbConnB.encryptedAccessToken), rawAccessTokenB);
+
   // Get connection, test connection, list phone numbers
   const getConn = await apiRequest(server, "GET", "/api/v1/whatsapp/connection", { token: orgAOwnerToken });
   assert.equal(getConn.status, 200);
@@ -413,9 +458,13 @@ test("WhatsApp Connection & Templates: encrypts tokens, redacts responses, valid
   assert.equal(numsRes.status, 200);
   assert.equal((numsRes.body.data as { phoneNumbers: unknown[] }).phoneNumbers.length, 1);
 
-  // Org B still sees disconnected -> tenant isolation
+  // Each organization sees only its own connection.
   const orgBConn = await apiRequest(server, "GET", "/api/v1/whatsapp/connection", { token: orgBOwnerToken });
-  assert.equal((orgBConn.body.data as { connected: boolean }).connected, false);
+  assert.equal((orgBConn.body.data as { connected: boolean }).connected, true);
+  assert.equal(
+    (orgBConn.body.data as { connection: { phoneNumberId: string } }).connection.phoneNumberId,
+    PHONE_NUMBER_ID_B
+  );
 
   // Seeded default templates must start as DRAFT (not auto-approved)
   const listBeforeSync = await apiRequest(server, "GET", "/api/v1/whatsapp/templates", { token: orgAOwnerToken });
@@ -450,6 +499,30 @@ test("WhatsApp Connection & Templates: encrypts tokens, redacts responses, valid
     templatesAfter.find((t) => t.id === approvedRenewalTplId)!.approvalStatus,
     "APPROVED"
   );
+
+  const crossTenantTemplate = await apiRequest(
+    server,
+    "GET",
+    `/api/v1/whatsapp/templates/${approvedRenewalTplId}`,
+    { token: orgBOwnerToken }
+  );
+  assert.equal(crossTenantTemplate.status, 404);
+  await apiRequest(server, "POST", "/api/v1/whatsapp/templates/sync", { token: orgBOwnerToken });
+  const templatesB = await apiRequest(server, "GET", "/api/v1/whatsapp/templates", {
+    token: orgBOwnerToken,
+  });
+  approvedRenewalTplBId = (
+    templatesB.body.data as Array<{ id: string; name: string; approvalStatus: string }>
+  ).find((template) => template.name === "gym_membership_renewal_reminder")!.id;
+  await apiRequest(server, "POST", "/api/v1/whatsapp/consent", {
+    token: orgBOwnerToken,
+    body: {
+      memberId: orgBMemberId,
+      transactionalStatus: "OPTED_IN",
+      promotionalStatus: "OPTED_IN",
+      optInSource: "MEMBER_PORTAL",
+    },
+  });
 });
 
 test("WhatsApp Policy, Queueing, Retries & Delayed Scheduling: enforces consent, idempotency & backoff", async () => {
@@ -530,6 +603,113 @@ test("WhatsApp Policy, Queueing, Retries & Delayed Scheduling: enforces consent,
   assert.equal(retryDeliver.status, "SENT");
   assert.ok(retryDeliver.metaMessageId);
   sentMetaMessageId = retryDeliver.metaMessageId!;
+});
+
+test("WhatsApp campaigns: both gyms send from separate WABAs and cannot read each other's data", async () => {
+  const campaignAResponse = await apiRequest(server, "POST", "/api/v1/whatsapp/campaigns", {
+    token: orgAOwnerToken,
+    body: {
+      name: "Gym A renewals",
+      templateId: approvedRenewalTplId,
+      audienceType: "SELECTED_MEMBERS",
+      memberIds: [memberId],
+      idempotencyKey: `campaign-a-${runId}`,
+    },
+  });
+  assert.equal(campaignAResponse.status, 202);
+  const campaignAId = (campaignAResponse.body.data as { campaign: { id: string } }).campaign.id;
+  const campaignAMessage = await prisma.whatsAppMessage.findFirstOrThrow({
+    where: { organizationId: orgAId, campaignId: campaignAId },
+  });
+  await processWhatsAppDeliveryJob(campaignAMessage.id);
+  assert.equal(sentPhoneNumberIds.at(-1), PHONE_NUMBER_ID_A);
+
+  const campaignBResponse = await apiRequest(server, "POST", "/api/v1/whatsapp/campaigns", {
+    token: orgBOwnerToken,
+    body: {
+      name: "Gym B renewals",
+      templateId: approvedRenewalTplBId,
+      audienceType: "SELECTED_MEMBERS",
+      memberIds: [orgBMemberId],
+      idempotencyKey: `campaign-b-${runId}`,
+    },
+  });
+  assert.equal(campaignBResponse.status, 202);
+  const campaignBId = (campaignBResponse.body.data as { campaign: { id: string } }).campaign.id;
+  const campaignBMessage = await prisma.whatsAppMessage.findFirstOrThrow({
+    where: { organizationId: orgBId, campaignId: campaignBId },
+  });
+  await processWhatsAppDeliveryJob(campaignBMessage.id);
+  assert.equal(sentPhoneNumberIds.at(-1), PHONE_NUMBER_ID_B);
+
+  const listA = await apiRequest(server, "GET", "/api/v1/whatsapp/campaigns", {
+    token: orgAOwnerToken,
+  });
+  const listB = await apiRequest(server, "GET", "/api/v1/whatsapp/campaigns", {
+    token: orgBOwnerToken,
+  });
+  assert.equal(
+    (listA.body.data as { items: Array<{ id: string }> }).items.some((item) => item.id === campaignBId),
+    false
+  );
+  assert.equal(
+    (listB.body.data as { items: Array<{ id: string }> }).items.some((item) => item.id === campaignAId),
+    false
+  );
+
+  const crossTenantMessage = await apiRequest(
+    server,
+    "GET",
+    `/api/v1/whatsapp/messages/${campaignBMessage.id}`,
+    { token: orgAOwnerToken }
+  );
+  assert.equal(crossTenantMessage.status, 404);
+  const crossTenantMemberSend = await apiRequest(server, "POST", "/api/v1/whatsapp/messages/send", {
+    token: orgBOwnerToken,
+    body: {
+      memberId,
+      templateId: approvedRenewalTplBId,
+      messageType: "TEMPLATE",
+    },
+  });
+  assert.equal(crossTenantMemberSend.status, 404);
+
+  const webhookPayload = JSON.stringify({
+    object: "whatsapp_business_account",
+    entry: [
+      {
+        id: WABA_ID_B,
+        changes: [
+          {
+            field: "messages",
+            value: {
+              metadata: { phone_number_id: PHONE_NUMBER_ID_B },
+              statuses: [{ id: campaignBMessage.metaMessageId, status: "delivered" }],
+            },
+          },
+        ],
+      },
+    ],
+  });
+  const webhookSignature = computeMetaWebhookSignature(
+    Buffer.from(webhookPayload, "utf8"),
+    TEST_META_APP_SECRET
+  );
+  const webhookRes = await apiRequest(server, "POST", "/api/v1/webhooks/whatsapp", {
+    rawBody: webhookPayload,
+    headers: {
+      "x-hub-signature-256": webhookSignature,
+      "Content-Type": "application/json",
+    },
+  });
+  assert.equal(webhookRes.status, 200);
+  const eventId = (webhookRes.body.data as { eventId: string }).eventId;
+  const tenantEvent = await prisma.whatsAppWebhookEvent.findUniqueOrThrow({ where: { id: eventId } });
+  assert.equal(tenantEvent.organizationId, orgBId);
+  const serializedEvent = JSON.stringify(tenantEvent.payloadJson);
+  assert.ok(serializedEvent.includes(PHONE_NUMBER_ID_B));
+  assert.equal(serializedEvent.includes(orgBMemberPhone), false);
+  assert.equal(serializedEvent.includes("renewal"), false);
 });
 
 test("WhatsApp Webhooks: challenge, signature validation, status updates, idempotency & STOP opt-out", async () => {
