@@ -71,7 +71,9 @@ export default function DashboardClient() {
         if (!cancelled) setBackendOverview(data);
       })
       .catch(() => {
-        // Fallback smoothly to hydrated store metrics if analytics permission is restricted
+        if (!cancelled) {
+          toast.error("Live dashboard analytics could not be loaded. Showing synced data instead.");
+        }
       })
       .finally(() => {
         if (!cancelled) setIsRefreshing(false);
@@ -94,20 +96,34 @@ export default function DashboardClient() {
 
   const revOverview = (backendOverview?.revenue as Record<string, unknown> | undefined) ?? {};
   const revComparisons = (revOverview.comparisons as Record<string, unknown> | undefined) ?? {};
-  const memOverview = (backendOverview?.memberships as Record<string, unknown> | undefined) ?? {};
+  const retentionOverview = (backendOverview?.retention as Record<string, unknown> | undefined) ?? {};
   const attOverview = (backendOverview?.attendance as Record<string, unknown> | undefined) ?? {};
   const leadOverview = (backendOverview?.leads as Record<string, unknown> | undefined) ?? {};
 
+  const now = new Date();
+  const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  const sevenDaysAgo = new Date(now);
+  sevenDaysAgo.setDate(now.getDate() - 6);
+  const sevenDaysAgoKey = `${sevenDaysAgo.getFullYear()}-${String(sevenDaysAgo.getMonth() + 1).padStart(2, "0")}-${String(sevenDaysAgo.getDate()).padStart(2, "0")}`;
+  const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+
   const activeMembersCount = Number(
-    memOverview.activeMemberships ??
+    retentionOverview.activeMembers ??
       scopedMembers.filter((m) => m.status === "Active" || m.status === "Expiring Soon").length
   );
-  const totalBaseMembers = Number(memOverview.totalMembers ?? scopedMembers.length);
+  const totalBaseMembers = Number(retentionOverview.totalMembers ?? scopedMembers.length);
 
-  const collectedInStore = scopedPayments
-    .filter((p) => p.status === "Paid")
+  const collectedThisMonthInStore = scopedPayments
+    .filter((p) => p.status === "Paid" && p.date.slice(0, 7) === currentMonthKey)
     .reduce((sum, p) => sum + p.amount, 0);
-  const displayedRevenue = Number(revComparisons.currentMonthNetRevenueInr ?? collectedInStore);
+  const collectedLastSevenDaysInStore = scopedPayments
+    .filter((p) => p.status === "Paid" && p.date >= sevenDaysAgoKey && p.date <= todayKey)
+    .reduce((sum, p) => sum + p.amount, 0);
+  const displayedRevenue = Number(
+    dateRange === "7d"
+      ? revComparisons.weeklyNetRevenueInr ?? collectedLastSevenDaysInStore
+      : revComparisons.currentMonthNetRevenueInr ?? collectedThisMonthInStore
+  );
   const prevMonthRevenue = Number(revComparisons.previousMonthNetRevenueInr ?? 0);
 
   const pendingAmount = scopedPayments
@@ -219,7 +235,7 @@ export default function DashboardClient() {
                 ["Metric", "Value"],
                 [
                   ["Total Members", totalBaseMembers],
-                  ["Active Members", Math.round(totalBaseMembers * 0.91) + activeMembersCount - scopedMembers.length],
+                  ["Active Members", activeMembersCount],
                   ["Revenue (INR)", displayedRevenue],
                   ["Pending Payments (INR)", pendingAmount],
                   ["Today's Attendance", todayCheckIns],
@@ -276,11 +292,13 @@ export default function DashboardClient() {
             title={dateRange === "7d" ? "Weekly Revenue" : "Monthly Revenue"}
             value={formatINR(displayedRevenue, true)}
             delta={
-              prevMonthRevenue > 0
+              dateRange === "7d"
+                ? "Last 7 days"
+                : prevMonthRevenue > 0
                 ? `${displayedRevenue >= prevMonthRevenue ? "+" : ""}${(((displayedRevenue - prevMonthRevenue) / prevMonthRevenue) * 100).toFixed(1)}%`
                 : "0%"
             }
-            subtitle={`vs ${formatINR(prevMonthRevenue, true)} prev`}
+            subtitle={dateRange === "7d" ? "Collected in the last 7 days" : `vs ${formatINR(prevMonthRevenue, true)} prev`}
             icon={IndianRupee}
             accent
             href="/payments"
