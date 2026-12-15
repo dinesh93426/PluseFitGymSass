@@ -147,28 +147,28 @@ export function AttendanceAnalyticsCard({
         <ResponsiveContainer width="100%" height="100%">
           {tab === "shifts" ? (
             <BarChart data={weeklyScaled} margin={{ top: 6, right: 6, left: 0, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EEF2EA" />
-              <XAxis dataKey="day" tick={{ fontSize: 11, fill: "#84918D" }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fontSize: 11, fill: "#84918D" }} axisLine={false} tickLine={false} width={34} />
-              <Tooltip contentStyle={{ borderRadius: "12px", border: "1px solid #D6E1DA", fontSize: "12px" }} />
-              <Bar dataKey="morning" name="Morning (AM)" fill="#075B55" radius={[5, 5, 0, 0]} />
-              <Bar dataKey="evening" name="Evening (PM)" fill="#A8D5C8" radius={[5, 5, 0, 0]} />
+              <CartesianGrid strokeDasharray="4 4" vertical={false} stroke="#E5EAEA" />
+              <XAxis dataKey="day" tick={{ fontSize: 11, fill: "#64748B" }} axisLine={false} tickLine={false} />
+              <YAxis tick={{ fontSize: 11, fill: "#64748B" }} axisLine={false} tickLine={false} width={34} />
+              <Tooltip contentStyle={{ borderRadius: "12px", border: "1px solid #E5EAEA", fontSize: "12px" }} />
+              <Bar dataKey="morning" name="Morning (AM)" fill="#10B981" radius={[5, 5, 0, 0]} />
+              <Bar dataKey="evening" name="Evening (PM)" fill="#22D3EE" radius={[5, 5, 0, 0]} />
             </BarChart>
           ) : tab === "weekly" ? (
             <BarChart data={weeklyScaled} margin={{ top: 6, right: 6, left: 0, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EEF2EA" />
-              <XAxis dataKey="day" tick={{ fontSize: 11, fill: "#84918D" }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fontSize: 11, fill: "#84918D" }} axisLine={false} tickLine={false} width={34} />
-              <Tooltip contentStyle={{ borderRadius: "12px", border: "1px solid #D6E1DA", fontSize: "12px" }} />
-              <Bar dataKey="checkIns" name="Total Check-ins" fill="#075B55" radius={[6, 6, 0, 0]} />
+              <CartesianGrid strokeDasharray="4 4" vertical={false} stroke="#E5EAEA" />
+              <XAxis dataKey="day" tick={{ fontSize: 11, fill: "#64748B" }} axisLine={false} tickLine={false} />
+              <YAxis tick={{ fontSize: 11, fill: "#64748B" }} axisLine={false} tickLine={false} width={34} />
+              <Tooltip contentStyle={{ borderRadius: "12px", border: "1px solid #E5EAEA", fontSize: "12px" }} />
+              <Bar dataKey="checkIns" name="Total Check-ins" fill="#10B981" radius={[6, 6, 0, 0]} />
             </BarChart>
           ) : (
             <BarChart data={hoursScaled} margin={{ top: 6, right: 6, left: 0, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EEF2EA" />
-              <XAxis dataKey="hour" tick={{ fontSize: 11, fill: "#84918D" }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fontSize: 11, fill: "#84918D" }} axisLine={false} tickLine={false} width={34} />
-              <Tooltip contentStyle={{ borderRadius: "12px", border: "1px solid #D6E1DA", fontSize: "12px" }} />
-              <Bar dataKey="traffic" name="Avg Hourly Members" fill="#0B7168" radius={[6, 6, 0, 0]} />
+              <CartesianGrid strokeDasharray="4 4" vertical={false} stroke="#E5EAEA" />
+              <XAxis dataKey="hour" tick={{ fontSize: 11, fill: "#64748B" }} axisLine={false} tickLine={false} />
+              <YAxis tick={{ fontSize: 11, fill: "#64748B" }} axisLine={false} tickLine={false} width={34} />
+              <Tooltip contentStyle={{ borderRadius: "12px", border: "1px solid #E5EAEA", fontSize: "12px" }} />
+              <Bar dataKey="traffic" name="Avg Hourly Members" fill="#22D3EE" radius={[6, 6, 0, 0]} />
             </BarChart>
           )}
         </ResponsiveContainer>

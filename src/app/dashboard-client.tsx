@@ -148,10 +148,10 @@ export default function DashboardClient() {
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2 }}
-      className="space-y-6"
+      className="dashboard-page space-y-6"
     >
       {/* 1. Deep Teal Owner Dashboard Hero Header */}
-      <div className="flex flex-col gap-4 rounded-2xl border border-[#064943] bg-[#075B55] p-5 text-white shadow-[0_6px_20px_rgba(7,91,85,0.12)] sm:p-6 lg:flex-row lg:items-center lg:justify-between">
+      <div className="dashboard-hero flex flex-col gap-4 rounded-2xl border border-[#064943] bg-[#075B55] p-5 text-white shadow-[0_6px_20px_rgba(7,91,85,0.12)] sm:p-6 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2 text-xs text-[#DCECE5]">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0B7168] px-2.5 py-0.5 font-medium text-[#A8D5C8]">
@@ -244,13 +244,13 @@ export default function DashboardClient() {
 
       {/* 2. Business Overview — 6 Statistic Cards */}
       {isRefreshing ? (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        <div className="dashboard-kpi-grid grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
           {Array.from({ length: 6 }).map((_, i) => (
             <Skeleton key={i} className="h-28 w-full rounded-xl" />
           ))}
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        <div className="dashboard-kpi-grid grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
           <KpiCard
             title="Total Members"
             value={totalBaseMembers}
@@ -314,7 +314,7 @@ export default function DashboardClient() {
       )}
 
       {/* 3 & 4. Revenue Analytics + Membership Analytics */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
         <RevenueAnalyticsCard branchScale={1} />
         <MembershipAnalyticsCard members={scopedMembers} plans={gymPlans} />
       </div>

@@ -16,7 +16,7 @@ export const SelectField = React.forwardRef<HTMLSelectElement, SelectFieldProps>
         <select
           ref={ref}
           className={cn(
-            "h-9 w-full appearance-none rounded-xl border border-[#D6E1DA] bg-white pl-3 pr-8 text-sm text-[#202C2B] transition-colors focus:border-[#075B55] focus:outline-none focus:ring-2 focus:ring-[#075B55]/15 disabled:opacity-50 cursor-pointer [&>option]:bg-white [&>option]:text-[#202C2B]",
+            "app-select h-10 w-full appearance-none rounded-full border border-[#D7E2EE] bg-white/85 pl-4 pr-9 text-sm text-[#111111] transition-colors focus:border-[#7C9AB3] focus:outline-none focus:ring-2 focus:ring-[#7C9AB3]/20 disabled:opacity-50 cursor-pointer [&>option]:bg-white [&>option]:text-[#111111]",
             className
           )}
           {...props}

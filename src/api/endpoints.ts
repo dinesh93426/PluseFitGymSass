@@ -75,6 +75,10 @@ export const API_ENDPOINTS = {
     REPORT_PAYMENT_METHODS: "/billing/reports/payment-methods",
     REPORT_BRANCH_REVENUE: "/billing/reports/branch-revenue",
   },
+  EXPENSES: {
+    BASE: "/expenses",
+    BY_ID: (id: string) => `/expenses/${id}`,
+  },
   SAAS: {
     PLANS: "/saas/plans",
     CURRENT: "/saas/me",

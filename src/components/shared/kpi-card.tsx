@@ -28,7 +28,7 @@ export function KpiCard({
   const cardBody = (
     <Card
       className={cn(
-        "p-4.5 transition-all duration-150",
+        "app-kpi-card p-4.5 transition-all duration-150",
         href
           ? "group cursor-pointer hover:border-[#A8D5C8] hover:shadow-[0_6px_18px_rgba(7,91,85,0.08)] hover:-translate-y-0.5"
           : "hover:border-[#D6E1DA]"

@@ -13,7 +13,7 @@ export function TabsList({
   return (
     <TabsPrimitive.List
       className={cn(
-        "inline-flex max-w-full overflow-x-auto items-center gap-1 rounded-xl border border-[#E4EAE5] bg-[#EEF2EA] p-1 text-[#84918D]",
+        "app-tabs-list inline-flex max-w-full overflow-x-auto items-center gap-1 rounded-full border border-white/70 bg-white/70 p-1 text-[#607387] shadow-sm",
         className
       )}
       {...props}
@@ -28,7 +28,7 @@ export function TabsTrigger({
   return (
     <TabsPrimitive.Trigger
       className={cn(
-        "inline-flex items-center justify-center whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition-all cursor-pointer data-[state=active]:bg-white data-[state=active]:text-[#075B55] data-[state=active]:font-semibold data-[state=active]:shadow-xs hover:text-[#202C2B]",
+        "app-tabs-trigger inline-flex items-center justify-center whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium transition-all cursor-pointer data-[state=active]:bg-[#E6FF3D] data-[state=active]:text-[#111111] data-[state=active]:font-semibold data-[state=active]:shadow-none hover:text-[#111111]",
         className
       )}
       {...props}

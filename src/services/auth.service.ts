@@ -72,7 +72,7 @@ export const authService = {
       permissions?: string[];
       branchIds?: string[];
       allBranchesAccess?: boolean;
-    }>(API_ENDPOINTS.AUTH.LOGIN, payload, { skipAuth: true });
+    }>(API_ENDPOINTS.AUTH.LOGIN, payload, { skipAuth: true, timeoutMs: 60000 });
     setAccessToken(res.data.accessToken);
     return {
       ...res.data,

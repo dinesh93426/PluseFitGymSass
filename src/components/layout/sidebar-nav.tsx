@@ -122,7 +122,7 @@ function SidebarList({
                   onClick={onNavigate}
                   title={collapsed ? item.label : undefined}
                   className={cn(
-                    "group relative flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13px] font-medium transition-all duration-150",
+                    "app-sidebar-link group relative flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13px] font-medium transition-all duration-150",
                     isActive
                       ? "bg-[#E8F3EF] text-[#075B55] font-semibold"
                       : "text-[#84918D] hover:bg-[#EEF2EA] hover:text-[#202C2B]",
@@ -180,11 +180,11 @@ export function SidebarNav() {
       {/* Desktop Sidebar */}
       <aside
         className={cn(
-          "hidden lg:flex flex-col shrink-0 border-r border-[#E4EAE5] bg-white transition-all duration-200",
+          "app-sidebar hidden lg:flex flex-col shrink-0 border-r border-[#E4EAE5] bg-white transition-all duration-200",
           sidebarCollapsed ? "w-[68px]" : "w-[248px]"
         )}
       >
-        <div className="flex h-14 items-center justify-between border-b border-[#064943] bg-[#075B55] px-3 text-white">
+        <div className="app-sidebar-brand flex h-14 items-center justify-between border-b border-[#064943] bg-[#075B55] px-3 text-white">
           <Link href="/" className="flex items-center gap-2.5 min-w-0">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#0B7168] border border-white/15 text-white font-bold text-sm shadow-xs">
               P
@@ -238,8 +238,8 @@ export function SidebarNav() {
             className="fixed inset-0 bg-[#064943]/35"
             onClick={() => setMobileNavOpen(false)}
           />
-          <aside className="relative z-10 flex w-[264px] flex-col bg-white border-r border-[#E4EAE5] h-full shadow-xl">
-            <div className="flex h-14 items-center justify-between border-b border-[#064943] bg-[#075B55] px-4 text-white">
+          <aside className="app-sidebar relative z-10 flex w-[264px] flex-col bg-white border-r border-[#E4EAE5] h-full shadow-xl">
+            <div className="app-sidebar-brand flex h-14 items-center justify-between border-b border-[#064943] bg-[#075B55] px-4 text-white">
               <div className="flex items-center gap-2.5">
                 <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#0B7168] border border-white/15 text-white font-bold text-sm">
                   P

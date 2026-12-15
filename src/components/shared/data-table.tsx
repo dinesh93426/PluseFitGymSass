@@ -75,7 +75,7 @@ export function DataTable<T>({
   };
 
   return (
-    <div className="rounded-2xl border border-[#E4EAE5] bg-white shadow-[0_2px_8px_rgba(7,91,85,0.04)] overflow-hidden">
+    <div className="app-data-table rounded-[28px] border border-white/70 bg-white/70 shadow-[0_14px_36px_rgba(58,84,119,0.1)] overflow-hidden">
       {(searchPredicate || toolbar) && (
         <div className="flex flex-col gap-3 border-b border-[#E4EAE5] p-4 sm:flex-row sm:items-center sm:justify-between">
           {searchPredicate ? (

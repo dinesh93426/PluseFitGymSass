@@ -88,7 +88,7 @@ export function RevenueAnalyticsCard({ branchScale = 1 }: { branchScale?: number
     <ChartCard
       title="Revenue Analytics"
       description="Membership, personal training & other income vs previous period (INR)"
-      className="lg:col-span-7"
+      className="dashboard-revenue-card xl:col-span-8"
       rightSlot={
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex rounded-xl border border-[#E4EAE5] bg-[#EEF2EA] p-0.5 text-[11px] font-medium">
@@ -135,8 +135,72 @@ export function RevenueAnalyticsCard({ branchScale = 1 }: { branchScale?: number
         </div>
       }
     >
-      {/* Revenue Stream Summary Strip */}
-      <div className="mb-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+      <div className="h-64 w-full">
+        <ResponsiveContainer width="100%" height="100%">
+          {viewMode === "comparison" ? (
+            <AreaChart data={chartData} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
+              <defs>
+                <linearGradient id="revCurrentFill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="#10B981" stopOpacity={0.2} />
+                  <stop offset="95%" stopColor="#10B981" stopOpacity={0} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid strokeDasharray="4 4" vertical={false} stroke="#E5EAEA" />
+              <XAxis dataKey="name" tick={{ fontSize: 11, fill: "#64748B" }} axisLine={false} tickLine={false} />
+              <YAxis
+                tickFormatter={(v) => (v >= 100000 ? `₹${(v / 100000).toFixed(1)}L` : `₹${(v / 1000).toFixed(0)}K`)}
+                tick={{ fontSize: 11, fill: "#64748B" }}
+                axisLine={false}
+                tickLine={false}
+                width={52}
+              />
+              <Tooltip
+                formatter={(value) => [formatINR(Number(value ?? 0)), ""]}
+                contentStyle={{ borderRadius: "12px", border: "1px solid #E5EAEA", fontSize: "12px", color: "#0F172A" }}
+              />
+              <Area
+                type="monotone"
+                dataKey="revenue"
+                name="Current Period"
+                stroke="#10B981"
+                strokeWidth={2.2}
+                fill="url(#revCurrentFill)"
+                dot={{ r: 3, fill: "#10B981", stroke: "#FFFFFF", strokeWidth: 2 }}
+              />
+              <Line
+                type="monotone"
+                dataKey="prevPeriod"
+                name="Previous Period"
+                stroke="#22D3EE"
+                strokeDasharray="4 4"
+                strokeWidth={2}
+                dot={false}
+              />
+            </AreaChart>
+          ) : (
+            <BarChart data={chartData} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="4 4" vertical={false} stroke="#E5EAEA" />
+              <XAxis dataKey="name" tick={{ fontSize: 11, fill: "#64748B" }} axisLine={false} tickLine={false} />
+              <YAxis
+                tickFormatter={(v) => (v >= 100000 ? `₹${(v / 100000).toFixed(1)}L` : `₹${(v / 1000).toFixed(0)}K`)}
+                tick={{ fontSize: 11, fill: "#64748B" }}
+                axisLine={false}
+                tickLine={false}
+                width={52}
+              />
+              <Tooltip
+                formatter={(value) => [formatINR(Number(value ?? 0)), ""]}
+                contentStyle={{ borderRadius: "12px", border: "1px solid #E5EAEA", fontSize: "12px", color: "#0F172A" }}
+              />
+              <Bar dataKey="membership" name="Membership" stackId="a" fill="#10B981" />
+              <Bar dataKey="pt" name="Personal Training" stackId="a" fill="#22D3EE" />
+              <Bar dataKey="other" name="Other Income" stackId="a" fill="#F59E0B" radius={[6, 6, 0, 0]} />
+            </BarChart>
+          )}
+        </ResponsiveContainer>
+      </div>
+
+      <div className="dashboard-revenue-summary mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
         <div className="rounded-xl border border-[#DCECE5] bg-[#E8F3EF]/70 px-3 py-2">
           <p className="text-[10px] font-medium uppercase tracking-wider text-[#84918D]">Period Total</p>
           <p className="mt-0.5 text-sm font-bold text-[#202C2B] tabular-nums">
@@ -165,70 +229,6 @@ export function RevenueAnalyticsCard({ branchScale = 1 }: { branchScale?: number
           </p>
           <p className="text-[10px] text-[#84918D]">Cafe &amp; day pass</p>
         </div>
-      </div>
-
-      <div className="h-64 w-full">
-        <ResponsiveContainer width="100%" height="100%">
-          {viewMode === "comparison" ? (
-            <AreaChart data={chartData} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
-              <defs>
-                <linearGradient id="revCurrentFill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#075B55" stopOpacity={0.18} />
-                  <stop offset="95%" stopColor="#075B55" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EEF2EA" />
-              <XAxis dataKey="name" tick={{ fontSize: 11, fill: "#84918D" }} axisLine={false} tickLine={false} />
-              <YAxis
-                tickFormatter={(v) => (v >= 100000 ? `₹${(v / 100000).toFixed(1)}L` : `₹${(v / 1000).toFixed(0)}K`)}
-                tick={{ fontSize: 11, fill: "#84918D" }}
-                axisLine={false}
-                tickLine={false}
-                width={52}
-              />
-              <Tooltip
-                formatter={(value) => [formatINR(Number(value ?? 0)), ""]}
-                contentStyle={{ borderRadius: "12px", border: "1px solid #D6E1DA", fontSize: "12px", color: "#202C2B" }}
-              />
-              <Area
-                type="monotone"
-                dataKey="revenue"
-                name="Current Period"
-                stroke="#075B55"
-                strokeWidth={2.2}
-                fill="url(#revCurrentFill)"
-              />
-              <Line
-                type="monotone"
-                dataKey="prevPeriod"
-                name="Previous Period"
-                stroke="#A8D5C8"
-                strokeDasharray="4 4"
-                strokeWidth={2}
-                dot={false}
-              />
-            </AreaChart>
-          ) : (
-            <BarChart data={chartData} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EEF2EA" />
-              <XAxis dataKey="name" tick={{ fontSize: 11, fill: "#84918D" }} axisLine={false} tickLine={false} />
-              <YAxis
-                tickFormatter={(v) => (v >= 100000 ? `₹${(v / 100000).toFixed(1)}L` : `₹${(v / 1000).toFixed(0)}K`)}
-                tick={{ fontSize: 11, fill: "#84918D" }}
-                axisLine={false}
-                tickLine={false}
-                width={52}
-              />
-              <Tooltip
-                formatter={(value) => [formatINR(Number(value ?? 0)), ""]}
-                contentStyle={{ borderRadius: "12px", border: "1px solid #D6E1DA", fontSize: "12px", color: "#202C2B" }}
-              />
-              <Bar dataKey="membership" name="Membership" stackId="a" fill="#075B55" />
-              <Bar dataKey="pt" name="Personal Training" stackId="a" fill="#A8D5C8" />
-              <Bar dataKey="other" name="Other Income" stackId="a" fill="#F2D77A" radius={[6, 6, 0, 0]} />
-            </BarChart>
-          )}
-        </ResponsiveContainer>
       </div>
     </ChartCard>
   );

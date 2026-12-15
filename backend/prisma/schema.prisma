@@ -531,12 +531,15 @@ enum ExpenseCategory {
   ELECTRICITY
   WATER
   EQUIPMENT
+  EQUIPMENT_EMI
   STAFF_SALARY
   MARKETING
   MAINTENANCE
   INTERNET
   CLEANING
   SOFTWARE
+  UTILITIES
+  HOUSEKEEPING
   OTHER
 }
 
@@ -3249,19 +3252,20 @@ model ClassAttendance {
 // -----------------------------------------------------------------------------
 
 model Expense {
-  id             String          @id @default(uuid()) @db.Uuid
-  organizationId String          @db.Uuid
-  branchId       String          @db.Uuid
-  title          String
-  category       ExpenseCategory
-  vendor         String
-  amountInr      Decimal         @db.Decimal(12, 2)
-  expenseDate    DateTime
-  paymentMode    PaymentMethod   @default(BANK_TRANSFER)
-  status         ExpenseStatus   @default(PAID)
-  notes          String?
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
+  id              String          @id @default(uuid()) @db.Uuid
+  organizationId  String          @db.Uuid
+  branchId        String          @db.Uuid
+  title           String
+  category        ExpenseCategory
+  vendor          String
+  amountInr       Decimal         @db.Decimal(12, 2)
+  expenseDate     DateTime
+  paymentMode     PaymentMethod   @default(BANK_TRANSFER)
+  status          ExpenseStatus   @default(PAID)
+  notes           String?
+  receiptFileName String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   branch       Branch       @relation(fields: [branchId], references: [id], onDelete: Restrict)

@@ -7,7 +7,7 @@ import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { ChartCard } from "@/components/shared/chart-card";
 import { MembershipPlan, Member } from "@/types/gym";
 
-const DIST_COLORS = ["#075B55", "#A8D5C8", "#27845C", "#6D9FC4", "#F2D77A"];
+const DIST_COLORS = ["#10B981", "#22D3EE", "#059669", "#6EE7B7", "#A5F3FC"];
 
 export function MembershipAnalyticsCard({
   members,
@@ -30,7 +30,7 @@ export function MembershipAnalyticsCard({
     <ChartCard
       title="Membership Analytics"
       description="Plan distribution & renewal health"
-      className="lg:col-span-5"
+      className="dashboard-membership-card xl:col-span-4"
       rightSlot={
         <Link
           href="/memberships"
@@ -40,7 +40,7 @@ export function MembershipAnalyticsCard({
         </Link>
       }
     >
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 mb-3">
+      <div className="dashboard-membership-stats grid grid-cols-2 gap-2.5 mb-3">
         <div className="rounded-xl border border-[#DCECE5] bg-[#E8F3EF] px-2.5 py-2">
           <p className="text-[10px] font-medium text-[#27845C]">Active</p>
           <p className="mt-0.5 text-base font-bold text-[#202C2B] tabular-nums">{activeCount}</p>
@@ -67,15 +67,15 @@ export function MembershipAnalyticsCard({
                 data={distribution}
                 dataKey="value"
                 nameKey="name"
-                innerRadius={44}
-                outerRadius={68}
+                innerRadius={48}
+                outerRadius={74}
                 paddingAngle={3}
               >
                 {distribution.map((_, idx) => (
                   <Cell key={idx} fill={DIST_COLORS[idx % DIST_COLORS.length]} />
                 ))}
               </Pie>
-              <Tooltip contentStyle={{ borderRadius: "10px", border: "1px solid #E4EAE5", fontSize: "12px" }} />
+              <Tooltip contentStyle={{ borderRadius: "12px", border: "1px solid #E5EAEA", fontSize: "12px" }} />
             </PieChart>
           </ResponsiveContainer>
         </div>

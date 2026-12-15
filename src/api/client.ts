@@ -198,7 +198,7 @@ export async function apiRequest<T>(
   const {
     body,
     query,
-    timeoutMs = 25000,
+    timeoutMs = 45000,
     skipAuth = false,
     skipRefreshRetry = false,
     headers: customHeaders,

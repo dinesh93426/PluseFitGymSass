@@ -28,6 +28,8 @@ import {
 } from "lucide-react";
 import { useTenantContext } from "@/hooks/useFilteredData";
 import { useGymStore } from "@/store/useGymStore";
+import { mapExpense } from "@/lib/backend-mappers";
+import { expensesService } from "@/services/expenses.service";
 import { Expense, ExpenseCategory } from "@/types/gym";
 import { KpiCard } from "@/components/shared/kpi-card";
 import { ChartCard } from "@/components/shared/chart-card";
@@ -101,14 +103,12 @@ function ExpenseFormDialog({
   open,
   onOpenChange,
   initial,
-  gymId,
   branches,
   onSave,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   initial: Expense | null;
-  gymId: string;
   branches: { id: string; name: string }[];
   onSave: (values: ExpenseFormValues) => void;
 }) {
@@ -140,8 +140,8 @@ function ExpenseFormDialog({
           category: "Electricity",
           vendor: "",
           branchId: branches[0]?.id ?? "",
-          amount: 12000,
-          date: "2026-12-11",
+          amount: 0,
+          date: new Date().toISOString().slice(0, 10),
           paymentMode: "UPI",
           status: "Paid",
           notes: "",
@@ -155,7 +155,7 @@ function ExpenseFormDialog({
         <DialogHeader>
           <DialogTitle>{initial ? "Edit Expense Entry" : "Record Business Expense"}</DialogTitle>
           <DialogDescription>
-            Demo ledger for gym operating expenses under {gymId === "gym-1" ? "IronPeak Athletics" : "PulseCraft Fitness"}.
+            Record and manage operating expenses for this workspace.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit(onSave)} className="space-y-4">
@@ -229,7 +229,7 @@ function ExpenseFormDialog({
               <Label>Receipt Attachment (Placeholder)</Label>
               <label className="flex h-9 cursor-pointer items-center gap-2 rounded-md border border-dashed border-[#D6E1DA] bg-[#EEF2EA] px-3 text-xs text-[#84918D] hover:bg-[#EEF2EA]">
                 <FileUp className="h-3.5 w-3.5 text-[#075B55]" />
-                <span className="truncate">{receiptName || "Attach PDF / JPG receipt (demo)"}</span>
+                <span className="truncate">{receiptName || "Attach PDF / JPG receipt"}</span>
                 <input
                   type="file"
                   className="hidden"
@@ -294,7 +294,7 @@ export function ExpensesPnlView() {
           (p) =>
             p.gymId === activeGymId &&
             (activeBranchId === "all" || p.branchId === activeBranchId) &&
-            p.status !== "Refunded"
+            (p.status === "Paid" || p.status === "Partially Paid")
         )
         .reduce((sum, p) => sum + p.amount, 0),
     [allPayments, activeGymId, activeBranchId]
@@ -314,17 +314,33 @@ export function ExpensesPnlView() {
 
   const highestCategory = byCategory[0];
 
-  const monthlyTrend = useMemo(
-    () => [
-      { month: "Jul", expenses: 495000, revenue: 1140000 },
-      { month: "Aug", expenses: 512000, revenue: 1210000 },
-      { month: "Sep", expenses: 488000, revenue: 1190000 },
-      { month: "Oct", expenses: 536000, revenue: 1360000 },
-      { month: "Nov", expenses: 549000, revenue: 1420000 },
-      { month: "Dec", expenses: totalExpenses, revenue: Math.max(scopedRevenue, totalExpenses + 120000) },
-    ],
-    [totalExpenses, scopedRevenue]
-  );
+  const monthlyTrend = useMemo(() => {
+    const now = new Date();
+    const currentMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+    return Array.from({ length: 6 }, (_, index) => {
+      const month = new Date(currentMonth);
+      month.setUTCMonth(month.getUTCMonth() - 5 + index);
+      const monthKey = month.toISOString().slice(0, 7);
+      const revenue = allPayments
+        .filter(
+          (payment) =>
+            payment.gymId === activeGymId &&
+            (activeBranchId === "all" || payment.branchId === activeBranchId) &&
+            (payment.status === "Paid" || payment.status === "Partially Paid") &&
+            payment.date.slice(0, 7) === monthKey
+        )
+        .reduce((sum, payment) => sum + (payment.amountPaid ?? payment.amount), 0);
+      const expenses = scopedExpenses
+        .filter((expense) => expense.date.slice(0, 7) === monthKey)
+        .reduce((sum, expense) => sum + expense.amount, 0);
+
+      return {
+        month: new Intl.DateTimeFormat("en", { month: "short", timeZone: "UTC" }).format(month),
+        expenses,
+        revenue,
+      };
+    });
+  }, [allPayments, activeGymId, activeBranchId, scopedExpenses]);
 
   const columns: ColumnDef<Expense>[] = [
     {
@@ -410,16 +426,22 @@ export function ExpensesPnlView() {
     },
   ];
 
-  const handleSave = (values: ExpenseFormValues) => {
-    if (editing) {
-      updateExpense(editing.id, values);
-      toast.success(`Updated expense "${values.title}"`);
-    } else {
-      addExpense({ ...values, gymId: activeGymId });
-      toast.success(`Recorded expense "${values.title}" (${formatINR(values.amount)})`);
+  const handleSave = async (values: ExpenseFormValues) => {
+    try {
+      if (editing) {
+        const updated = await expensesService.update(editing.id, values);
+        updateExpense(editing.id, mapExpense(updated, activeGymId));
+        toast.success(`Updated expense "${values.title}"`);
+      } else {
+        const created = await expensesService.create(values);
+        addExpense(mapExpense(created, activeGymId));
+        toast.success(`Recorded expense "${values.title}" (${formatINR(values.amount)})`);
+      }
+      setDialogOpen(false);
+      setEditing(null);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not save expense.");
     }
-    setDialogOpen(false);
-    setEditing(null);
   };
 
   return (
@@ -428,24 +450,24 @@ export function ExpensesPnlView() {
       <Card className="border-[#E4EAE5] bg-white p-4">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EEF2EA] pb-3 mb-3">
           <div className="flex items-center gap-2">
-            <h3 className="text-sm font-semibold text-[#202C2B]">Profit & Loss Summary (Demo Data)</h3>
+            <h3 className="text-sm font-semibold text-[#202C2B]">Profit & Loss Summary</h3>
             <Badge variant="default">
-              Simulated P&L
+              Recorded data
             </Badge>
           </div>
           <span className="text-xs text-[#84918D]">Formula: Total Revenue − Total Expenses = Net Profit</span>
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div className="rounded-lg bg-[#EEF2EA] p-3">
-            <p className="text-xs text-[#84918D]">Total Collected Revenue (Demo)</p>
+            <p className="text-xs text-[#84918D]">Total Collected Revenue</p>
             <p className="mt-1 text-xl font-bold text-[#202C2B]">{formatINR(scopedRevenue)}</p>
           </div>
           <div className="rounded-lg bg-[#EEF2EA] p-3">
-            <p className="text-xs text-[#84918D]">Total Operating Expenses (Demo)</p>
+            <p className="text-xs text-[#84918D]">Total Operating Expenses</p>
             <p className="mt-1 text-xl font-bold text-[#D96C6C]">− {formatINR(totalExpenses)}</p>
           </div>
           <div className="rounded-lg bg-[#E8F3EF] border border-[#075B55]/25 p-3">
-            <p className="text-xs text-[#84918D]">Estimated Net Profit (Demo)</p>
+            <p className="text-xs text-[#84918D]">Net Profit</p>
             <p className={`mt-1 text-xl font-bold ${netProfit >= 0 ? "text-[#27845C]" : "text-[#D96C6C]"}`}>
               {formatINR(netProfit)}
             </p>
@@ -456,9 +478,9 @@ export function ExpensesPnlView() {
       {/* KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard
-          title="Total Monthly Expenses"
+          title="Total Expenses"
           value={formatINR(totalExpenses)}
-          subtitle={`${scopedExpenses.length} recorded entries (demo)`}
+          subtitle={`${scopedExpenses.length} recorded entries`}
           icon={Receipt}
         />
         <KpiCard
@@ -478,7 +500,7 @@ export function ExpensesPnlView() {
           value={scopedRevenue > 0 ? `${Math.round((netProfit / scopedRevenue) * 100)}%` : "0%"}
           delta={netProfit >= 0 ? "Surplus" : "Deficit"}
           deltaType={netProfit >= 0 ? "up" : "down"}
-          subtitle="Based on demo transactions"
+          subtitle="Based on recorded payments and expenses"
           icon={TrendingUp}
         />
       </div>
@@ -499,7 +521,7 @@ export function ExpensesPnlView() {
           </div>
         </ChartCard>
 
-        <ChartCard title="Monthly Expense vs Revenue Trend" description="6-month P&L trajectory (Demo)">
+        <ChartCard title="Monthly Expense vs Revenue Trend" description="Recorded payments and expenses over the past 6 months">
           <div className="h-[260px] w-full min-w-0">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={monthlyTrend}>
@@ -537,7 +559,7 @@ export function ExpensesPnlView() {
               size="sm"
               onClick={() => {
                 exportRowsToCsv(
-                  "pulsefit-expenses-demo.csv",
+                  "pulsefit-expenses.csv",
                   ["Title", "Category", "Vendor", "Branch", "Amount", "Date", "Mode", "Status"],
                   scopedExpenses.map((e) => [
                     e.title,
@@ -579,7 +601,6 @@ export function ExpensesPnlView() {
           if (!o) setEditing(null);
         }}
         initial={editing}
-        gymId={activeGymId}
         branches={gymBranches}
         onSave={handleSave}
       />
@@ -589,18 +610,22 @@ export function ExpensesPnlView() {
           <DialogHeader>
             <DialogTitle>Delete Expense Entry?</DialogTitle>
             <DialogDescription>
-              This removes <strong>{deleteTarget?.title}</strong> ({deleteTarget ? formatINR(deleteTarget.amount) : ""}) from local demo records.
+              This permanently removes <strong>{deleteTarget?.title}</strong> ({deleteTarget ? formatINR(deleteTarget.amount) : ""}) from workspace records.
             </DialogDescription>
           </DialogHeader>
           <div className="mt-4 flex justify-end gap-2">
             <Button variant="outline" onClick={() => setDeleteTarget(null)}>Cancel</Button>
             <Button
               variant="destructive"
-              onClick={() => {
-                if (deleteTarget) {
+              onClick={async () => {
+                if (!deleteTarget) return;
+                try {
+                  await expensesService.delete(deleteTarget.id);
                   deleteExpense(deleteTarget.id);
                   toast.success("Expense removed.");
                   setDeleteTarget(null);
+                } catch (error) {
+                  toast.error(error instanceof Error ? error.message : "Could not delete expense.");
                 }
               }}
             >

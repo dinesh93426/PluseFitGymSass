@@ -87,7 +87,7 @@ function AppShellContent({ children }: { children: React.ReactNode }) {
   const routeAllowed = canAccessRoute(pathname);
 
   return (
-    <div className="flex min-h-screen w-full bg-[#F4F5E9]">
+    <div className="app-shell flex min-h-screen w-full bg-[#F4F5E9]">
       <Suspense fallback={<div className="hidden lg:block w-[248px] shrink-0 border-r border-[#E4EAE5] bg-white" />}>
         <SidebarNav />
       </Suspense>
@@ -96,8 +96,8 @@ function AppShellContent({ children }: { children: React.ReactNode }) {
           <TopNav />
         </Suspense>
         <PwaRuntime appName="FitBoat" />
-        <main className="flex-1 p-4 lg:p-6">
-          <div className="mx-auto max-w-[1440px] space-y-6">
+        <main className="app-main flex-1 p-4 lg:p-6">
+          <div className="app-page-content mx-auto max-w-[1440px] space-y-6">
             <Suspense fallback={<div className="h-64 animate-pulse rounded-2xl bg-white border border-[#E4EAE5]" />}>
               {routeAllowed ? (
                 <AppErrorBoundary>{children}</AppErrorBoundary>

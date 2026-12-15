@@ -51,7 +51,6 @@ import {
   membershipsService,
 } from "@/services/memberships.service";
 import { Member, MembershipPlan } from "@/types/gym";
-import { MEMBERSHIP_GROWTH_DATA } from "@/data/engagement-fitness-ai";
 import { formatDate, formatINR } from "@/lib/format";
 import { toast } from "sonner";
 
@@ -163,6 +162,54 @@ export default function MembershipsPage() {
     () => transferHistory.filter((t) => t.gymId === activeGymId),
     [transferHistory, activeGymId]
   );
+
+  const membershipGrowthData = useMemo(() => {
+    const now = new Date();
+    const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+    const currentMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+    const months = Array.from({ length: 6 }, (_, index) => {
+      const month = new Date(currentMonth);
+      month.setUTCMonth(month.getUTCMonth() - 5 + index);
+      return month;
+    });
+
+    return months.map((month) => {
+      const nextMonth = new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() + 1, 1));
+      const endOfMonth = nextMonth.getTime() - 1;
+      const asOf = Math.min(endOfMonth, today);
+      let active = 0;
+      let newJoins = 0;
+      let churned = 0;
+
+      scopedMembers.forEach((member) => {
+        const joinedAt = new Date(`${member.joinDate}T00:00:00.000Z`).getTime();
+        if (joinedAt >= month.getTime() && joinedAt < nextMonth.getTime() && joinedAt <= today) {
+          newJoins += 1;
+        }
+
+        const history = member.membershipHistory ?? [];
+        const activeAtPeriodEnd = history.some((membership) => {
+          const start = new Date(`${membership.startDate}T00:00:00.000Z`).getTime();
+          const end = new Date(`${membership.endDate}T23:59:59.999Z`).getTime();
+          return Number.isFinite(start) && Number.isFinite(end) && start <= asOf && end >= asOf;
+        });
+        if (activeAtPeriodEnd) active += 1;
+
+        const endedDuringPeriod = history.some((membership) => {
+          const end = new Date(`${membership.endDate}T00:00:00.000Z`).getTime();
+          return Number.isFinite(end) && end >= month.getTime() && end < nextMonth.getTime() && end <= today;
+        });
+        if (endedDuringPeriod && !activeAtPeriodEnd) churned += 1;
+      });
+
+      return {
+        month: new Intl.DateTimeFormat("en", { month: "short", timeZone: "UTC" }).format(month),
+        active,
+        newJoins,
+        churned,
+      };
+    });
+  }, [scopedMembers]);
 
   const filteredMemberships = useMemo(() => {
     const q = msFilters.query.trim().toLowerCase();
@@ -329,12 +376,12 @@ export default function MembershipsPage() {
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
             <ChartCard
               title="Membership Growth Trend"
-              description="6-month active subscribers vs new joins & churn"
+              description="Recorded member joins, valid memberships, and expirations for the past 6 months"
               className="lg:col-span-7"
             >
               <div className="h-64">
                 <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={MEMBERSHIP_GROWTH_DATA}>
+                  <LineChart data={membershipGrowthData}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EEF2EA" />
                     <XAxis dataKey="month" tick={{ fontSize: 11, fill: "#84918D" }} axisLine={false} tickLine={false} />
                     <YAxis tick={{ fontSize: 11, fill: "#84918D" }} axisLine={false} tickLine={false} width={38} />

@@ -320,19 +320,21 @@ export default function InvoicesPage() {
   ];
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Invoices & GST Management"
-        description="Generate, preview, print, and track paid, partially paid, and unpaid Indian GST invoices."
-        actions={
-          <Button onClick={() => setCreateOpen(true)}>
-            <Plus className="h-4 w-4" />
-            Generate Invoice
-          </Button>
-        }
-      />
+    <div className="invoice-dashboard space-y-6">
+      <div className="invoice-heading">
+        <PageHeader
+          title="Invoices & GST Management"
+          description="Generate, preview, print, and track paid, partially paid, and unpaid Indian GST invoices."
+          actions={
+            <Button onClick={() => setCreateOpen(true)}>
+              <Plus className="h-4 w-4" />
+              Generate Invoice
+            </Button>
+          }
+        />
+      </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="invoice-summary-grid grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard title="Gross Billed" value={formatINR(totalBilled)} icon={IndianRupee} accent />
         <KpiCard title="GST" value={formatINR(totalGst)} icon={FileText} />
         <KpiCard title="Collected" value={formatINR(totalCollected)} icon={Check} />
@@ -347,31 +349,33 @@ export default function InvoicesPage() {
         <p className="text-xs text-[#84918D]">Loading live invoices…</p>
       ) : null}
 
-      <DataTable
-        data={scopedInvoices}
-        columns={columns}
-        searchPlaceholder="Search invoice number or member..."
-        searchPredicate={(i, q) =>
-          i.invoiceNo.toLowerCase().includes(q) ||
-          i.memberName.toLowerCase().includes(q) ||
-          i.planName.toLowerCase().includes(q)
-        }
-        toolbar={
-          <SelectField
-            aria-label="Filter invoice status"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            options={[
-              { label: "All Statuses", value: "all" },
-              { label: "Paid", value: "Paid" },
-              { label: "Partially Paid", value: "Partially Paid" },
-              { label: "Pending", value: "Pending" },
-              { label: "Overdue", value: "Overdue" },
-            ]}
-            className="w-40"
-          />
-        }
-      />
+      <div className="invoice-list-panel">
+        <DataTable
+          data={scopedInvoices}
+          columns={columns}
+          searchPlaceholder="Search invoice number or member..."
+          searchPredicate={(i, q) =>
+            i.invoiceNo.toLowerCase().includes(q) ||
+            i.memberName.toLowerCase().includes(q) ||
+            i.planName.toLowerCase().includes(q)
+          }
+          toolbar={
+            <SelectField
+              aria-label="Filter invoice status"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              options={[
+                { label: "All Statuses", value: "all" },
+                { label: "Paid", value: "Paid" },
+                { label: "Partially Paid", value: "Partially Paid" },
+                { label: "Pending", value: "Pending" },
+                { label: "Overdue", value: "Overdue" },
+              ]}
+              className="w-40"
+            />
+          }
+        />
+      </div>
 
       {/* Generate Invoice Modal */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>

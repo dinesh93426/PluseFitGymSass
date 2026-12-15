@@ -42,10 +42,100 @@ import { toast } from "sonner";
 
 const COLORS = ["#075B55", "#202C2B", "#27845C", "#6D9FC4", "#D4A72C", "#0B7168"];
 
+type RevenueGranularity = "daily" | "weekly" | "monthly" | "yearly";
+
+function moveRevenuePeriod(date: Date, amount: number, granularity: RevenueGranularity) {
+  const moved = new Date(date);
+  if (granularity === "daily") moved.setUTCDate(moved.getUTCDate() + amount);
+  if (granularity === "weekly") moved.setUTCDate(moved.getUTCDate() + amount * 7);
+  if (granularity === "monthly") moved.setUTCMonth(moved.getUTCMonth() + amount);
+  if (granularity === "yearly") moved.setUTCFullYear(moved.getUTCFullYear() + amount);
+  return moved;
+}
+
+function revenuePeriodStart(date: Date, granularity: RevenueGranularity) {
+  const start = new Date(date);
+  if (granularity === "daily") start.setUTCHours(0, 0, 0, 0);
+  if (granularity === "weekly") {
+    start.setUTCHours(0, 0, 0, 0);
+    start.setUTCDate(start.getUTCDate() - ((start.getUTCDay() + 6) % 7));
+  }
+  if (granularity === "monthly") {
+    start.setUTCDate(1);
+    start.setUTCHours(0, 0, 0, 0);
+  }
+  if (granularity === "yearly") {
+    start.setUTCMonth(0, 1);
+    start.setUTCHours(0, 0, 0, 0);
+  }
+  return start;
+}
+
+function revenuePeriodKey(date: Date, granularity: RevenueGranularity) {
+  const start = revenuePeriodStart(date, granularity);
+  return granularity === "yearly"
+    ? String(start.getUTCFullYear())
+    : granularity === "monthly"
+      ? `${start.getUTCFullYear()}-${String(start.getUTCMonth() + 1).padStart(2, "0")}`
+      : start.toISOString().slice(0, 10);
+}
+
+function buildRevenueSeries(
+  payments: ReturnType<typeof useGymStore.getState>["payments"],
+  granularity: RevenueGranularity
+) {
+  const now = new Date();
+  const currentAnchor = revenuePeriodStart(now, granularity);
+  const bucketCount = granularity === "daily" ? 7 : granularity === "weekly" ? 4 : granularity === "monthly" ? 6 : 3;
+  const currentPeriods = Array.from({ length: bucketCount }, (_, index) =>
+    moveRevenuePeriod(currentAnchor, index - bucketCount + 1, granularity)
+  );
+  const previousPeriods = currentPeriods.map((period) => moveRevenuePeriod(period, -bucketCount, granularity));
+  const currentKeys = new Map(currentPeriods.map((period, index) => [revenuePeriodKey(period, granularity), index]));
+  const previousKeys = new Map(previousPeriods.map((period, index) => [revenuePeriodKey(period, granularity), index]));
+  const current = Array(bucketCount).fill(0) as number[];
+  const previous = Array(bucketCount).fill(0) as number[];
+  const paidPayments = payments.filter((payment) => payment.status === "Paid" || payment.status === "Partially Paid");
+
+  paidPayments.forEach((payment) => {
+    const paidDate = new Date(`${payment.date}T00:00:00.000Z`);
+    if (Number.isNaN(paidDate.getTime())) return;
+    const key = revenuePeriodKey(paidDate, granularity);
+    const currentIndex = currentKeys.get(key);
+    const previousIndex = previousKeys.get(key);
+    const amount = payment.amountPaid ?? payment.amount;
+    if (currentIndex !== undefined) current[currentIndex] += amount;
+    if (previousIndex !== undefined) previous[previousIndex] += amount;
+  });
+
+  return currentPeriods.map((period, index) => ({
+    label:
+      granularity === "daily"
+        ? new Intl.DateTimeFormat("en", { weekday: "short", timeZone: "UTC" }).format(period)
+        : granularity === "weekly"
+          ? `Week ${index + 1}`
+          : granularity === "monthly"
+            ? new Intl.DateTimeFormat("en", { month: "short", timeZone: "UTC" }).format(period)
+            : String(period.getUTCFullYear()),
+    current: current[index],
+    previous: previous[index],
+  }));
+}
+
+function getCheckInHour(value: string) {
+  const timestamp = new Date(value);
+  if (value.includes("T") && !Number.isNaN(timestamp.getTime())) return timestamp.getHours();
+
+  const match = value.match(/(\d{1,2}):\d{2}\s*(AM|PM)/i);
+  if (!match) return null;
+  const hour = Number(match[1]) % 12;
+  return match[2].toUpperCase() === "PM" ? hour + 12 : hour;
+}
+
 export function AdvancedAnalyticsView() {
   const { activeGymId, gymBranches, activeBranchId } = useTenantContext();
   const [branchFilter, setBranchFilter] = useState<string>(activeBranchId);
-  const [granularity, setGranularity] = useState<"daily" | "weekly" | "monthly" | "yearly">("monthly");
+  const [granularity, setGranularity] = useState<RevenueGranularity>("monthly");
   const [comparePrev, setComparePrev] = useState<boolean>(true);
   const [activeTab, setActiveTab] = useState<string>("revenue");
 
@@ -101,19 +191,22 @@ export function AdvancedAnalyticsView() {
 
   const kpis = useMemo(() => {
     const paidPayments = payments.filter((p) => p.status === "Paid" || p.status === "Partially Paid");
-    const totalRevenue = paidPayments.reduce((sum, p) => sum + p.amount, 0);
+    const totalRevenue = paidPayments.reduce((sum, p) => sum + (p.amountPaid ?? p.amount), 0);
     const totalExpenses = expenses.reduce((sum, e) => sum + e.amount, 0);
     const netProfit = totalRevenue - totalExpenses;
     const activeMembersCount = members.filter((m) => m.status === "Active" || m.status === "Expiring Soon").length;
     const expiredCount = members.filter((m) => m.status === "Expired").length;
     const renewedCount = members.filter((m) => m.membershipHistory.length > 1).length;
-    const renewalRate = members.length
-      ? Math.round(((renewedCount + activeMembersCount * 0.45) / Math.max(1, members.length)) * 100)
-      : 0;
+    const renewalRate = members.length ? Math.round((renewedCount / members.length) * 100) : 0;
     const convertedLeads = leads.filter((l) => l.stage === "Converted").length;
     const leadConvRate = leads.length ? Math.round((convertedLeads / leads.length) * 100) : 0;
     const arpm = activeMembersCount > 0 ? Math.round(totalRevenue / activeMembersCount) : 0;
-    const memberGrowthPct = members.filter((m) => m.joinDate >= "2026-10-01").length;
+    const thirtyDaysAgo = new Date();
+    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+    const memberGrowthCount = members.filter((m) => {
+      const joinDate = new Date(`${m.joinDate}T00:00:00`);
+      return !Number.isNaN(joinDate.getTime()) && joinDate >= thirtyDaysAgo;
+    }).length;
 
     return {
       totalRevenue,
@@ -121,68 +214,33 @@ export function AdvancedAnalyticsView() {
       netProfit,
       activeMembersCount,
       expiredCount,
-      renewalRate: Math.min(96, renewalRate),
+      renewalRate,
       leadConvRate,
       arpm,
-      memberGrowthCount: memberGrowthPct,
+      memberGrowthCount,
+      paidPaymentCount: paidPayments.length,
+      renewedCount,
     };
   }, [payments, expenses, members, leads]);
 
   const revenueSeries = useMemo(() => {
-    const scale = branchFilter === "all" ? 1 : 0.42;
-    if (granularity === "daily") {
-      return [
-        { label: "Mon", current: Math.round(68000 * scale), previous: Math.round(59000 * scale) },
-        { label: "Tue", current: Math.round(74000 * scale), previous: Math.round(63000 * scale) },
-        { label: "Wed", current: Math.round(81000 * scale), previous: Math.round(71000 * scale) },
-        { label: "Thu", current: Math.round(69500 * scale), previous: Math.round(64000 * scale) },
-        { label: "Fri", current: Math.round(92000 * scale), previous: Math.round(78000 * scale) },
-        { label: "Sat", current: Math.round(118000 * scale), previous: Math.round(96000 * scale) },
-        { label: "Sun", current: Math.round(64000 * scale), previous: Math.round(55000 * scale) },
-      ];
-    }
-    if (granularity === "weekly") {
-      return [
-        { label: "Week 1", current: Math.round(310000 * scale), previous: Math.round(285000 * scale) },
-        { label: "Week 2", current: Math.round(365000 * scale), previous: Math.round(320000 * scale) },
-        { label: "Week 3", current: Math.round(342000 * scale), previous: Math.round(310000 * scale) },
-        { label: "Week 4", current: Math.round(428000 * scale), previous: Math.round(375000 * scale) },
-      ];
-    }
-    if (granularity === "yearly") {
-      return [
-        { label: "FY 23-24", current: Math.round(9800000 * scale), previous: Math.round(7400000 * scale) },
-        { label: "FY 24-25", current: Math.round(13200000 * scale), previous: Math.round(9800000 * scale) },
-        { label: "FY 25-26", current: Math.round(16850000 * scale), previous: Math.round(13200000 * scale) },
-      ];
-    }
-    return [
-      { label: "Jul", current: Math.round(1140000 * scale), previous: Math.round(980000 * scale) },
-      { label: "Aug", current: Math.round(1210000 * scale), previous: Math.round(1040000 * scale) },
-      { label: "Sep", current: Math.round(1190000 * scale), previous: Math.round(1090000 * scale) },
-      { label: "Oct", current: Math.round(1360000 * scale), previous: Math.round(1150000 * scale) },
-      { label: "Nov", current: Math.round(1420000 * scale), previous: Math.round(1230000 * scale) },
-      { label: "Dec", current: Math.round(Math.max(kpis.totalRevenue, 1485000 * scale)), previous: Math.round(1290000 * scale) },
-    ];
-  }, [granularity, branchFilter, kpis.totalRevenue]);
+    return buildRevenueSeries(payments, granularity);
+  }, [payments, granularity]);
 
   const revenueByPlan = useMemo(() => {
     const map = new Map<string, number>();
     payments.forEach((p) => {
-      if (p.status === "Refunded") return;
-      map.set(p.planName, (map.get(p.planName) ?? 0) + p.amount);
+      if (p.status !== "Paid" && p.status !== "Partially Paid") return;
+      map.set(p.planName, (map.get(p.planName) ?? 0) + (p.amountPaid ?? p.amount));
     });
-    if (map.size === 0) {
-      return plans.map((p) => ({ name: p.name, value: p.priceInr * Math.max(1, Math.round(p.activeSubscribers / 4)) }));
-    }
     return Array.from(map.entries()).map(([name, value]) => ({ name, value }));
-  }, [payments, plans]);
+  }, [payments]);
 
   const revenueByMethod = useMemo(() => {
     const map = new Map<string, number>();
     payments.forEach((p) => {
-      if (p.status === "Refunded") return;
-      map.set(p.method, (map.get(p.method) ?? 0) + p.amount);
+      if (p.status !== "Paid" && p.status !== "Partially Paid") return;
+      map.set(p.method, (map.get(p.method) ?? 0) + (p.amountPaid ?? p.amount));
     });
     return Array.from(map.entries()).map(([name, value]) => ({ name, value }));
   }, [payments]);
@@ -190,15 +248,15 @@ export function AdvancedAnalyticsView() {
   const revenueByBranch = useMemo(() => {
     return gymBranches.map((br) => {
       const rev = allPayments
-        .filter((p) => p.branchId === br.id && p.status !== "Refunded")
-        .reduce((s, p) => s + p.amount, 0);
+        .filter((p) => p.branchId === br.id && (p.status === "Paid" || p.status === "Partially Paid"))
+        .reduce((s, p) => s + (p.amountPaid ?? p.amount), 0);
       const exp = allExpenses.filter((e) => e.branchId === br.id).reduce((s, e) => s + e.amount, 0);
       return {
         branch: br.code,
         name: br.name,
-        revenue: rev || Math.round(br.monthlyRevenueTarget * 0.85),
+        revenue: rev,
         expenses: exp,
-        attendance: allAttendance.filter((a) => a.branchId === br.id).length,
+        attendance: allAttendance.filter((a) => a.branchId === br.id && a.status === "Granted").length,
       };
     });
   }, [gymBranches, allPayments, allExpenses, allAttendance]);
@@ -215,16 +273,23 @@ export function AdvancedAnalyticsView() {
   }, [members]);
 
   const peakHoursData = useMemo(() => {
-    return [
-      { slot: "6-8 AM", visits: 112 },
-      { slot: "8-10 AM", visits: 74 },
-      { slot: "10-12 PM", visits: 38 },
-      { slot: "12-4 PM", visits: 29 },
-      { slot: "4-6 PM", visits: 68 },
-      { slot: "6-8 PM", visits: 138 },
-      { slot: "8-10 PM", visits: 61 },
+    const slots = [
+      { slot: "6-8 AM", start: 6, end: 8, visits: 0 },
+      { slot: "8-10 AM", start: 8, end: 10, visits: 0 },
+      { slot: "10-12 PM", start: 10, end: 12, visits: 0 },
+      { slot: "12-4 PM", start: 12, end: 16, visits: 0 },
+      { slot: "4-6 PM", start: 16, end: 18, visits: 0 },
+      { slot: "6-8 PM", start: 18, end: 20, visits: 0 },
+      { slot: "8-10 PM", start: 20, end: 22, visits: 0 },
     ];
-  }, []);
+    attendance.forEach((item) => {
+      if (item.status !== "Granted") return;
+      const hour = getCheckInHour(item.checkInTime);
+      const slot = slots.find((entry) => hour !== null && hour >= entry.start && hour < entry.end);
+      if (slot) slot.visits += 1;
+    });
+    return slots.map(({ slot, visits }) => ({ slot, visits }));
+  }, [attendance]);
 
   const leadSourceStats = useMemo(() => {
     const map = new Map<string, { total: number; converted: number }>();
@@ -244,8 +309,14 @@ export function AdvancedAnalyticsView() {
   const trainerMetrics = useMemo(() => {
     const payrollTotal = payroll.reduce((s, p) => s + p.netPay, 0);
     const presentStaff = staffAttendance.filter((s) => s.status === "Present" || s.status === "Late").length;
-    const staffAttPct = staffAttendance.length ? Math.round((presentStaff / staffAttendance.length) * 100) : 92;
-    const ptRevenue = trainers.reduce((s, t) => s + t.monthlySessionsCompleted * 1200, 0);
+    const staffAttPct = staffAttendance.length ? Math.round((presentStaff / staffAttendance.length) * 100) : 0;
+    const ptRevenue = payments
+      .filter(
+        (payment) =>
+          (payment.status === "Paid" || payment.status === "Partially Paid") &&
+          /personal training|\bpt\b/i.test(payment.planName)
+      )
+      .reduce((sum, payment) => sum + (payment.amountPaid ?? payment.amount), 0);
     return {
       payrollTotal,
       staffAttPct,
@@ -253,31 +324,30 @@ export function AdvancedAnalyticsView() {
       chart: trainers.map((t) => ({
         name: t.name.split(" ")[0],
         sessions: t.monthlySessionsCompleted,
-        ptRevenue: t.monthlySessionsCompleted * 1200,
         clients: t.activeClients,
       })),
     };
-  }, [payroll, staffAttendance, trainers]);
+  }, [payroll, staffAttendance, payments, trainers]);
 
   const handleExportReport = () => {
     exportRowsToCsv(
-      `pulsefit-analytics-${activeTab}-demo.csv`,
+      `pulsefit-analytics-${activeTab}.csv`,
       ["Branch", "Revenue (INR)", "Expenses (INR)", "Check-ins Logged"],
       revenueByBranch.map((r) => [r.name, r.revenue, r.expenses, r.attendance])
     );
-    toast.success("Analytics summary exported to CSV (Demo Data).");
+    toast.success("Analytics summary exported to CSV.");
   };
 
   return (
     <div className="space-y-6">
-      {/* Demo & Filter Header */}
+      {/* Filter Header */}
       <div className="flex flex-col gap-3 rounded-xl border border-[#E4EAE5] bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="default">
-            Demo Analytics Data
+            Workspace Records
           </Badge>
           <span className="text-xs text-[#84918D]">
-            Real-time rollups across memberships, invoices, attendance, CRM & payroll.
+            Calculated from records currently loaded for this workspace.
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -322,15 +392,15 @@ export function AdvancedAnalyticsView() {
       {/* 8 Requested KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard
-          title="Total Revenue (Demo)"
+          title="Total Revenue"
           value={formatINR(kpis.totalRevenue)}
-          delta="+14.2%"
-          deltaType="up"
+          delta={`${kpis.paidPaymentCount} paid records`}
+          deltaType="neutral"
           subtitle="Collected member & PT fees"
           icon={IndianRupee}
         />
         <KpiCard
-          title="Net Profit (Demo)"
+          title="Net Profit"
           value={formatINR(kpis.netProfit)}
           delta={kpis.netProfit >= 0 ? "Positive margin" : "Deficit"}
           deltaType={kpis.netProfit >= 0 ? "up" : "down"}
@@ -338,7 +408,7 @@ export function AdvancedAnalyticsView() {
           icon={TrendingUp}
         />
         <KpiCard
-          title="Total Expenses (Demo)"
+          title="Total Expenses"
           value={formatINR(kpis.totalExpenses)}
           delta={`${expenses.length} entries`}
           deltaType="neutral"
@@ -348,7 +418,7 @@ export function AdvancedAnalyticsView() {
         <KpiCard
           title="Active Members"
           value={String(kpis.activeMembersCount)}
-          delta={`+${kpis.memberGrowthCount} recent`}
+          delta={`+${kpis.memberGrowthCount} joins (30d)`}
           deltaType="up"
           subtitle={`of ${members.length} total members`}
           icon={Users}
@@ -356,17 +426,17 @@ export function AdvancedAnalyticsView() {
         <KpiCard
           title="Member Growth"
           value={`+${kpis.memberGrowthCount} joins`}
-          delta="+11.8%"
-          deltaType="up"
-          subtitle="Joined since Oct 2026"
+          delta="Last 30 days"
+          deltaType="neutral"
+          subtitle="Based on member join dates"
           icon={ArrowUpRight}
         />
         <KpiCard
           title="Renewal Rate"
           value={`${kpis.renewalRate}%`}
-          delta="+3.4% MoM"
-          deltaType="up"
-          subtitle="Estimated cycle retention"
+          delta={`${kpis.renewedCount} recorded renewals`}
+          deltaType="neutral"
+          subtitle="Members with renewal history"
           icon={UserCheck}
         />
         <KpiCard
@@ -380,7 +450,7 @@ export function AdvancedAnalyticsView() {
         <KpiCard
           title="Avg Revenue / Member"
           value={formatINR(kpis.arpm)}
-          delta="Demo ARPM"
+          delta="From paid records"
           deltaType="neutral"
           subtitle="Blended across active plans"
           icon={Activity}
@@ -400,7 +470,7 @@ export function AdvancedAnalyticsView() {
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
             <ChartCard
               title="Revenue Trend & Period Comparison"
-              description={`Showing ${granularity} revenue (INR) — simulated dataset`}
+              description={`Recorded ${granularity} revenue from paid payments`}
               className="lg:col-span-2"
             >
               <div className="h-[280px] w-full min-w-0">
@@ -481,7 +551,7 @@ export function AdvancedAnalyticsView() {
               </div>
             </ChartCard>
 
-            <ChartCard title="Revenue vs Expenses by Branch" description="Branch-level operating margin (Demo)">
+            <ChartCard title="Revenue vs Expenses by Branch" description="Branch-level totals from recorded payments and expenses">
               <div className="h-[260px] w-full min-w-0">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={revenueByBranch}>
@@ -548,7 +618,7 @@ export function AdvancedAnalyticsView() {
 
         <TabsContent value="attendance" className="space-y-4">
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <ChartCard title="Peak Gym Hours Distribution" description="Hourly floor occupancy pattern (Demo)">
+            <ChartCard title="Peak Gym Hours Distribution" description="Recorded check-ins grouped by time of day">
               <div className="h-[260px] w-full min-w-0">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={peakHoursData}>
@@ -580,14 +650,18 @@ export function AdvancedAnalyticsView() {
             <div>
               <p className="text-sm font-medium text-[#202C2B]">Visit Frequency Summary</p>
               <p className="text-xs text-[#84918D]">
-                Logged {attendance.length} check-ins in current scope · Avg member frequency:{" "}
+                Logged {attendance.filter((item) => item.status === "Granted").length} check-ins in current scope · Avg member frequency:{" "}
                 {(
                   members.reduce((s, m) => s + m.visitsThisMonth, 0) / Math.max(1, members.length)
                 ).toFixed(1)}{" "}
                 visits/month.
               </p>
             </div>
-            <Badge variant="neutral">Morning & Evening Peaks: 6–8 AM & 6–8 PM</Badge>
+            <Badge variant="neutral">
+              Busiest time: {peakHoursData.some((item) => item.visits > 0)
+                ? peakHoursData.reduce((peak, item) => (item.visits > peak.visits ? item : peak), peakHoursData[0]).slot
+                : "No recorded check-ins"}
+            </Badge>
           </Card>
         </TabsContent>
 
@@ -609,7 +683,7 @@ export function AdvancedAnalyticsView() {
               </div>
             </ChartCard>
 
-            <ChartCard title="Trainer Sessions & PT Revenue" description="Monthly sessions & estimated PT billing (Demo)">
+            <ChartCard title="Trainer Sessions & Active Clients" description="Recorded trainer sessions and active clients">
               <div className="h-[260px] w-full min-w-0">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={trainerMetrics.chart}>
@@ -632,11 +706,11 @@ export function AdvancedAnalyticsView() {
               <p className="mt-1 text-2xl font-semibold text-[#202C2B]">{trainerMetrics.staffAttPct}%</p>
             </Card>
             <Card className="p-4 border-[#E4EAE5]">
-              <p className="text-xs text-[#84918D]">Personal Training Revenue (Demo)</p>
+              <p className="text-xs text-[#84918D]">Personal Training Revenue</p>
               <p className="mt-1 text-2xl font-semibold text-[#075B55]">{formatINR(trainerMetrics.ptRevenue)}</p>
             </Card>
             <Card className="p-4 border-[#E4EAE5]">
-              <p className="text-xs text-[#84918D]">Monthly Payroll Expense (Demo)</p>
+              <p className="text-xs text-[#84918D]">Payroll Expense</p>
               <p className="mt-1 text-2xl font-semibold text-[#202C2B]">{formatINR(trainerMetrics.payrollTotal)}</p>
             </Card>
           </div>

@@ -7,6 +7,8 @@ import type {
   Branch,
   ClassBooking,
   DietPlan,
+  Expense,
+  ExpenseCategory,
   Exercise,
   FitnessAssessment,
   GymClass,
@@ -320,6 +322,49 @@ export function mapPayment(p: AnyRec, orgId: string): PaymentTransaction {
     dueDate: dateOnly(p.paidAt || p.createdAt),
     referenceId: str(p.referenceId || p.receiptNo || ""),
     notes: p.notes ? str(p.notes) : undefined,
+  };
+}
+
+export function mapExpense(expense: AnyRec, orgId: string): Expense {
+  const categoryMap: Record<string, ExpenseCategory> = {
+    RENT: "Rent",
+    ELECTRICITY: "Electricity",
+    WATER: "Water",
+    EQUIPMENT: "Equipment",
+    EQUIPMENT_EMI: "Equipment EMI",
+    STAFF_SALARY: "Staff Salary",
+    MARKETING: "Marketing",
+    MAINTENANCE: "Maintenance",
+    INTERNET: "Internet",
+    CLEANING: "Cleaning",
+    SOFTWARE: "Software",
+    UTILITIES: "Utilities",
+    HOUSEKEEPING: "Housekeeping",
+    OTHER: "Other",
+  };
+  const category = str(expense.category).toUpperCase();
+  const paymentMode = str(expense.paymentMode).toUpperCase();
+
+  return {
+    id: str(expense.id),
+    gymId: str(expense.organizationId || orgId),
+    branchId: str(expense.branchId),
+    title: str(expense.title),
+    category: categoryMap[category] ?? "Other",
+    vendor: str(expense.vendor),
+    amount: num(expense.amountInr),
+    date: dateOnly(expense.expenseDate),
+    paymentMode:
+      paymentMode === "UPI"
+        ? "UPI"
+        : paymentMode === "CARD"
+          ? "Corporate Card"
+          : paymentMode === "CASH"
+            ? "Cash"
+            : "Bank Transfer",
+    status: str(expense.status).toUpperCase() === "SCHEDULED" ? "Scheduled" : "Paid",
+    notes: expense.notes ? str(expense.notes) : undefined,
+    receiptFileName: expense.receiptFileName ? str(expense.receiptFileName) : undefined,
   };
 }
 

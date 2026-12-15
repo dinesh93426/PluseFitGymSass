@@ -11,6 +11,7 @@ import {
   mapClass,
   mapClassBooking,
   mapDietPlan,
+  mapExpense,
   mapExercise,
   mapGymUser,
   mapInvoice,
@@ -29,6 +30,7 @@ import {
 import { membersService } from "@/services/members.service";
 import { membershipsService } from "@/services/memberships.service";
 import { paymentsService } from "@/services/payments.service";
+import { expensesService } from "@/services/expenses.service";
 import { attendanceService } from "@/services/attendance.service";
 import { crmService } from "@/services/crm.service";
 import { whatsappService } from "@/services/whatsapp.service";
@@ -309,7 +311,7 @@ interface GymState {
   initiateSimulatedRefund: (transactionId: string, refundAmount: number, reason: string) => { ok: boolean; message: string };
   createInvoice: (invoice: Omit<Invoice, "id" | "invoiceNo">) => void;
   markInvoicePaid: (invoiceId: string) => void;
-  addExpense: (expense: Omit<Expense, "id">) => void;
+  addExpense: (expense: Omit<Expense, "id"> | Expense) => void;
   updateExpense: (expenseId: string, patch: Partial<Expense>) => void;
   deleteExpense: (expenseId: string) => void;
 
@@ -578,6 +580,52 @@ export const useGymStore = create<GymState>((set, get) => ({
     const branchId =
       branchOverride !== undefined ? branchOverride : auth.selectedBranchId;
     const scopedBranch = branchId === "all" ? undefined : branchId;
+    const previousGymId = get().activeGymId;
+    const resetWorkspaceData: Partial<GymState> = {
+      members: [],
+      plans: [],
+      freezeHistory: [],
+      transferHistory: [],
+      attendance: [],
+      contactedInactiveIds: [],
+      devices: [],
+      classes: [],
+      classBookings: [],
+      leads: [],
+      followUps: [],
+      trialBookings: [],
+      payments: [],
+      invoices: [],
+      refunds: [],
+      expenses: [],
+      waAutomations: [],
+      waTemplates: [],
+      waCampaigns: [],
+      waLogs: [],
+      audienceSegments: [],
+      optOuts: [],
+      trainers: [],
+      staff: [],
+      trainerSessions: [],
+      staffAttendance: [],
+      payroll: [],
+      exercises: [],
+      workoutPlans: [],
+      workoutAssignments: [],
+      dietPlans: [],
+      fitnessAssessments: [],
+      fitnessGoals: [],
+      notifications: [],
+      leakageItems: [],
+      aiRecommendations: [],
+      users: [],
+      inventory: [],
+      stockMovements: [],
+      equipment: [],
+      maintenanceLogs: [],
+      exportHistory: [],
+      aiChat: [],
+    };
 
     set({
       isHydrating: true,
@@ -588,6 +636,7 @@ export const useGymStore = create<GymState>((set, get) => ({
       branches: auth.branches.map((b) =>
         mapBranch(b as unknown as Record<string, unknown>, orgId)
       ),
+      ...(previousGymId !== orgId ? resetWorkspaceData : {}),
     });
 
     try {
@@ -596,6 +645,7 @@ export const useGymStore = create<GymState>((set, get) => ({
         plansRes,
         paymentsRes,
         invoicesRes,
+        expensesRes,
         attendanceRes,
         leadsRes,
         notificationsRes,
@@ -611,6 +661,9 @@ export const useGymStore = create<GymState>((set, get) => ({
           : Promise.resolve(null),
         auth.hasPermission("invoices.view")
           ? paymentsService.listInvoices({ branchId: scopedBranch, limit: 100 })
+          : Promise.resolve(null),
+        auth.hasAnyPermission("expenses.manage", "billing.reports")
+          ? expensesService.list({ branchId: scopedBranch, limit: 100 })
           : Promise.resolve(null),
         auth.hasAnyPermission("attendance.view", "attendance.analytics")
           ? attendanceService.list({ branchId: scopedBranch, limit: 100 })
@@ -680,49 +733,6 @@ export const useGymStore = create<GymState>((set, get) => ({
       const patch: Partial<GymState> = {
         isHydrating: false,
         lastSyncedAt: new Date().toISOString(),
-        members: [],
-        plans: [],
-        freezeHistory: [],
-        transferHistory: [],
-        attendance: [],
-        contactedInactiveIds: [],
-        devices: [],
-        classes: [],
-        classBookings: [],
-        leads: [],
-        followUps: [],
-        trialBookings: [],
-        payments: [],
-        invoices: [],
-        refunds: [],
-        expenses: [],
-        waAutomations: [],
-        waTemplates: [],
-        waCampaigns: [],
-        waLogs: [],
-        audienceSegments: [],
-        optOuts: [],
-        trainers: [],
-        staff: [],
-        trainerSessions: [],
-        staffAttendance: [],
-        payroll: [],
-        exercises: [],
-        workoutPlans: [],
-        workoutAssignments: [],
-        dietPlans: [],
-        fitnessAssessments: [],
-        fitnessGoals: [],
-        notifications: [],
-        leakageItems: [],
-        aiRecommendations: [],
-        users: [],
-        inventory: [],
-        stockMovements: [],
-        equipment: [],
-        maintenanceLogs: [],
-        exportHistory: [],
-        aiChat: [],
       };
 
       const hydrationFailures = [
@@ -730,6 +740,7 @@ export const useGymStore = create<GymState>((set, get) => ({
         hydrationFailure("plans", plansRes),
         hydrationFailure("payments", paymentsRes),
         hydrationFailure("invoices", invoicesRes),
+        hydrationFailure("expenses", expensesRes),
         hydrationFailure("attendance", attendanceRes),
         hydrationFailure("leads", leadsRes),
         hydrationFailure("notifications", notificationsRes),
@@ -763,6 +774,9 @@ export const useGymStore = create<GymState>((set, get) => ({
       }
       if (invoicesRes.status === "fulfilled" && invoicesRes.value) {
         patch.invoices = invoicesRes.value.items.map((i) => mapInvoice(i, orgId));
+      }
+      if (expensesRes.status === "fulfilled" && expensesRes.value) {
+        patch.expenses = expensesRes.value.items.map((expense) => mapExpense(expense, orgId));
       }
       if (attendanceRes.status === "fulfilled" && attendanceRes.value) {
         patch.attendance = attendanceRes.value.items.map((a) => mapAttendance(a, orgId));
@@ -2344,7 +2358,10 @@ export const useGymStore = create<GymState>((set, get) => ({
 
   addExpense: (expense) =>
     set((s) => ({
-      expenses: [{ ...expense, id: uid("exp") }, ...s.expenses],
+      expenses: [
+        { ...expense, id: "id" in expense ? expense.id : uid("exp") },
+        ...s.expenses,
+      ],
     })),
 
   updateExpense: (expenseId, patch) =>
