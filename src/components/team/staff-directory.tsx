@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import { Download, Edit3, Eye, Power, Search, Trash2, UserPlus } from "lucide-react";
+import { Download, Edit3, Eye, Power, Search, UserPlus } from "lucide-react";
 import { DataTable, ColumnDef } from "@/components/shared/data-table";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -12,6 +12,8 @@ import { SelectField } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useGymStore } from "@/store/useGymStore";
 import { useTenantContext } from "@/hooks/useFilteredData";
+import { mapStaff } from "@/lib/backend-mappers";
+import { staffService } from "@/services/staff.service";
 import { StaffMember } from "@/types/gym";
 import { formatDate, getInitials } from "@/lib/format";
 import { exportRowsToCsv } from "@/components/marketing/marketing-helpers";
@@ -23,15 +25,51 @@ interface StaffDirectoryProps {
 }
 
 export function StaffDirectory({ onAddClick, onEditStaff }: StaffDirectoryProps) {
-  const { filterByScope, getBranchName } = useTenantContext();
+  const { activeGymId, filterByScope, getBranchName } = useTenantContext();
   const staff = useGymStore((s) => s.staff);
-  const toggleStaffActive = useGymStore((s) => s.toggleStaffActive);
-  const deleteStaff = useGymStore((s) => s.deleteStaff);
 
   const [search, setSearch] = useState("");
   const [deptFilter, setDeptFilter] = useState("All");
   const [statusFilter, setStatusFilter] = useState("All");
   const [deleteTarget, setDeleteTarget] = useState<StaffMember | null>(null);
+  const [busyStaffId, setBusyStaffId] = useState<string | null>(null);
+
+  const syncStaff = (record: Record<string, unknown>) => {
+    const savedStaff = mapStaff(record, activeGymId);
+    useGymStore.setState((state) => ({
+      staff: [savedStaff, ...state.staff.filter((item) => item.id !== savedStaff.id)],
+    }));
+  };
+
+  const handleToggleStaffActive = async (staffMember: StaffMember, isActive: boolean) => {
+    setBusyStaffId(staffMember.id);
+    try {
+      const record = isActive
+        ? await staffService.deactivate(staffMember.id)
+        : await staffService.activate(staffMember.id);
+      syncStaff(record);
+      toast.success(`${staffMember.name} marked ${isActive ? "Inactive" : "Active"}`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not update staff status.");
+    } finally {
+      setBusyStaffId(null);
+    }
+  };
+
+  const handleDeactivateStaff = async () => {
+    if (!deleteTarget) return;
+    setBusyStaffId(deleteTarget.id);
+    try {
+      const record = await staffService.deactivate(deleteTarget.id, "Deactivated from staff directory");
+      syncStaff(record);
+      toast.success(`${deleteTarget.name} deactivated`);
+      setDeleteTarget(null);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not deactivate staff member.");
+    } finally {
+      setBusyStaffId(null);
+    }
+  };
 
   const scopedStaff = useMemo(() => filterByScope(staff), [filterByScope, staff]);
 
@@ -142,10 +180,8 @@ export function StaffDirectory({ onAddClick, onEditStaff }: StaffDirectoryProps)
               size="icon"
               className="h-7 w-7"
               title={isActive ? "Deactivate" : "Activate"}
-              onClick={() => {
-                toggleStaffActive(s.id);
-                toast.success(`${s.name} marked ${isActive ? "Inactive" : "Active"}`);
-              }}
+              disabled={busyStaffId === s.id}
+              onClick={() => void handleToggleStaffActive(s, isActive)}
             >
               <Power className={`h-3.5 w-3.5 ${isActive ? "text-[#27845C]" : "text-[#A3ADA8]"}`} />
             </Button>
@@ -153,10 +189,10 @@ export function StaffDirectory({ onAddClick, onEditStaff }: StaffDirectoryProps)
               variant="ghost"
               size="icon"
               className="h-7 w-7 text-[#D96C6C] hover:text-[#D96C6C]"
-              title="Delete Staff"
+              title="Deactivate Staff"
               onClick={() => setDeleteTarget(s)}
             >
-              <Trash2 className="h-3.5 w-3.5" />
+              <Power className="h-3.5 w-3.5" />
             </Button>
           </div>
         );
@@ -248,9 +284,10 @@ export function StaffDirectory({ onAddClick, onEditStaff }: StaffDirectoryProps)
       <Dialog open={Boolean(deleteTarget)} onOpenChange={(o) => !o && setDeleteTarget(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Delete Staff Member</DialogTitle>
+            <DialogTitle>Deactivate Staff Member</DialogTitle>
             <DialogDescription>
-              Are you sure you want to remove <strong>{deleteTarget?.name}</strong> from the staff directory?
+              Are you sure you want to deactivate <strong>{deleteTarget?.name}</strong>? Their staff record will
+              remain in the database.
             </DialogDescription>
           </DialogHeader>
           <div className="flex justify-end gap-2">
@@ -259,15 +296,10 @@ export function StaffDirectory({ onAddClick, onEditStaff }: StaffDirectoryProps)
             </Button>
             <Button
               variant="destructive"
-              onClick={() => {
-                if (deleteTarget) {
-                  deleteStaff(deleteTarget.id);
-                  toast.success(`Removed ${deleteTarget.name} from staff directory`);
-                  setDeleteTarget(null);
-                }
-              }}
+              disabled={!deleteTarget || busyStaffId === deleteTarget.id}
+              onClick={() => void handleDeactivateStaff()}
             >
-              Delete Staff
+              {busyStaffId === deleteTarget?.id ? "Saving..." : "Deactivate Staff"}
             </Button>
           </div>
         </DialogContent>

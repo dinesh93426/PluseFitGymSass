@@ -13,8 +13,9 @@ import { SelectField } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { useGymStore } from "@/store/useGymStore";
-import { Member, MembershipPlan, PaymentTransaction } from "@/types/gym";
+import { Member, MembershipPlan } from "@/types/gym";
 import { formatINR } from "@/lib/format";
+import { paymentsService } from "@/services/payments.service";
 import { toast } from "sonner";
 
 const recordPaymentSchema = z.object({
@@ -40,9 +41,10 @@ export function RecordPaymentForm({
   plans: MembershipPlan[];
   onSuccess?: () => void;
 }) {
-  const recordPaymentFull = useGymStore((s) => s.recordPaymentFull);
+  const hydrateFromBackend = useGymStore((s) => s.hydrateFromBackend);
   const [isPartial, setIsPartial] = useState(false);
   const [partialPaid, setPartialPaid] = useState(2000);
+  const [isSaving, setIsSaving] = useState(false);
 
   const {
     register,
@@ -60,7 +62,7 @@ export function RecordPaymentForm({
       discountAmount: 0,
       taxPct: 18,
       method: "UPI",
-      date: "2026-12-11",
+      date: new Date().toISOString().slice(0, 10),
       referenceId: "UPI/7823104912",
       notes: "",
     },
@@ -75,28 +77,54 @@ export function RecordPaymentForm({
   const taxComponent = Math.round((afterDiscount * taxPct) / (100 + taxPct));
   const finalAmount = afterDiscount;
 
-  const onSubmit = (values: RecordPaymentValues) => {
-    const txn = recordPaymentFull({
-      memberId: values.memberId,
-      planName: values.planName,
-      totalAmount: values.totalAmount,
-      discountAmount: values.discountAmount,
-      taxPct: values.taxPct,
-      finalAmount,
-      method: values.method as PaymentTransaction["method"],
-      date: values.date,
-      referenceId: values.referenceId,
-      notes: values.notes,
-      isPartial,
-      amountPaidNow: isPartial ? partialPaid : finalAmount,
-    });
+  const onSubmit = async (values: RecordPaymentValues) => {
+    const member = members.find((item) => item.id === values.memberId);
+    if (!member) {
+      toast.error("Select a valid member before recording payment.");
+      return;
+    }
+    const amountPaid = isPartial ? partialPaid : finalAmount;
+    if (amountPaid <= 0 || amountPaid > finalAmount) {
+      toast.error("Enter a valid payment amount no greater than the payable total.");
+      return;
+    }
 
-    if (txn) {
-      toast.success(
-        `Payment ${txn.receiptNo} recorded (${formatINR(txn.amountPaid ?? txn.amount)}) & member ledger updated`
-      );
+    const methodMap = {
+      UPI: "UPI",
+      Cash: "CASH",
+      "Credit/Debit Card": "CARD",
+      "Bank Transfer": "BANK_TRANSFER",
+      Razorpay: "RAZORPAY",
+    } as const;
+    const status = values.method === "Razorpay" ? "PENDING" : "SUCCESS";
+
+    setIsSaving(true);
+    try {
+      await paymentsService.createPayment({
+        memberId: member.id,
+        branchId: member.branchId,
+        membershipId:
+          member.membershipHistory.find((record) => record.status === "Active")?.id ?? null,
+        amountInr: amountPaid,
+        method: methodMap[values.method],
+        status,
+        ...(status === "SUCCESS" ? { paidAt: values.date } : {}),
+        referenceId: values.referenceId,
+        notes: values.notes,
+        idempotencyKey: `manual-payment-${crypto.randomUUID()}`,
+      });
+      await hydrateFromBackend();
+      if (status === "PENDING") {
+        toast.info("Payment recorded as pending; no live Razorpay transaction was made.");
+      } else {
+        toast.success(`Payment of ${formatINR(amountPaid)} recorded.`);
+      }
       reset();
       onSuccess?.();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not record payment.");
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -106,7 +134,7 @@ export function RecordPaymentForm({
         <CardHeader className="border-b border-[#E4EAE5] pb-3">
           <CardTitle>Record New Payment</CardTitle>
           <CardDescription>
-            Log membership, PT add-on, or retail collections with automatic GST &amp; ledger sync
+            Save a collected amount to the member record. Invoice balances update through invoice collection.
           </CardDescription>
         </CardHeader>
         <CardContent className="pt-4">
@@ -192,8 +220,8 @@ export function RecordPaymentForm({
 
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#E4EAE5] bg-[#EEF2EA] p-3">
               <div>
-                <p className="font-semibold text-[#202C2B]">Record as Partial Payment?</p>
-                <p className="text-[#84918D]">Remaining balance will automatically appear in Pending Dues</p>
+                <p className="font-semibold text-[#202C2B]">Record a partial collection?</p>
+                <p className="text-[#84918D]">This records only today&apos;s collection; it does not create an invoice balance.</p>
               </div>
               <Switch checked={isPartial} onCheckedChange={setIsPartial} />
             </div>
@@ -217,9 +245,9 @@ export function RecordPaymentForm({
             </div>
 
             <div className="flex justify-end">
-              <Button type="submit">
+              <Button type="submit" disabled={isSaving}>
                 <CheckCircle2 className="h-4 w-4" />
-                Record Payment &amp; Generate Receipt
+                {isSaving ? "Saving..." : "Record Payment"}
               </Button>
             </div>
           </form>
@@ -257,7 +285,7 @@ export function RecordPaymentForm({
                   <span className="font-mono font-semibold tabular-nums">{formatINR(partialPaid)}</span>
                 </div>
                 <div className="flex justify-between text-[#D96C6C]">
-                  <span>Pending Balance</span>
+                  <span>Remaining (not invoiced)</span>
                   <span className="font-mono font-semibold tabular-nums">
                     {formatINR(Math.max(0, finalAmount - partialPaid))}
                   </span>

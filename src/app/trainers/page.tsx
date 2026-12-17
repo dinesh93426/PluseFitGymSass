@@ -35,7 +35,9 @@ import { StaffPerformanceAnalytics } from "@/components/team/staff-performance-a
 import { useGymStore } from "@/store/useGymStore";
 import { useTenantContext } from "@/hooks/useFilteredData";
 import { Trainer, TrainerSpecialization } from "@/types/gym";
+import { mapTrainer } from "@/lib/backend-mappers";
 import { formatINR, getInitials } from "@/lib/format";
+import { trainersService } from "@/services/trainers.service";
 import { toast } from "sonner";
 
 const ALL_SPECIALIZATIONS: TrainerSpecialization[] = [
@@ -53,14 +55,12 @@ export default function TrainersPage() {
   const { activeGymId, gymBranches, filterByScope, getBranchName } = useTenantContext();
   const trainers = useGymStore((s) => s.trainers);
   const members = useGymStore((s) => s.members);
-  const addTrainer = useGymStore((s) => s.addTrainer);
-  const updateTrainer = useGymStore((s) => s.updateTrainer);
-  const toggleTrainerStatus = useGymStore((s) => s.toggleTrainerStatus);
-  const updateMember = useGymStore((s) => s.updateMember);
+  const hydrateFromBackend = useGymStore((s) => s.hydrateFromBackend);
 
   const [activeTab, setActiveTab] = useState("directory");
   const [search, setSearch] = useState("");
   const [specFilter, setSpecFilter] = useState("All");
+  const [isSaving, setIsSaving] = useState(false);
 
   // Add / Edit Trainer Modal
   const [formOpen, setFormOpen] = useState(false);
@@ -140,43 +140,78 @@ export default function TrainersPage() {
     );
   };
 
-  const handleSaveTrainer = (e: React.FormEvent) => {
+  const syncTrainer = (record: Record<string, unknown>) => {
+    const trainer = mapTrainer(record, activeGymId);
+    useGymStore.setState((state) => ({
+      trainers: [trainer, ...state.trainers.filter((item) => item.id !== trainer.id)],
+    }));
+  };
+
+  const handleSaveTrainer = async (e: React.FormEvent) => {
     e.preventDefault();
     const primarySpecialty = selectedSpecs.slice(0, 2).join(" & ");
-    if (editingTrainer) {
-      updateTrainer(editingTrainer.id, {
-        name,
-        phone,
-        email,
-        branchId,
-        experienceYears,
-        specialty: primarySpecialty,
-        specializations: selectedSpecs,
-        baseSalary,
-        commissionPct,
-      });
-      toast.success(`Updated trainer profile for ${name}`);
-    } else {
-      addTrainer({
-        gymId: activeGymId,
-        branchId: branchId || gymBranches[0]?.id,
-        name,
-        phone,
-        email,
-        specialty: primarySpecialty,
-        specializations: selectedSpecs,
-        experienceYears,
-        certifications: ["ACE-CPT"],
-        activeClients: 0,
-        maxClients: 16,
-        commissionPct,
-        sessionFeeInr: 800,
-        baseSalary,
-        status: "Active",
-      });
-      toast.success(`Added trainer ${name}`);
+    const selectedBranchId = branchId || gymBranches[0]?.id;
+    if (!selectedBranchId) {
+      toast.error("Select a branch before saving the trainer.");
+      return;
     }
-    setFormOpen(false);
+
+    setIsSaving(true);
+    try {
+      const payload = {
+        fullName: name,
+        phone,
+        email,
+        branchId: selectedBranchId,
+        experienceYears,
+        specialty: primarySpecialty,
+        specializations: selectedSpecs,
+        certifications: editingTrainer?.certifications ?? ["ACE-CPT"],
+        availableBranchIds: [selectedBranchId],
+        maxActiveMembers: editingTrainer?.maxClients ?? 16,
+        commissionPct,
+        employmentType: "FULL_TIME",
+      };
+      const record = editingTrainer
+        ? await trainersService.update(editingTrainer.id, payload)
+        : await trainersService.create({ ...payload, status: "ACTIVE" });
+      syncTrainer(record);
+      toast.success(
+        editingTrainer
+          ? `Updated trainer profile for ${name}`
+          : `Added trainer ${name}`
+      );
+      setFormOpen(false);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not save the trainer.");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleToggleTrainerStatus = async (trainer: Trainer) => {
+    const status = trainer.status === "Active" ? "INACTIVE" : "ACTIVE";
+    try {
+      const record = await trainersService.update(trainer.id, { status });
+      syncTrainer(record);
+      toast.success(`${trainer.name} marked ${status === "ACTIVE" ? "Active" : "Inactive"}`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not update trainer status.");
+    }
+  };
+
+  const handleAssignMember = async () => {
+    if (!selectedTrainer || !assignMemberId) return;
+    setIsSaving(true);
+    try {
+      await trainersService.assignMember(selectedTrainer.id, { memberId: assignMemberId });
+      await hydrateFromBackend();
+      toast.success(`Assigned member to ${selectedTrainer.name}`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not assign the member.");
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -205,7 +240,7 @@ export default function TrainersPage() {
           </TabsTrigger>
           <TabsTrigger value="schedule" className="gap-1.5">
             <Calendar className="h-3.5 w-3.5" />
-            Weekly Schedule
+            Weekly Schedule (Demo)
           </TabsTrigger>
           <TabsTrigger value="commissions" className="gap-1.5">
             <IndianRupee className="h-3.5 w-3.5" />
@@ -349,10 +384,8 @@ export default function TrainersPage() {
                         variant="outline"
                         size="sm"
                         title={isActive ? "Deactivate" : "Activate"}
-                        onClick={() => {
-                          toggleTrainerStatus(t.id);
-                          toast.success(`${t.name} marked ${isActive ? "Inactive" : "Active"}`);
-                        }}
+                        disabled={isSaving}
+                        onClick={() => void handleToggleTrainerStatus(t)}
                       >
                         <Power className={`h-3.5 w-3.5 ${isActive ? "text-[#27845C]" : "text-[#A3ADA8]"}`} />
                       </Button>
@@ -466,7 +499,9 @@ export default function TrainersPage() {
               <Button type="button" variant="outline" onClick={() => setFormOpen(false)}>
                 Cancel
               </Button>
-              <Button type="submit">{editingTrainer ? "Save Trainer" : "Save Trainer"}</Button>
+              <Button type="submit" disabled={isSaving}>
+                {isSaving ? "Saving..." : "Save Trainer"}
+              </Button>
             </div>
           </form>
         </DialogContent>
@@ -497,14 +532,8 @@ export default function TrainersPage() {
                       }))}
                     />
                   </div>
-                  <Button
-                    onClick={() => {
-                      if (!assignMemberId) return;
-                      updateMember(assignMemberId, { assignedTrainerId: selectedTrainer.id });
-                      toast.success(`Assigned member to ${selectedTrainer.name}`);
-                    }}
-                  >
-                    Assign
+                  <Button onClick={() => void handleAssignMember()} disabled={isSaving || !assignMemberId}>
+                    {isSaving ? "Saving..." : "Assign"}
                   </Button>
                 </div>
                 <div className="rounded-lg border border-[#E4EAE5] p-3 space-y-2 max-h-56 overflow-y-auto">

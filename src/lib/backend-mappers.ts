@@ -512,14 +512,37 @@ export function mapLead(l: AnyRec, orgId: string): Lead {
 
 export function mapStaff(s: AnyRec, orgId: string): StaffMember {
   const deptRaw = str(s.department).toUpperCase();
+  const department: NonNullable<StaffMember["department"]> =
+    deptRaw === "FRONT_DESK" || deptRaw === "RECEPTION"
+      ? "Front Desk"
+      : deptRaw === "SALES_CRM" || deptRaw === "SALES"
+        ? "Sales & CRM"
+        : deptRaw === "NUTRITION"
+          ? "Nutrition"
+          : deptRaw === "HOUSEKEEPING"
+            ? "Housekeeping"
+            : deptRaw === "TRAINING"
+              ? "Training"
+              : "Operations";
+  const roleFromDesignation = str(s.designation || s.jobTitle);
   const role: StaffMember["role"] =
-    deptRaw === "MANAGEMENT"
-      ? "Branch Manager"
-      : deptRaw === "SALES"
-        ? "Sales Consultant"
-        : deptRaw === "RECEPTION"
-          ? "Front Desk Executive"
-          : "Front Desk Executive";
+    roleFromDesignation === "Branch Manager" ||
+    roleFromDesignation === "Front Desk Executive" ||
+    roleFromDesignation === "Sales Consultant" ||
+    roleFromDesignation === "Housekeeping Lead" ||
+    roleFromDesignation === "Nutritionist"
+      ? roleFromDesignation
+      : deptRaw === "MANAGEMENT"
+        ? "Branch Manager"
+        : deptRaw === "SALES" || deptRaw === "SALES_CRM"
+          ? "Sales Consultant"
+          : deptRaw === "NUTRITION"
+            ? "Nutritionist"
+            : deptRaw === "HOUSEKEEPING"
+              ? "Housekeeping Lead"
+              : "Front Desk Executive";
+  const employmentType = str(s.employmentType).toUpperCase();
+  const employmentStatus = str(s.employmentStatus).toUpperCase();
 
   return {
     id: str(s.id),
@@ -527,16 +550,31 @@ export function mapStaff(s: AnyRec, orgId: string): StaffMember {
     gymId: str(s.organizationId || orgId),
     branchId: str(s.branchId),
     name: str(s.fullName),
+    avatarUrl: str(s.profileImageUrl || "") || undefined,
     role,
-    department: "Operations",
-    employmentType: "Full-time",
+    department,
+    employmentType:
+      employmentType === "PART_TIME"
+        ? "Part-time"
+        : employmentType === "CONTRACT"
+          ? "Contract"
+          : "Full-time",
     phone: str(s.phone),
     email: str(s.email),
-    joinDate: dateOnly(s.joiningDate),
-    baseSalary: num(s.baseSalaryInr),
+    address: str(s.address || "") || undefined,
+    emergencyContact: str(s.emergencyContactPhone || "") || undefined,
+    joinDate: dateOnly(s.joinDate || s.joiningDate),
+    baseSalary: num(s.baseSalaryInr, 0),
+    allowances: num(s.allowancesInr, 0),
+    salaryNotes: str(s.salaryNotes || "") || undefined,
     paymentFrequency: "Monthly",
     commissionEligible: false,
-    employmentStatus: s.isActive === false ? "Inactive" : "Active",
+    employmentStatus:
+      employmentStatus === "ACTIVE" || employmentStatus === "PROBATION"
+        ? "Active"
+        : s.isActive === false
+          ? "Inactive"
+          : "Active",
     shift: "General (9 AM - 6 PM)",
     attendanceToday: s.isActive === false ? "Off Shift" : "Checked In",
   };
@@ -554,8 +592,8 @@ function mapSpecialty(s: string): TrainerSpecialization {
 }
 
 export function mapTrainer(t: AnyRec, orgId: string): Trainer {
-  const specsRaw = Array.isArray(t.specialties)
-    ? t.specialties.map((x) => mapSpecialty(String(x)))
+  const specsRaw = Array.isArray(t.specializations)
+    ? t.specializations.map((x) => mapSpecialty(String(x)))
     : t.specialty
       ? [mapSpecialty(str(t.specialty))]
       : (["Personal Training"] as TrainerSpecialization[]);
@@ -564,20 +602,26 @@ export function mapTrainer(t: AnyRec, orgId: string): Trainer {
     id: str(t.id),
     gymId: str(t.organizationId || orgId),
     branchId: str(t.branchId),
+    employeeCode: str(t.employeeCode || ""),
     name: str(t.fullName),
     phone: str(t.phone || ""),
     email: str(t.email || ""),
     specialty: specsRaw[0] || "Personal Training",
     specializations: specsRaw,
     experienceYears: num(t.experienceYears, 2),
-    certifications: [],
-    activeClients: num((t._count as AnyRec | undefined)?.assignments, 0),
-    maxClients: num(t.maxClients, 25),
+    certifications: Array.isArray(t.certifications) ? t.certifications.map(String) : [],
+    activeClients: num(t.assignedMembersCount ?? (t._count as AnyRec | undefined)?.assignments, 0),
+    maxClients: num(t.maxActiveMembers, 25),
     rating: 4.8,
     monthlySessionsCompleted: num((t._count as AnyRec | undefined)?.classSessions, 0),
     commissionPct: num(t.commissionPct, 15),
-    baseSalary: num(t.baseSalaryInr, 35000),
-    status: str(t.status).toUpperCase() === "INACTIVE" ? "Inactive" : "Active",
+    baseSalary: num((t.staff as AnyRec | undefined)?.baseSalaryInr ?? t.baseSalaryInr, 35000),
+    status:
+      str(t.status).toUpperCase() === "INACTIVE"
+        ? "Inactive"
+        : str(t.status).toUpperCase() === "ON_LEAVE"
+          ? "On Leave"
+          : "Active",
   };
 }
 

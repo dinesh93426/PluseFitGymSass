@@ -94,7 +94,7 @@ export function TrainerScheduleCalendar() {
       toast.error(res.message);
       return;
     }
-    toast.success(res.message);
+    toast.info("This PT session is demo-only and is not saved to the database.");
     setModalOpen(false);
   };
 
@@ -110,7 +110,7 @@ export function TrainerScheduleCalendar() {
       toast.error(res.message);
       return;
     }
-    toast.success(`Rescheduled ${rescheduleTarget.memberName}'s session to ${reschedDate} ${reschedTime}`);
+    toast.info("This PT session reschedule is demo-only and is not saved to the database.");
     setRescheduleTarget(null);
   };
 
@@ -121,7 +121,7 @@ export function TrainerScheduleCalendar() {
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-2 text-sm font-semibold text-[#202C2B]">
               <Calendar className="h-4 w-4 text-[#075B55]" />
-              Weekly PT Schedule (07 – 13 Dec 2026)
+              Weekly PT Schedule (Demo only — not saved)
             </div>
             <div className="w-52">
               <SelectField
@@ -136,7 +136,7 @@ export function TrainerScheduleCalendar() {
           </div>
           <Button onClick={() => setModalOpen(true)}>
             <Plus className="h-4 w-4" />
-            Schedule Training Session
+            Schedule Training Session (Demo)
           </Button>
         </CardContent>
       </Card>
@@ -188,7 +188,7 @@ export function TrainerScheduleCalendar() {
                             className="h-6 px-1.5 text-[10px] text-[#27845C]"
                             onClick={() => {
                               updateTrainerSession(sess.id, { status: "Completed" });
-                              toast.success(`Marked ${sess.memberName}'s session completed`);
+                              toast.info("PT session updates are demo-only and are not saved to the database.");
                             }}
                           >
                             <CheckCircle2 className="h-3 w-3" />
@@ -212,7 +212,7 @@ export function TrainerScheduleCalendar() {
                             className="h-6 px-1.5 text-[10px] text-[#D96C6C]"
                             onClick={() => {
                               updateTrainerSession(sess.id, { status: "Cancelled" });
-                              toast.info(`Cancelled ${sess.memberName}'s session`);
+                              toast.info("PT session cancellation is demo-only and is not saved to the database.");
                             }}
                           >
                             <XCircle className="h-3 w-3" />

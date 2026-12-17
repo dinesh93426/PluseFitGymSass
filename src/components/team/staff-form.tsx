@@ -13,6 +13,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { SelectField } from "@/components/ui/select";
 import { useGymStore } from "@/store/useGymStore";
 import { useTenantContext } from "@/hooks/useFilteredData";
+import { mapStaff } from "@/lib/backend-mappers";
+import { staffService } from "@/services/staff.service";
 import { StaffMember } from "@/types/gym";
 import { toast } from "sonner";
 
@@ -59,8 +61,7 @@ interface StaffFormProps {
 export function StaffForm({ initialStaff, onSuccess, onCancel }: StaffFormProps) {
   const { activeGymId, gymBranches } = useTenantContext();
   const staff = useGymStore((s) => s.staff);
-  const addStaff = useGymStore((s) => s.addStaff);
-  const updateStaff = useGymStore((s) => s.updateStaff);
+  const [isSaving, setIsSaving] = React.useState(false);
 
   const {
     register,
@@ -96,65 +97,57 @@ export function StaffForm({ initialStaff, onSuccess, onCancel }: StaffFormProps)
     },
   });
 
-  const onSubmit = (data: StaffFormValues) => {
-    if (initialStaff) {
-      updateStaff(initialStaff.id, {
-        name: data.fullName,
-        avatarUrl: data.avatarUrl || undefined,
-        dateOfBirth: data.dateOfBirth,
-        gender: data.gender,
+  const onSubmit = async (data: StaffFormValues) => {
+    setIsSaving(true);
+    try {
+      const departmentMap: Record<StaffFormValues["department"], string> = {
+        Operations: "OPERATIONS",
+        "Front Desk": "FRONT_DESK",
+        "Sales & CRM": "SALES_CRM",
+        Nutrition: "NUTRITION",
+        Housekeeping: "HOUSEKEEPING",
+        Training: "TRAINING",
+      };
+      const employmentTypeMap: Record<StaffFormValues["employmentType"], string> = {
+        "Full-time": "FULL_TIME",
+        "Part-time": "PART_TIME",
+        Contract: "CONTRACT",
+      };
+      const payload = {
+        fullName: data.fullName,
+        profileImageUrl: data.avatarUrl || null,
         phone: data.phone,
         email: data.email,
         address: data.address,
-        emergencyContact: data.emergencyContact,
-        employeeCode: data.employeeCode,
-        role: data.role,
-        department: data.department,
-        joinDate: data.joinDate,
-        employmentType: data.employmentType,
+        emergencyContactPhone: data.emergencyContact,
+        designation: data.role,
+        department: departmentMap[data.department],
+        employmentType: employmentTypeMap[data.employmentType],
         branchId: data.branchId,
-        reportingManager: data.reportingManager,
-        employmentStatus: data.employmentStatus,
-        shift: data.shift,
-        baseSalary: data.baseSalary,
-        allowances: data.allowances,
-        paymentFrequency: data.paymentFrequency,
-        maskedBankAccount: data.maskedBankAccount,
-        commissionEligible: data.commissionEligible,
-        salaryNotes: data.salaryNotes,
-      });
-      toast.success(`Updated staff profile for ${data.fullName}`);
-    } else {
-      addStaff({
-        gymId: activeGymId,
-        branchId: data.branchId,
-        employeeCode: data.employeeCode,
-        name: data.fullName,
-        avatarUrl: data.avatarUrl || undefined,
-        role: data.role,
-        department: data.department,
-        employmentType: data.employmentType,
-        reportingManager: data.reportingManager,
-        employmentStatus: data.employmentStatus,
-        dateOfBirth: data.dateOfBirth,
-        gender: data.gender,
-        address: data.address,
-        emergencyContact: data.emergencyContact,
-        phone: data.phone,
-        email: data.email,
-        shift: data.shift,
-        baseSalary: data.baseSalary,
-        allowances: data.allowances,
-        paymentFrequency: data.paymentFrequency,
-        maskedBankAccount: data.maskedBankAccount,
-        commissionEligible: data.commissionEligible,
-        salaryNotes: data.salaryNotes,
-        attendanceToday: "Off Shift",
-        joinDate: data.joinDate,
-      });
-      toast.success(`Added ${data.fullName} to staff directory`);
+        employmentStatus: data.employmentStatus.toUpperCase(),
+        baseSalaryInr: data.baseSalary,
+        allowancesInr: data.allowances,
+        salaryNotes: data.salaryNotes || null,
+        ...(initialStaff ? {} : { employeeCode: data.employeeCode, joinDate: data.joinDate }),
+      };
+      const record = initialStaff
+        ? await staffService.update(initialStaff.id, payload)
+        : await staffService.create(payload);
+      const savedStaff = mapStaff(record, activeGymId);
+      useGymStore.setState((state) => ({
+        staff: [savedStaff, ...state.staff.filter((item) => item.id !== savedStaff.id)],
+      }));
+      toast.success(
+        initialStaff
+          ? `Updated staff profile for ${data.fullName}`
+          : `Added ${data.fullName} to staff directory`
+      );
+      onSuccess?.();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not save the staff profile.");
+    } finally {
+      setIsSaving(false);
     }
-    onSuccess?.();
   };
 
   return (
@@ -179,11 +172,11 @@ export function StaffForm({ initialStaff, onSuccess, onCancel }: StaffFormProps)
             <Input {...register("avatarUrl")} placeholder="https://..." />
           </div>
           <div className="space-y-1">
-            <Label>Date of Birth *</Label>
+            <Label>Date of Birth * (Demo only)</Label>
             <Input type="date" {...register("dateOfBirth")} />
           </div>
           <div className="space-y-1">
-            <Label>Gender</Label>
+            <Label>Gender (Demo only)</Label>
             <SelectField
               defaultValue={initialStaff?.gender ?? "Male"}
               onChange={(e) => setValue("gender", e.target.value as StaffFormValues["gender"])}
@@ -231,7 +224,7 @@ export function StaffForm({ initialStaff, onSuccess, onCancel }: StaffFormProps)
         <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-1">
             <Label>Employee ID *</Label>
-            <Input {...register("employeeCode")} />
+            <Input {...register("employeeCode")} disabled={Boolean(initialStaff)} />
           </div>
           <div className="space-y-1">
             <Label>Designation</Label>
@@ -287,11 +280,11 @@ export function StaffForm({ initialStaff, onSuccess, onCancel }: StaffFormProps)
             />
           </div>
           <div className="space-y-1">
-            <Label>Reporting Manager</Label>
+            <Label>Reporting Manager (Demo only)</Label>
             <Input {...register("reportingManager")} />
           </div>
           <div className="space-y-1">
-            <Label>Shift</Label>
+            <Label>Shift (Demo only)</Label>
             <SelectField
               defaultValue={initialStaff?.shift ?? "General (9 AM - 6 PM)"}
               onChange={(e) => setValue("shift", e.target.value as StaffFormValues["shift"])}
@@ -334,7 +327,7 @@ export function StaffForm({ initialStaff, onSuccess, onCancel }: StaffFormProps)
               <Input type="number" {...register("allowances", { valueAsNumber: true })} />
             </div>
             <div className="space-y-1">
-              <Label>Payment Frequency</Label>
+              <Label>Payment Frequency (Demo only)</Label>
               <SelectField
                 defaultValue={initialStaff?.paymentFrequency ?? "Monthly"}
                 onChange={(e) =>
@@ -347,7 +340,7 @@ export function StaffForm({ initialStaff, onSuccess, onCancel }: StaffFormProps)
               />
             </div>
             <div className="space-y-1">
-              <Label>Masked Demo Bank Ref *</Label>
+              <Label>Masked Demo Bank Ref * (Demo only)</Label>
               <Input {...register("maskedBankAccount")} placeholder="HDFC Bank •••• 4012" />
             </div>
           </div>
@@ -359,7 +352,7 @@ export function StaffForm({ initialStaff, onSuccess, onCancel }: StaffFormProps)
                 {...register("commissionEligible")}
                 className="h-4 w-4 accent-[#075B55]"
               />
-              <Label htmlFor="comm-eligible">Eligible for Sales / Retention Commission</Label>
+              <Label htmlFor="comm-eligible">Eligible for Sales / Retention Commission (Demo only)</Label>
             </div>
             <div className="space-y-1">
               <Label>Salary Notes</Label>
@@ -375,7 +368,9 @@ export function StaffForm({ initialStaff, onSuccess, onCancel }: StaffFormProps)
             Cancel
           </Button>
         ) : null}
-        <Button type="submit">{initialStaff ? "Save Staff Changes" : "Register Staff Member"}</Button>
+        <Button type="submit" disabled={isSaving}>
+          {isSaving ? "Saving..." : initialStaff ? "Save Staff Changes" : "Register Staff Member"}
+        </Button>
       </div>
     </form>
   );

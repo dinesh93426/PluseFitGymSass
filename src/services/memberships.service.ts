@@ -102,7 +102,7 @@ export const membershipsService = {
     return res.data;
   },
 
-  async freeze(id: string, payload: { startDate?: string; days: number; reason?: string }) {
+  async freeze(id: string, payload: { startDate: string; endDate: string; reason: string }) {
     const res = await apiClient.post<Record<string, unknown>>(API_ENDPOINTS.MEMBERSHIPS.FREEZE(id), payload);
     return res.data;
   },
@@ -112,7 +112,7 @@ export const membershipsService = {
     return res.data;
   },
 
-  async transfer(id: string, payload: { toBranchId: string; reason?: string }) {
+  async transfer(id: string, payload: { destinationBranchId: string; transferDate?: string; reason: string }) {
     const res = await apiClient.post<Record<string, unknown>>(API_ENDPOINTS.MEMBERSHIPS.TRANSFER(id), payload);
     return res.data;
   },

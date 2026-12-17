@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useMemo } from "react";
+import React, { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
@@ -23,6 +23,7 @@ import { useGymStore } from "@/store/useGymStore";
 import { useTenantContext } from "@/hooks/useFilteredData";
 import { formatDate, formatDateTime, getInitials } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { attendanceService } from "@/services/attendance.service";
 import { toast } from "sonner";
 
 const TODAY = new Date("2026-12-11");
@@ -48,7 +49,8 @@ function MemberAttendanceProfileContent() {
 
   const members = useGymStore((s) => s.members);
   const attendance = useGymStore((s) => s.attendance);
-  const recordCheckIn = useGymStore((s) => s.recordCheckIn);
+  const hydrateFromBackend = useGymStore((s) => s.hydrateFromBackend);
+  const [isCheckingIn, setIsCheckingIn] = useState(false);
 
   const member = useMemo(
     () => members.find((m) => m.id === params.id) ?? null,
@@ -65,6 +67,24 @@ function MemberAttendanceProfileContent() {
       </Card>
     );
   }
+
+  const handleCheckIn = async () => {
+    setIsCheckingIn(true);
+    try {
+      await attendanceService.checkIn({
+        memberId: member.id,
+        branchId: member.branchId,
+        method: "MANUAL_DESK",
+        manualReason: "Manual check-in from member attendance profile",
+      });
+      await hydrateFromBackend();
+      toast.success(`${member.fullName} checked in.`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not check in member.");
+    } finally {
+      setIsCheckingIn(false);
+    }
+  };
 
   const memberLogs = attendance.filter((a) => a.memberId === member.id);
   const lastVisitDate = new Date(member.lastVisitDate);
@@ -145,14 +165,11 @@ function MemberAttendanceProfileContent() {
           </Link>
           <Button
             size="sm"
-            onClick={() => {
-              const res = recordCheckIn(member.id, "Manual Desk");
-              if (res.granted) toast.success(res.message);
-              else toast.error(res.message);
-            }}
+            onClick={() => void handleCheckIn()}
+            disabled={isCheckingIn}
           >
             <ScanLine className="h-3.5 w-3.5" />
-            Check In Now
+            {isCheckingIn ? "Checking In..." : "Check In Now"}
           </Button>
         </div>
       </div>

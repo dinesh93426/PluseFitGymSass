@@ -25,8 +25,10 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { useGymStore } from "@/store/useGymStore";
 import { useTenantContext } from "@/hooks/useFilteredData";
 import { PayrollEntry, Trainer } from "@/types/gym";
+import { mapTrainer } from "@/lib/backend-mappers";
 import { formatDate, formatINR } from "@/lib/format";
 import { exportRowsToCsv } from "@/components/marketing/marketing-helpers";
+import { trainersService } from "@/services/trainers.service";
 import { toast } from "sonner";
 
 export function PayrollManagementView() {
@@ -349,13 +351,12 @@ export function PayrollManagementView() {
 }
 
 export function TrainerCommissionsView() {
-  const { filterByScope, getBranchName } = useTenantContext();
+  const { activeGymId, filterByScope, getBranchName } = useTenantContext();
   const trainers = useGymStore((s) => s.trainers);
-  const updateTrainer = useGymStore((s) => s.updateTrainer);
 
   const [editingTrainer, setEditingTrainer] = useState<Trainer | null>(null);
   const [pctInput, setPctInput] = useState(30);
-  const [feeInput, setFeeInput] = useState(800);
+  const [isSaving, setIsSaving] = useState(false);
 
   const scopedTrainers = useMemo(() => filterByScope(trainers), [filterByScope, trainers]);
 
@@ -435,7 +436,6 @@ export function TrainerCommissionsView() {
                         onClick={() => {
                           setEditingTrainer(trainer);
                           setPctInput(trainer.commissionPct);
-                          setFeeInput(trainer.sessionFeeInr ?? 800);
                         }}
                       >
                         <Edit3 className="h-3 w-3" />
@@ -457,15 +457,27 @@ export function TrainerCommissionsView() {
             <DialogDescription>{editingTrainer?.name}</DialogDescription>
           </DialogHeader>
           <form
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
               if (!editingTrainer) return;
-              updateTrainer(editingTrainer.id, {
-                commissionPct: pctInput,
-                sessionFeeInr: feeInput,
-              });
-              toast.success(`Updated commission rate to ${pctInput}% for ${editingTrainer.name}`);
-              setEditingTrainer(null);
+              setIsSaving(true);
+              try {
+                const record = await trainersService.update(editingTrainer.id, {
+                  commissionPct: pctInput,
+                });
+                const savedTrainer = mapTrainer(record, activeGymId);
+                useGymStore.setState((state) => ({
+                  trainers: state.trainers.map((item) =>
+                    item.id === savedTrainer.id ? savedTrainer : item
+                  ),
+                }));
+                toast.success(`Updated commission rate to ${pctInput}% for ${editingTrainer.name}`);
+                setEditingTrainer(null);
+              } catch (error) {
+                toast.error(error instanceof Error ? error.message : "Could not update commission rate.");
+              } finally {
+                setIsSaving(false);
+              }
             }}
             className="space-y-3"
           >
@@ -480,19 +492,18 @@ export function TrainerCommissionsView() {
               />
             </div>
             <div className="space-y-1">
-              <Label>Avg PT Session Fee (₹)</Label>
-              <Input
-                type="number"
-                min={200}
-                value={feeInput}
-                onChange={(e) => setFeeInput(Number(e.target.value) || 0)}
-              />
+              <Label>Avg PT Session Fee (Demo only)</Label>
+              <p className="text-xs text-[#84918D]">
+                Session fee and totals are demo calculations; only the commission rate is saved.
+              </p>
             </div>
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setEditingTrainer(null)}>
                 Cancel
               </Button>
-              <Button type="submit">Save Rate</Button>
+              <Button type="submit" disabled={isSaving}>
+                {isSaving ? "Saving..." : "Save Rate"}
+              </Button>
             </div>
           </form>
         </DialogContent>

@@ -28,29 +28,59 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { StaffForm } from "@/components/team/staff-form";
 import { useGymStore } from "@/store/useGymStore";
 import { useTenantContext } from "@/hooks/useFilteredData";
+import { mapStaff, mapTrainer } from "@/lib/backend-mappers";
 import { formatDate, formatINR, getInitials } from "@/lib/format";
+import { staffService } from "@/services/staff.service";
+import { trainersService } from "@/services/trainers.service";
 import { toast } from "sonner";
 
 function StaffProfileContent() {
   const params = useParams<{ id: string }>();
   const id = params?.id ?? "";
 
-  const { getBranchName } = useTenantContext();
+  const { activeGymId, getBranchName } = useTenantContext();
   const staff = useGymStore((s) => s.staff);
   const trainers = useGymStore((s) => s.trainers);
   const members = useGymStore((s) => s.members);
   const payroll = useGymStore((s) => s.payroll);
   const staffAttendance = useGymStore((s) => s.staffAttendance);
   const trainerSessions = useGymStore((s) => s.trainerSessions);
-  const toggleStaffActive = useGymStore((s) => s.toggleStaffActive);
-  const toggleTrainerStatus = useGymStore((s) => s.toggleTrainerStatus);
 
   const [editOpen, setEditOpen] = useState(false);
+  const [isSavingStatus, setIsSavingStatus] = useState(false);
 
   const staffMember = useMemo(() => staff.find((s) => s.id === id) ?? null, [staff, id]);
   const trainer = useMemo(() => trainers.find((t) => t.id === id) ?? null, [trainers, id]);
 
   const person = staffMember ?? trainer;
+  const handleToggleStatus = async () => {
+    setIsSavingStatus(true);
+    try {
+      if (trainer) {
+        const status = trainer.status === "Active" ? "INACTIVE" : "ACTIVE";
+        const record = await trainersService.update(trainer.id, { status });
+        const savedTrainer = mapTrainer(record, activeGymId);
+        useGymStore.setState((state) => ({
+          trainers: state.trainers.map((item) => (item.id === savedTrainer.id ? savedTrainer : item)),
+        }));
+        toast.success(`${trainer.name} marked ${status === "ACTIVE" ? "Active" : "Inactive"}`);
+      } else if (staffMember) {
+        const isActive = staffMember.employmentStatus === "Active";
+        const record = isActive
+          ? await staffService.deactivate(staffMember.id)
+          : await staffService.activate(staffMember.id);
+        const savedStaff = mapStaff(record, activeGymId);
+        useGymStore.setState((state) => ({
+          staff: state.staff.map((item) => (item.id === savedStaff.id ? savedStaff : item)),
+        }));
+        toast.success(`${staffMember.name} marked ${isActive ? "Inactive" : "Active"}`);
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not update status.");
+    } finally {
+      setIsSavingStatus(false);
+    }
+  };
 
   const assignedMembers = useMemo(
     () => (trainer ? members.filter((m) => m.assignedTrainerId === trainer.id) : []),
@@ -121,18 +151,11 @@ function StaffProfileContent() {
           <div className="flex flex-wrap gap-2">
             <Button
               variant="outline"
-              onClick={() => {
-                if (trainer) {
-                  toggleTrainerStatus(trainer.id);
-                  toast.success(`${trainer.name} marked ${isActive ? "Inactive" : "Active"}`);
-                } else if (staffMember) {
-                  toggleStaffActive(staffMember.id);
-                  toast.success(`${staffMember.name} marked ${isActive ? "Inactive" : "Active"}`);
-                }
-              }}
+              onClick={() => void handleToggleStatus()}
+              disabled={isSavingStatus}
             >
               <Power className="h-4 w-4" />
-              {isActive ? "Deactivate" : "Activate"}
+              {isSavingStatus ? "Saving..." : isActive ? "Deactivate" : "Activate"}
             </Button>
             {staffMember ? (
               <Button onClick={() => setEditOpen(true)}>
@@ -195,7 +218,7 @@ function StaffProfileContent() {
       {/* KPI Strip */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard
-          title="Base Salary (Demo)"
+          title={trainer ? "Base Salary (Demo)" : "Base Salary"}
           value={formatINR(person.baseSalary)}
           subtitle={person.paymentFrequency ?? "Monthly"}
           icon={IndianRupee}
@@ -223,9 +246,9 @@ function StaffProfileContent() {
       <Tabs defaultValue="overview" className="space-y-4">
         <TabsList className="flex flex-wrap h-auto gap-1">
           <TabsTrigger value="overview">Personal &amp; Employment</TabsTrigger>
-          <TabsTrigger value="attendance">Attendance History ({personAttendance.length})</TabsTrigger>
+          <TabsTrigger value="attendance">Attendance History (Demo) ({personAttendance.length})</TabsTrigger>
           <TabsTrigger value="members">Assigned Members ({assignedMembers.length})</TabsTrigger>
-          <TabsTrigger value="sessions">Training Sessions ({personSessions.length})</TabsTrigger>
+          <TabsTrigger value="sessions">Training Sessions (Demo) ({personSessions.length})</TabsTrigger>
           <TabsTrigger value="payroll">Payroll &amp; Commissions ({personPayroll.length})</TabsTrigger>
         </TabsList>
 
@@ -233,7 +256,7 @@ function StaffProfileContent() {
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <Card>
               <CardHeader>
-                <CardTitle className="text-sm font-semibold">Personal Information</CardTitle>
+                <CardTitle className="text-sm font-semibold">Personal Information (Demo fields)</CardTitle>
               </CardHeader>
               <CardContent className="space-y-2.5 text-xs">
                 <div className="flex justify-between">
@@ -257,7 +280,7 @@ function StaffProfileContent() {
 
             <Card>
               <CardHeader>
-                <CardTitle className="text-sm font-semibold">Employment &amp; Salary (Demo)</CardTitle>
+                <CardTitle className="text-sm font-semibold">Employment &amp; Salary</CardTitle>
               </CardHeader>
               <CardContent className="space-y-2.5 text-xs">
                 <div className="flex justify-between">
@@ -265,7 +288,7 @@ function StaffProfileContent() {
                   <span className="font-medium text-[#202C2B]">{person.employmentType ?? "Full-time"}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#84918D]">Reporting Manager</span>
+                  <span className="text-[#84918D]">Reporting Manager (Demo)</span>
                   <span className="font-medium text-[#202C2B]">{person.reportingManager ?? "Branch Director"}</span>
                 </div>
                 <div className="flex justify-between">
@@ -289,7 +312,7 @@ function StaffProfileContent() {
           <Card>
             <CardHeader>
               <CardTitle className="text-sm font-semibold">Attendance History</CardTitle>
-              <CardDescription>Daily shift check-ins, check-outs &amp; working hours</CardDescription>
+              <CardDescription>Staff attendance is demo-only and is not saved to the database.</CardDescription>
             </CardHeader>
             <CardContent>
               {personAttendance.length === 0 ? (
@@ -349,7 +372,7 @@ function StaffProfileContent() {
         <TabsContent value="sessions">
           <Card>
             <CardHeader>
-              <CardTitle className="text-sm font-semibold">Personal Training Sessions &amp; Activity</CardTitle>
+              <CardTitle className="text-sm font-semibold">Personal Training Sessions &amp; Activity (Demo)</CardTitle>
             </CardHeader>
             <CardContent>
               {personSessions.length === 0 ? (
@@ -415,7 +438,9 @@ function StaffProfileContent() {
           <DialogContent className="max-w-4xl max-h-[88vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle>Edit Staff Member</DialogTitle>
-              <DialogDescription>Update personal, employment, and demo salary details.</DialogDescription>
+              <DialogDescription>
+                Update database-backed staff fields. Demo-only fields are marked in the form.
+              </DialogDescription>
             </DialogHeader>
             <StaffForm
               key={staffMember.id}

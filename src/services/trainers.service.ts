@@ -21,6 +21,11 @@ export const trainersService = {
     return res.data;
   },
 
+  async update(id: string, payload: Record<string, unknown>) {
+    const res = await apiClient.patch<Record<string, unknown>>(API_ENDPOINTS.TRAINERS.BY_ID(id), payload);
+    return res.data;
+  },
+
   async assignMember(trainerId: string, payload: { memberId: string; notes?: string }) {
     const res = await apiClient.post<Record<string, unknown>>(
       API_ENDPOINTS.TRAINERS.ASSIGN_MEMBER(trainerId),

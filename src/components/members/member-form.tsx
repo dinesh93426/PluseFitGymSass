@@ -301,7 +301,11 @@ export function MemberForm({
             <CreditCard className="h-4 w-4 text-[#075B55]" />
             <div>
               <CardTitle>Membership Information</CardTitle>
-              <CardDescription>Plan selection, billing duration, discount &amp; payment status</CardDescription>
+              <CardDescription>
+                {initialMember
+                  ? "Plan changes create a new membership; manage existing payment status in Payments & Billing."
+                  : "Plan selection, billing duration, discount & payment status"}
+              </CardDescription>
             </div>
           </div>
         </CardHeader>
@@ -362,9 +366,12 @@ export function MemberForm({
             </div>
 
             <div className="space-y-1.5">
-              <Label>Payment Status *</Label>
+              <Label>
+                {initialMember ? "Payment Status (manage in Payments & Billing)" : "Payment Status *"}
+              </Label>
               <SelectField
                 {...register("paymentStatus")}
+                disabled={Boolean(initialMember)}
                 options={[
                   { label: "Paid", value: "Paid" },
                   { label: "Partial", value: "Partial" },
