@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useMemo } from "react";
+import React, { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
@@ -25,6 +25,10 @@ import {
   Users,
 } from "lucide-react";
 import { useGymStore } from "@/store/useGymStore";
+import { useAuthStore } from "@/store/useAuthStore";
+import { organizationsService } from "@/services/organizations.service";
+import { mapBranch } from "@/lib/backend-mappers";
+import type { Branch } from "@/types/gym";
 import { KpiCard } from "@/components/shared/kpi-card";
 import { ChartCard } from "@/components/shared/chart-card";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -37,14 +41,53 @@ function BranchDetailInner() {
   const params = useParams<{ id: string }>();
   const branchId = params?.id ?? "";
 
-  const branches = useGymStore((s) => s.branches);
+  const [branchResult, setBranchResult] = useState<{
+    id: string;
+    branch: Branch | null;
+    error: string | null;
+  } | null>(null);
+  const branch = branchResult?.id === branchId ? branchResult.branch : null;
+  const branchError =
+    branchResult?.id === branchId ? branchResult.error : branchId ? null : "A branch ID is required.";
+  const isLoadingBranch = Boolean(branchId) && branchResult?.id !== branchId;
+  const upsertBranch = useAuthStore((s) => s.upsertBranch);
+  const hydrateFromBackend = useGymStore((s) => s.hydrateFromBackend);
   const members = useGymStore((s) => s.members);
   const payments = useGymStore((s) => s.payments);
   const attendance = useGymStore((s) => s.attendance);
   const staff = useGymStore((s) => s.staff);
   const expenses = useGymStore((s) => s.expenses);
 
-  const branch = useMemo(() => branches.find((b) => b.id === branchId), [branches, branchId]);
+  useEffect(() => {
+    let active = true;
+
+    const loadBranch = async () => {
+      try {
+        const backendBranch = await organizationsService.getBranch(branchId);
+        if (!active) return;
+        upsertBranch(backendBranch);
+        setBranchResult({
+          id: branchId,
+          branch: mapBranch({ ...backendBranch }, backendBranch.organizationId),
+          error: null,
+        });
+        await hydrateFromBackend(branchId);
+      } catch (error) {
+        if (!active) return;
+        setBranchResult({
+          id: branchId,
+          branch: null,
+          error: error instanceof Error ? error.message : "Unable to load branch.",
+        });
+      }
+    };
+
+    if (branchId) void loadBranch();
+
+    return () => {
+      active = false;
+    };
+  }, [branchId, hydrateFromBackend, upsertBranch]);
 
   const branchData = useMemo(() => {
     const brMembers = members.filter((m) => m.branchId === branchId);
@@ -53,17 +96,23 @@ function BranchDetailInner() {
     const brStaff = staff.filter((s) => s.branchId === branchId);
     const brExpenses = expenses.filter((e) => e.branchId === branchId);
     const revenue = brPayments
-      .filter((p) => p.status !== "Refunded")
-      .reduce((s, p) => s + p.amount, 0);
+      .filter((p) => p.status === "Paid" || p.status === "Partially Paid")
+      .reduce((s, p) => s + (p.amountPaid ?? p.amount), 0);
     const expTotal = brExpenses.reduce((s, e) => s + e.amount, 0);
     return { brMembers, brPayments, brAttendance, brStaff, brExpenses, revenue, expTotal };
   }, [branchId, members, payments, attendance, staff, expenses]);
 
+  if (isLoadingBranch) {
+    return <div className="p-6 text-sm text-[#84918D]">Loading branch details...</div>;
+  }
+
   if (!branch) {
     return (
       <Card className="p-8 text-center space-y-3 border-[#E4EAE5]">
-        <p className="text-base font-semibold text-[#202C2B]">Branch not found</p>
-        <p className="text-xs text-[#84918D]">The requested branch ID does not exist in local state.</p>
+        <p className="text-base font-semibold text-[#202C2B]">
+          {branchError ? "Unable to load branch" : "Branch not found"}
+        </p>
+        <p className="text-xs text-[#84918D]">{branchError ?? "The requested branch could not be found."}</p>
         <Link
           href="/settings/branches"
           className="inline-flex h-9 items-center justify-center rounded-lg border border-[#E4EAE5] bg-white px-4 text-sm font-medium text-[#202C2B] hover:bg-[#EEF2EA]"
@@ -74,13 +123,31 @@ function BranchDetailInner() {
     );
   }
 
-  const revenueChart = [
-    { month: "Aug", revenue: Math.round(branch.monthlyRevenueTarget * 0.78), expenses: Math.round(branchData.expTotal * 0.92) },
-    { month: "Sep", revenue: Math.round(branch.monthlyRevenueTarget * 0.82), expenses: Math.round(branchData.expTotal * 0.95) },
-    { month: "Oct", revenue: Math.round(branch.monthlyRevenueTarget * 0.89), expenses: Math.round(branchData.expTotal * 0.98) },
-    { month: "Nov", revenue: Math.round(branch.monthlyRevenueTarget * 0.94), expenses: Math.round(branchData.expTotal * 1.02) },
-    { month: "Dec", revenue: Math.max(branchData.revenue, Math.round(branch.monthlyRevenueTarget * 0.86)), expenses: branchData.expTotal },
-  ];
+  const currentMonth = new Date();
+  const revenueChart = Array.from({ length: 5 }, (_, index) => {
+    const monthDate = new Date(currentMonth.getFullYear(), currentMonth.getMonth() - 4 + index, 1);
+    const year = monthDate.getFullYear();
+    const month = monthDate.getMonth();
+    const revenue = branchData.brPayments
+      .filter((payment) => {
+        const paymentDate = new Date(payment.date);
+        return (payment.status === "Paid" || payment.status === "Partially Paid") &&
+          paymentDate.getFullYear() === year &&
+          paymentDate.getMonth() === month;
+      })
+      .reduce((total, payment) => total + (payment.amountPaid ?? payment.amount), 0);
+    const expenses = branchData.brExpenses
+      .filter((expense) => {
+        const expenseDate = new Date(expense.date);
+        return expenseDate.getFullYear() === year && expenseDate.getMonth() === month;
+      })
+      .reduce((total, expense) => total + expense.amount, 0);
+    return {
+      month: monthDate.toLocaleString("en-IN", { month: "short" }),
+      revenue,
+      expenses,
+    };
+  });
 
   return (
     <div className="space-y-6">
@@ -104,9 +171,7 @@ function BranchDetailInner() {
             </p>
           </div>
         </div>
-        <Badge variant="default">
-          Branch Demo Analytics
-        </Badge>
+        <Badge variant="default">Branch Analytics</Badge>
       </div>
 
       {/* Overview Contact Banner */}
@@ -131,10 +196,10 @@ function BranchDetailInner() {
 
       {/* KPI Strip */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiCard title="Branch Revenue (Demo)" value={formatINR(branchData.revenue)} subtitle={`Target: ${formatINR(branch.monthlyRevenueTarget)}`} icon={IndianRupee} />
-        <KpiCard title="Branch Members" value={String(branch.activeMembers)} subtitle={`${branchData.brMembers.length} detailed profiles`} icon={Users} />
+        <KpiCard title="Branch Revenue" value={formatINR(branchData.revenue)} subtitle={`Target: ${formatINR(branch.monthlyRevenueTarget)}`} icon={IndianRupee} />
+        <KpiCard title="Branch Members" value={String(branchData.brMembers.length)} subtitle="Branch member profiles" icon={Users} />
         <KpiCard title="Attendance Logs" value={String(branchData.brAttendance.length)} subtitle="Recent check-ins" icon={ScanLine} />
-        <KpiCard title="Branch Expenses (Demo)" value={formatINR(branchData.expTotal)} subtitle={`${branchData.brStaff.length} assigned staff`} icon={Receipt} />
+        <KpiCard title="Branch Expenses" value={formatINR(branchData.expTotal)} subtitle={`${branchData.brStaff.length} assigned staff`} icon={Receipt} />
       </div>
 
       <Tabs defaultValue="overview" className="space-y-4">
@@ -147,7 +212,7 @@ function BranchDetailInner() {
         </TabsList>
 
         <TabsContent value="overview" className="space-y-4">
-          <ChartCard title="Branch Monthly Revenue vs Expenses" description="Simulated 5-month comparison">
+          <ChartCard title="Branch Monthly Revenue vs Expenses" description="Recorded revenue and expenses for the last five months">
             <div className="h-[260px] w-full min-w-0">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={revenueChart}>

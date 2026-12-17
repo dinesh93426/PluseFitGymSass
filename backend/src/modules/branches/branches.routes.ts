@@ -81,6 +81,32 @@ router.get(
   }
 );
 
+router.get(
+  "/:branchId",
+  authenticate,
+  requireOrganization,
+  requirePermission("branches.view"),
+  validateRequest({ params: branchParamSchema }),
+  requireBranchAccess("branchId"),
+  async (req, res, next) => {
+    try {
+      const branch = await prisma.branch.findFirst({
+        where: {
+          id: String(req.params.branchId),
+          organizationId: req.auth!.organizationId,
+          deletedAt: null,
+        },
+      });
+      if (!branch) {
+        throw new AppError("Branch not found in your organization", 404);
+      }
+      return sendSuccess(res, "Branch retrieved", branch);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 router.post(
   "/",
   authenticate,

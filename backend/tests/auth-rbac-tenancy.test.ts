@@ -374,6 +374,15 @@ test("4. Role-Based Access Control across Owner, Branch Manager, Trainer, Recept
   assert.equal(Number(createdBranch.monthlyRevenueTarget), 725000);
   assert.equal(createdBranch.openHours, "05:00 AM - 11:00 PM");
 
+  const branchDetails = await apiRequest(
+    server,
+    "GET",
+    `/api/v1/branches/${orgABranch2Id}`,
+    { token: orgAOwnerToken }
+  );
+  assert.equal(branchDetails.status, 200);
+  assert.equal((branchDetails.body.data as { id: string }).id, orgABranch2Id);
+
   const branchUpdate = await apiRequest(server, "PATCH", `/api/v1/branches/${orgABranch2Id}`, {
     token: orgAOwnerToken,
     body: { monthlyRevenueTarget: 800000 },
@@ -566,6 +575,14 @@ test("5. Multi-tenancy isolation & anti-privilege-escalation across Org A and Or
     body: { fullName: "Hacked Cross Org" },
   });
   assert.equal(crossUserPatch.status, 404);
+
+  const crossBranchRead = await apiRequest(
+    server,
+    "GET",
+    `/api/v1/branches/${orgABranch1Id}`,
+    { token: orgBOwnerToken }
+  );
+  assert.equal(crossBranchRead.status, 404);
 
   // Org B owner cannot assign user to Org A's branch
   const crossBranchAssign = await apiRequest(server, "POST", `/api/v1/branches/${orgABranch1Id}/users`, {

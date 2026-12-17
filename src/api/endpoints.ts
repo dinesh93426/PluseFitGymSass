@@ -18,6 +18,7 @@ export const API_ENDPOINTS = {
     ACCESSIBLE: "/branches/accessible",
     BY_ID: (id: string) => `/branches/${id}`,
     USERS: (id: string) => `/branches/${id}/users`,
+    REMOVE_USER: (id: string, userId: string) => `/branches/${id}/users/${userId}`,
   },
   USERS: {
     BASE: "/users",

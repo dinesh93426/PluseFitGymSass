@@ -66,10 +66,10 @@ function BranchFormDialog({
   const [code, setCode] = useState(initial?.code ?? "");
   const [city, setCity] = useState(initial?.city ?? "");
   const [address, setAddress] = useState(initial?.address ?? "");
-  const [phone, setPhone] = useState(initial?.phone ?? "+91 ");
+  const [phone, setPhone] = useState(initial?.phone ?? "");
   const [email, setEmail] = useState(initial?.email ?? "");
   const [managerName, setManagerName] = useState(initial?.managerName ?? "");
-  const [openingDate, setOpeningDate] = useState(initial?.openingDate ?? "2026-12-11");
+  const [openingDate, setOpeningDate] = useState(initial?.openingDate ?? "");
   const [capacity, setCapacity] = useState(String(initial?.capacity ?? 300));
   const [monthlyRevenueTarget, setMonthlyRevenueTarget] = useState(String(initial?.monthlyRevenueTarget ?? 600000));
   const [openHours, setOpenHours] = useState(initial?.openHours ?? "06:00 AM – 10:00 PM");
@@ -79,6 +79,10 @@ function BranchFormDialog({
     e.preventDefault();
     if (!name.trim() || !code.trim() || !city.trim()) {
       toast.error("Branch name, code, and city are required.");
+      return;
+    }
+    if (phone.trim().length < 8 || phone.trim().length > 24) {
+      toast.error("Enter a branch phone number between 8 and 24 characters.");
       return;
     }
     await onSave({
@@ -134,8 +138,14 @@ function BranchFormDialog({
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="space-y-1.5">
-              <Label>Phone</Label>
-              <Input value={phone} onChange={(e) => setPhone(e.target.value)} />
+              <Label>Phone *</Label>
+              <Input
+                type="tel"
+                required
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="+91 98765 43210"
+              />
             </div>
             <div className="space-y-1.5">
               <Label>Email</Label>
@@ -213,8 +223,12 @@ export function BranchesOverview() {
       .map((br) => {
         const brMembers = members.filter((m) => m.branchId === br.id);
         const brPayments = payments
-          .filter((p) => p.branchId === br.id && p.status !== "Refunded")
-          .reduce((s, p) => s + p.amount, 0);
+          .filter(
+            (p) =>
+              p.branchId === br.id &&
+              (p.status === "Paid" || p.status === "Partially Paid")
+          )
+          .reduce((s, p) => s + (p.amountPaid ?? p.amount), 0);
         const brExpenses = expenses.filter((e) => e.branchId === br.id).reduce((s, e) => s + e.amount, 0);
         const brAttendance = attendance.filter((a) => a.branchId === br.id).length;
         const brStaff = gymStaff.filter((s) => s.branchId === br.id).length;

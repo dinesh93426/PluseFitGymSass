@@ -81,6 +81,11 @@ export const organizationsService = {
     return res.data.branches;
   },
 
+  async getBranch(id: string) {
+    const res = await apiClient.get<BackendBranch>(API_ENDPOINTS.BRANCHES.BY_ID(id));
+    return res.data;
+  },
+
   async createBranch(payload: BranchPayload) {
     const res = await apiClient.post<BackendBranch>(
       API_ENDPOINTS.BRANCHES.BASE,
@@ -93,6 +98,21 @@ export const organizationsService = {
     const res = await apiClient.patch<BackendBranch>(
       API_ENDPOINTS.BRANCHES.BY_ID(id),
       serializeBranchPayload(payload)
+    );
+    return res.data;
+  },
+
+  async assignUserToBranch(branchId: string, userId: string) {
+    const res = await apiClient.post<Record<string, unknown>>(
+      API_ENDPOINTS.BRANCHES.USERS(branchId),
+      { userId }
+    );
+    return res.data;
+  },
+
+  async removeUserFromBranch(branchId: string, userId: string) {
+    const res = await apiClient.delete<Record<string, unknown>>(
+      API_ENDPOINTS.BRANCHES.REMOVE_USER(branchId, userId)
     );
     return res.data;
   },
