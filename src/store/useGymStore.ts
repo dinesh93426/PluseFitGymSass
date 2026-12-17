@@ -417,9 +417,6 @@ interface GymState {
 
   // Settings
   updateGymProfile: (gymId: string, patch: Partial<GymOrganization>) => void;
-  addBranch: (branch: Omit<Branch, "id" | "activeMembers">) => void;
-  updateBranch: (id: string, patch: Partial<Branch>) => void;
-  toggleBranchActive: (id: string) => void;
   addUserAccount: (user: Omit<GymUserAccount, "id" | "lastActive">) => void;
   updateUserAccount: (id: string, patch: Partial<GymUserAccount>) => void;
   updateUserRole: (id: string, role: UserRole) => void;
@@ -3259,23 +3256,6 @@ export const useGymStore = create<GymState>((set, get) => ({
   updateGymProfile: (gymId, patch) =>
     set((s) => ({
       gyms: s.gyms.map((g) => (g.id === gymId ? { ...g, ...patch } : g)),
-    })),
-
-  addBranch: (branch) =>
-    set((s) => ({
-      branches: [...s.branches, { ...branch, id: uid("br"), activeMembers: 0 }],
-    })),
-
-  updateBranch: (id, patch) =>
-    set((s) => ({
-      branches: s.branches.map((b) => (b.id === id ? { ...b, ...patch } : b)),
-    })),
-
-  toggleBranchActive: (id) =>
-    set((s) => ({
-      branches: s.branches.map((b) =>
-        b.id === id ? { ...b, status: b.status === "Active" ? "Inactive" : "Active" } : b
-      ),
     })),
 
   addUserAccount: (user) =>

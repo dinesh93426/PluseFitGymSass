@@ -68,6 +68,7 @@ interface AuthState {
   login: (payload: LoginPayload) => Promise<void>;
   logout: () => Promise<void>;
   setSelectedBranchId: (branchId: string) => void;
+  upsertBranch: (branch: BackendBranch) => void;
   refreshBranches: () => Promise<void>;
   hasPermission: (permission: string) => boolean;
   hasAnyPermission: (...permissions: string[]) => boolean;
@@ -219,6 +220,13 @@ export const useAuthStore = create<AuthState>((set, get) => {
     setSelectedBranchId: (branchId) => {
       set({ selectedBranchId: branchId });
     },
+
+    upsertBranch: (branch) =>
+      set((state) => ({
+        branches: state.branches.some((item) => item.id === branch.id)
+          ? state.branches.map((item) => (item.id === branch.id ? branch : item))
+          : [...state.branches, branch],
+      })),
 
     refreshBranches: async () => {
       const branchData = await organizationsService.getAccessibleBranches();

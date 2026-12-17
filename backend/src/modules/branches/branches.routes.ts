@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { BranchStatus } from "@prisma/client";
 import { prisma } from "../../config/database";
 import { authenticate, requireBranchAccess, requireOrganization, requirePermission } from "../../middleware/auth";
 import { validateRequest } from "../../middleware/validateRequest";
@@ -17,9 +18,17 @@ const createBranchSchema = z.object({
   phone: z.string().trim().min(8).max(24),
   email: z.string().trim().email().optional(),
   managerName: z.string().trim().max(120).optional(),
+  openingDate: z.coerce.date().nullable().optional(),
   capacity: z.coerce.number().int().positive().optional(),
+  monthlyRevenueTarget: z.coerce.number().min(0).optional(),
+  openHours: z.string().trim().min(3).max(80).optional(),
+  status: z.nativeEnum(BranchStatus).optional(),
 });
 
+const updateBranchSchema = createBranchSchema
+  .partial()
+  .refine((data) => Object.keys(data).length > 0, "Provide at least one branch field to update");
+const branchParamSchema = z.object({ branchId: z.string().uuid() });
 const assignBranchUserSchema = z.object({
   userId: z.string().uuid(),
 });
@@ -98,6 +107,47 @@ router.post(
         ipAddress: req.ip,
       });
       return sendSuccess(res, "Branch created", branch, 201);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.patch(
+  "/:branchId",
+  authenticate,
+  requireOrganization,
+  requirePermission("branches.manage"),
+  validateRequest({ params: branchParamSchema, body: updateBranchSchema }),
+  requireBranchAccess("branchId"),
+  async (req, res, next) => {
+    try {
+      const branchId = String(req.params.branchId);
+      const existing = await prisma.branch.findFirst({
+        where: {
+          id: branchId,
+          organizationId: req.auth!.organizationId,
+          deletedAt: null,
+        },
+        select: { id: true },
+      });
+      if (!existing) {
+        throw new AppError("Branch not found in your organization", 404);
+      }
+
+      const branch = await prisma.branch.update({
+        where: { id: existing.id },
+        data: req.body,
+      });
+      await recordAuditLog({
+        organizationId: req.auth!.organizationId,
+        actorUserId: req.auth!.userId,
+        action: "BRANCH_UPDATED",
+        targetType: "Branch",
+        targetId: branch.id,
+        ipAddress: req.ip,
+      });
+      return sendSuccess(res, "Branch updated", branch);
     } catch (err) {
       next(err);
     }

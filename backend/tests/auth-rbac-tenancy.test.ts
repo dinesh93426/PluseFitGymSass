@@ -353,10 +353,46 @@ test("4. Role-Based Access Control across Owner, Branch Manager, Trainer, Recept
       city: "Bengaluru",
       address: "80 Ft Road, Koramangala",
       phone: "+91 98100 22002",
+      openingDate: "2026-03-01",
+      capacity: 320,
+      monthlyRevenueTarget: 725000,
+      openHours: "05:00 AM - 11:00 PM",
+      status: "ACTIVE",
     },
   });
   assert.equal(br2Res.status, 201);
-  orgABranch2Id = (br2Res.body.data as { id: string }).id;
+  const createdBranch = br2Res.body.data as {
+    id: string;
+    status: string;
+    capacity: number;
+    monthlyRevenueTarget: number | string;
+    openHours: string;
+  };
+  orgABranch2Id = createdBranch.id;
+  assert.equal(createdBranch.status, "ACTIVE");
+  assert.equal(createdBranch.capacity, 320);
+  assert.equal(Number(createdBranch.monthlyRevenueTarget), 725000);
+  assert.equal(createdBranch.openHours, "05:00 AM - 11:00 PM");
+
+  const branchUpdate = await apiRequest(server, "PATCH", `/api/v1/branches/${orgABranch2Id}`, {
+    token: orgAOwnerToken,
+    body: { monthlyRevenueTarget: 800000 },
+  });
+  assert.equal(branchUpdate.status, 200);
+  assert.equal(
+    Number((branchUpdate.body.data as { monthlyRevenueTarget: number | string }).monthlyRevenueTarget),
+    800000
+  );
+
+  const branchList = await apiRequest(server, "GET", "/api/v1/branches", {
+    token: orgAOwnerToken,
+  });
+  assert.equal(branchList.status, 200);
+  const persistedBranches = (branchList.body.data as { branches: Array<{ id: string; monthlyRevenueTarget: number | string }> }).branches;
+  assert.equal(
+    Number(persistedBranches.find((branch) => branch.id === orgABranch2Id)?.monthlyRevenueTarget),
+    800000
+  );
 
   const createRoleUser = async (slug: string, emailPrefix: string, branchIds: string[]) => {
     const email = `${emailPrefix}.${runId}@pulsefit-test.in`;

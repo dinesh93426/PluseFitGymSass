@@ -26,7 +26,10 @@ import {
 } from "lucide-react";
 import { useTenantContext } from "@/hooks/useFilteredData";
 import { useGymStore } from "@/store/useGymStore";
+import { useAuthStore } from "@/store/useAuthStore";
 import { Branch } from "@/types/gym";
+import { organizationsService } from "@/services/organizations.service";
+import { staffService } from "@/services/staff.service";
 import { KpiCard } from "@/components/shared/kpi-card";
 import { ChartCard } from "@/components/shared/chart-card";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -51,11 +54,13 @@ function BranchFormDialog({
   onOpenChange,
   initial,
   onSave,
+  saving,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   initial: Branch | null;
-  onSave: (values: Omit<Branch, "id" | "gymId" | "activeMembers">) => void;
+  onSave: (values: Omit<Branch, "id" | "gymId" | "activeMembers">) => Promise<void>;
+  saving: boolean;
 }) {
   const [name, setName] = useState(initial?.name ?? "");
   const [code, setCode] = useState(initial?.code ?? "");
@@ -70,13 +75,13 @@ function BranchFormDialog({
   const [openHours, setOpenHours] = useState(initial?.openHours ?? "06:00 AM – 10:00 PM");
   const [status, setStatus] = useState<Branch["status"]>(initial?.status ?? "Active");
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !code.trim() || !city.trim()) {
       toast.error("Branch name, code, and city are required.");
       return;
     }
-    onSave({
+    await onSave({
       name: name.trim(),
       code: code.trim().toUpperCase(),
       city: city.trim(),
@@ -173,8 +178,8 @@ function BranchFormDialog({
 
           <div className="mt-4 flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit" className="bg-[#075B55] text-white hover:bg-[#064943]">
-              {initial ? "Save Branch" : "Create Branch"}
+            <Button type="submit" disabled={saving} className="bg-[#075B55] text-white hover:bg-[#064943]">
+              {saving ? "Saving..." : initial ? "Save Branch" : "Create Branch"}
             </Button>
           </div>
         </form>
@@ -184,43 +189,45 @@ function BranchFormDialog({
 }
 
 export function BranchesOverview() {
-  const { activeGymId, gymBranches } = useTenantContext();
+  const { activeGymId, activeBranchId, gymBranches } = useTenantContext();
   const members = useGymStore((s) => s.members);
   const payments = useGymStore((s) => s.payments);
   const attendance = useGymStore((s) => s.attendance);
   const staff = useGymStore((s) => s.staff);
   const expenses = useGymStore((s) => s.expenses);
-  const addBranch = useGymStore((s) => s.addBranch);
-  const updateBranch = useGymStore((s) => s.updateBranch);
-  const toggleBranchActive = useGymStore((s) => s.toggleBranchActive);
   const updateStaff = useGymStore((s) => s.updateStaff);
+  const upsertBranch = useAuthStore((s) => s.upsertBranch);
 
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Branch | null>(null);
   const [assignBranchTarget, setAssignBranchTarget] = useState<Branch | null>(null);
   const [selectedStaffId, setSelectedStaffId] = useState<string>("");
+  const [isSavingBranch, setIsSavingBranch] = useState(false);
+  const [isAssigningStaff, setIsAssigningStaff] = useState(false);
 
   const gymStaff = useMemo(() => staff.filter((s) => s.gymId === activeGymId), [staff, activeGymId]);
 
   const branchRows = useMemo(() => {
-    return gymBranches.map((br) => {
-      const brMembers = members.filter((m) => m.branchId === br.id);
-      const brPayments = payments
-        .filter((p) => p.branchId === br.id && p.status !== "Refunded")
-        .reduce((s, p) => s + p.amount, 0);
-      const brExpenses = expenses.filter((e) => e.branchId === br.id).reduce((s, e) => s + e.amount, 0);
-      const brAttendance = attendance.filter((a) => a.branchId === br.id).length;
-      const brStaff = gymStaff.filter((s) => s.branchId === br.id).length;
-      return {
-        branch: br,
-        memberCount: Math.max(br.activeMembers, brMembers.length),
-        revenue: brPayments || Math.round(br.monthlyRevenueTarget * 0.8),
-        expenses: brExpenses,
-        attendanceCount: brAttendance,
-        staffCount: brStaff,
-      };
-    });
-  }, [gymBranches, members, payments, expenses, attendance, gymStaff]);
+    return gymBranches
+      .filter((branch) => activeBranchId === "all" || branch.id === activeBranchId)
+      .map((br) => {
+        const brMembers = members.filter((m) => m.branchId === br.id);
+        const brPayments = payments
+          .filter((p) => p.branchId === br.id && p.status !== "Refunded")
+          .reduce((s, p) => s + p.amount, 0);
+        const brExpenses = expenses.filter((e) => e.branchId === br.id).reduce((s, e) => s + e.amount, 0);
+        const brAttendance = attendance.filter((a) => a.branchId === br.id).length;
+        const brStaff = gymStaff.filter((s) => s.branchId === br.id).length;
+        return {
+          branch: br,
+          memberCount: brMembers.length,
+          revenue: brPayments,
+          expenses: brExpenses,
+          attendanceCount: brAttendance,
+          staffCount: brStaff,
+        };
+      });
+  }, [gymBranches, activeBranchId, members, payments, expenses, attendance, gymStaff]);
 
   const totals = useMemo(() => {
     return {
@@ -245,14 +252,14 @@ export function BranchesOverview() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <KpiCard title="Total Branches" value={String(totals.totalBranches)} subtitle="Under active gym" icon={Building2} />
         <KpiCard title="Active Branches" value={String(totals.activeBranches)} delta="Operational" deltaType="up" icon={CheckCircle2} />
-        <KpiCard title="Combined Revenue (Demo)" value={formatINR(totals.combinedRevenue)} subtitle="Across all branches" icon={IndianRupee} />
+        <KpiCard title="Combined Revenue" value={formatINR(totals.combinedRevenue)} subtitle="Across visible branches" icon={IndianRupee} />
         <KpiCard title="Total Members" value={String(totals.totalMembers)} subtitle="Active roster" icon={Users} />
         <KpiCard title="Total Staff" value={String(totals.totalStaff)} subtitle="Trainers & ops" icon={Users} />
       </div>
 
       {/* Comparison Chart + Action Bar */}
       <ChartCard
-        title="Branch Revenue vs Monthly Target (Demo)"
+        title="Branch Revenue vs Monthly Target"
         description="Compare collections, targets & expenses across locations"
         rightSlot={
           <Button
@@ -286,8 +293,8 @@ export function BranchesOverview() {
 
       {/* Branch Directory Cards */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {branchRows.map(({ branch, revenue, attendanceCount, staffCount }) => {
-          const pct = Math.min(100, Math.round((branch.activeMembers / branch.capacity) * 100));
+        {branchRows.map(({ branch, revenue, memberCount, attendanceCount, staffCount }) => {
+          const pct = Math.min(100, Math.round((memberCount / branch.capacity) * 100));
           return (
             <Card key={branch.id} className="border-[#E4EAE5] p-5 space-y-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
@@ -310,7 +317,7 @@ export function BranchesOverview() {
                   <p className="mt-0.5 font-semibold text-[#202C2B]">{branch.managerName}</p>
                 </div>
                 <div>
-                  <p className="text-[#84918D]">Demo Revenue</p>
+                  <p className="text-[#84918D]">Revenue</p>
                   <p className="mt-0.5 font-semibold text-[#075B55]">{formatINR(revenue)}</p>
                 </div>
                 <div>
@@ -327,7 +334,7 @@ export function BranchesOverview() {
 
               <div className="space-y-1">
                 <div className="flex items-center justify-between text-xs text-[#84918D]">
-                  <span>Capacity utilization ({branch.activeMembers} / {branch.capacity})</span>
+                  <span>Capacity utilization ({memberCount} / {branch.capacity})</span>
                   <span className="font-medium text-[#202C2B]">{pct}%</span>
                 </div>
                 <div className="h-1.5 w-full rounded-full bg-[#EEF2EA] overflow-hidden">
@@ -362,11 +369,15 @@ export function BranchesOverview() {
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() => {
-                      toggleBranchActive(branch.id);
-                      toast.success(
-                        `${branch.name} marked ${branch.status === "Active" ? "Inactive" : "Active"}.`
-                      );
+                    onClick={async () => {
+                      const status = branch.status === "Active" ? "Inactive" : "Active";
+                      try {
+                        const updated = await organizationsService.updateBranch(branch.id, { status });
+                        upsertBranch(updated);
+                        toast.success(`${branch.name} marked ${status}.`);
+                      } catch (error) {
+                        toast.error(error instanceof Error ? error.message : "Could not update branch status.");
+                      }
                     }}
                   >
                     <Power className="mr-1 h-3.5 w-3.5" />
@@ -394,16 +405,22 @@ export function BranchesOverview() {
           if (!o) setEditing(null);
         }}
         initial={editing}
-        onSave={(values) => {
-          if (editing) {
-            updateBranch(editing.id, values);
-            toast.success(`Updated branch ${values.name}`);
-          } else {
-            addBranch({ ...values, gymId: activeGymId });
-            toast.success(`Created branch ${values.name}`);
+        saving={isSavingBranch}
+        onSave={async (values) => {
+          setIsSavingBranch(true);
+          try {
+            const branch = editing
+              ? await organizationsService.updateBranch(editing.id, values)
+              : await organizationsService.createBranch(values);
+            upsertBranch(branch);
+            toast.success(`${editing ? "Updated" : "Created"} branch ${values.name}`);
+            setFormOpen(false);
+            setEditing(null);
+          } catch (error) {
+            toast.error(error instanceof Error ? error.message : "Could not save branch.");
+          } finally {
+            setIsSavingBranch(false);
           }
-          setFormOpen(false);
-          setEditing(null);
         }}
       />
 
@@ -424,17 +441,25 @@ export function BranchesOverview() {
           <div className="mt-4 flex justify-end gap-2">
             <Button variant="outline" onClick={() => setAssignBranchTarget(null)}>Cancel</Button>
             <Button
+              disabled={isAssigningStaff}
               className="bg-[#075B55] text-white hover:bg-[#064943]"
-              onClick={() => {
-                if (assignBranchTarget && selectedStaffId) {
+              onClick={async () => {
+                if (!assignBranchTarget || !selectedStaffId) return;
+                setIsAssigningStaff(true);
+                try {
+                  await staffService.update(selectedStaffId, { branchId: assignBranchTarget.id });
                   updateStaff(selectedStaffId, { branchId: assignBranchTarget.id });
                   const person = gymStaff.find((s) => s.id === selectedStaffId);
                   toast.success(`Assigned ${person?.name ?? "staff"} to ${assignBranchTarget.name}`);
                   setAssignBranchTarget(null);
+                } catch (error) {
+                  toast.error(error instanceof Error ? error.message : "Could not assign staff to this branch.");
+                } finally {
+                  setIsAssigningStaff(false);
                 }
               }}
             >
-              Confirm Assignment
+              {isAssigningStaff ? "Assigning..." : "Confirm Assignment"}
             </Button>
           </div>
         </DialogContent>

@@ -2,6 +2,7 @@
 
 import { apiClient } from "@/api/client";
 import { API_ENDPOINTS } from "@/api/endpoints";
+import type { Branch } from "@/types/gym";
 
 export interface BackendBranch {
   id: string;
@@ -13,9 +14,28 @@ export interface BackendBranch {
   phone: string;
   email?: string | null;
   managerName?: string | null;
+  openingDate?: string | null;
   status: string;
   capacity?: number | null;
   monthlyRevenueTarget?: number | string | null;
+  openHours?: string;
+}
+
+type BranchPayload = Omit<Branch, "id" | "gymId" | "activeMembers">;
+
+const BRANCH_STATUS_TO_API: Record<Branch["status"], string> = {
+  Active: "ACTIVE",
+  Inactive: "INACTIVE",
+  Maintenance: "MAINTENANCE",
+  "Launching Soon": "LAUNCHING_SOON",
+};
+
+function serializeBranchPayload(payload: Partial<BranchPayload>) {
+  return {
+    ...payload,
+    ...(payload.openingDate !== undefined ? { openingDate: payload.openingDate || null } : {}),
+    ...(payload.status ? { status: BRANCH_STATUS_TO_API[payload.status] } : {}),
+  };
 }
 
 export interface BackendOrganization {
@@ -61,17 +81,19 @@ export const organizationsService = {
     return res.data.branches;
   },
 
-  async createBranch(payload: {
-    code: string;
-    name: string;
-    city: string;
-    address: string;
-    phone: string;
-    email?: string;
-    managerName?: string;
-    capacity?: number;
-  }) {
-    const res = await apiClient.post<BackendBranch>(API_ENDPOINTS.BRANCHES.BASE, payload);
+  async createBranch(payload: BranchPayload) {
+    const res = await apiClient.post<BackendBranch>(
+      API_ENDPOINTS.BRANCHES.BASE,
+      serializeBranchPayload(payload)
+    );
+    return res.data;
+  },
+
+  async updateBranch(id: string, payload: Partial<BranchPayload>) {
+    const res = await apiClient.patch<BackendBranch>(
+      API_ENDPOINTS.BRANCHES.BY_ID(id),
+      serializeBranchPayload(payload)
+    );
     return res.data;
   },
 

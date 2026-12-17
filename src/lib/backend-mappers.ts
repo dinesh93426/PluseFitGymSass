@@ -90,6 +90,7 @@ export function mapOrganization(org: AnyRec): GymOrganization {
 }
 
 export function mapBranch(b: AnyRec, orgId: string): Branch {
+  const status = str(b.status).toUpperCase();
   return {
     id: str(b.id),
     gymId: str(b.organizationId || orgId),
@@ -100,11 +101,19 @@ export function mapBranch(b: AnyRec, orgId: string): Branch {
     phone: str(b.phone || ""),
     email: b.email ? str(b.email) : undefined,
     managerName: str(b.managerName || "Branch Manager"),
-    status: str(b.status).toUpperCase() === "INACTIVE" ? "Inactive" : "Active",
+    status:
+      status === "INACTIVE"
+        ? "Inactive"
+        : status === "MAINTENANCE"
+          ? "Maintenance"
+          : status === "LAUNCHING_SOON"
+            ? "Launching Soon"
+            : "Active",
     capacity: num(b.capacity, 150),
     activeMembers: num(b.activeMembers, 0),
     monthlyRevenueTarget: num(b.monthlyRevenueTarget, 300000),
-    openHours: "06:00 AM - 10:00 PM",
+    openingDate: dateOnly(b.openingDate) || undefined,
+    openHours: str(b.openHours, "06:00 AM - 10:00 PM"),
   };
 }
 
