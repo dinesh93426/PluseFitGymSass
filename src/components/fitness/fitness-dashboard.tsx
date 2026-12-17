@@ -1,9 +1,7 @@
 "use client";
 
 import React, { useMemo } from "react";
-import Link from "next/link";
 import {
-  Activity,
   Award,
   ClipboardCheck,
   ClipboardList,
@@ -30,11 +28,8 @@ import { KpiCard } from "@/components/shared/kpi-card";
 import { ChartCard } from "@/components/shared/chart-card";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { useGymStore } from "@/store/useGymStore";
 import { useTenantContext } from "@/hooks/useFilteredData";
-import { formatDate } from "@/lib/format";
 
 const GOAL_COLORS = ["#075B55", "#202C2B", "#27845C", "#6D9FC4", "#0B7168", "#D4A72C"];
 
@@ -104,14 +99,6 @@ export function FitnessDashboard() {
         members: w.assignedMemberCount,
       })),
     [gymWorkouts]
-  );
-
-  const membersNeedingReview = useMemo(
-    () =>
-      scopedMembers
-        .filter((m) => m.status === "Active" && m.measurements.length <= 1)
-        .slice(0, 5),
-    [scopedMembers]
   );
 
   return (
@@ -232,44 +219,6 @@ export function FitnessDashboard() {
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <div>
-              <CardTitle className="flex items-center gap-2 text-sm font-semibold">
-                <Activity className="h-4 w-4 text-[#075B55]" />
-                Members Needing Progress Review
-              </CardTitle>
-              <CardDescription>Due for fresh measurements or check-in</CardDescription>
-            </div>
-            <Link href="/fitness/progress">
-              <Button variant="ghost" size="sm" className="h-7 text-xs text-[#075B55]">
-                Log Now
-              </Button>
-            </Link>
-          </CardHeader>
-          <CardContent className="space-y-2.5 text-xs">
-            {membersNeedingReview.length === 0 ? (
-              <p className="py-6 text-center text-[#84918D]">All active members have recent progress logs.</p>
-            ) : (
-              membersNeedingReview.map((m) => (
-                <div
-                  key={m.id}
-                  className="flex items-center justify-between rounded-lg border border-[#E4EAE5] p-2.5"
-                >
-                  <div>
-                    <Link href={`/members/${m.id}`} className="font-semibold text-[#202C2B] hover:text-[#075B55]">
-                      {m.fullName}
-                    </Link>
-                    <p className="text-[11px] text-[#84918D]">
-                      Goal: {m.goal} · Last visit {formatDate(m.lastVisitDate)}
-                    </p>
-                  </div>
-                  <Badge variant="warning">{m.measurements.length} logs</Badge>
-                </div>
-              ))
-            )}
-          </CardContent>
-        </Card>
       </div>
     </div>
   );

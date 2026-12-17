@@ -19,6 +19,8 @@ Deploy three separate services from `render.yaml`:
 
 > **Important:** Migrations run **only** in `preDeployCommand` (`npm run prisma:deploy`), then `prisma migrate status` verifies the schema is current before rollout. Never run migrations automatically inside application/worker startup across replicas.
 
+When hosting the API with the Vercel backend service in `vercel.json` instead of Render, its production build runs `npm run prisma:deploy` before generating Prisma Client and building. Configure `DIRECT_URL` in the Vercel production environment as the unpooled migration connection. Preview builds do not run migrations.
+
 ---
 
 ## 2. Cloud PostgreSQL (Neon / Supabase)

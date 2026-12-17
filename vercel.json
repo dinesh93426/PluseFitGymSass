@@ -17,7 +17,7 @@
       "root": "backend",
       "framework": "express",
       "entrypoint": "src/vercel.ts",
-      "buildCommand": "npx prisma generate && npm run build"
+      "buildCommand": "if [ \"$VERCEL_ENV\" = \"production\" ]; then npm run prisma:deploy; fi && npx prisma generate && npm run build"
     }
   },
   "rewrites": [

@@ -36,7 +36,6 @@ const ROUTE_PERMISSION_MAP: Record<string, string[]> = {
   "/fitness/workouts": ["fitness.view", "fitness.manage"],
   "/fitness/exercises": ["fitness.view", "fitness.manage"],
   "/fitness/diets": ["fitness.view", "fitness.manage"],
-  "/fitness/progress": ["fitness.view", "fitness.manage"],
   "/ai/assistant": ["ai.chat"],
   "/ai/retention": ["ai.insights.view"],
   "/ai/forecasting": ["ai.forecasts.view", "ai.insights.view"],

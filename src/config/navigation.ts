@@ -59,7 +59,6 @@ export const SIDEBAR_NAV: NavGroup[] = [
       { label: "Workout Plans", href: "/fitness/workouts", iconName: "ClipboardList" },
       { label: "Exercise Library", href: "/fitness/exercises", iconName: "Activity" },
       { label: "Diet Plans", href: "/fitness/diets", iconName: "Utensils" },
-      { label: "Progress Tracking", href: "/fitness/progress", iconName: "TrendingUp" },
     ],
   },
   {
@@ -106,7 +105,6 @@ export const ROUTE_TITLES: Record<string, { title: string; group: string }> = {
   "/fitness/workouts": { title: "Workout Plans", group: "Fitness" },
   "/fitness/exercises": { title: "Exercise Library", group: "Fitness" },
   "/fitness/diets": { title: "Diet Plans", group: "Fitness" },
-  "/fitness/progress": { title: "Progress Tracking", group: "Fitness" },
   "/ai/assistant": { title: "AI Business Assistant", group: "AI Intelligence" },
   "/ai/retention": { title: "Member Retention AI", group: "AI Intelligence" },
   "/ai/forecasting": { title: "Revenue Forecasting", group: "AI Intelligence" },
