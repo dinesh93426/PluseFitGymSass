@@ -276,4 +276,70 @@ router.delete(
   }
 );
 
+router.delete(
+  "/:branchId",
+  authenticate,
+  requireOrganization,
+  requirePermission("branches.manage"),
+  validateRequest({
+    params: branchParamSchema,
+    query: z.object({ confirm: z.literal("true") }),
+  }),
+  requireBranchAccess("branchId"),
+  async (req, res, next) => {
+    try {
+      const orgId = req.auth!.organizationId;
+      const branchId = String(req.params.branchId);
+      const existing = await prisma.branch.findFirst({
+        where: { id: branchId, organizationId: orgId, deletedAt: null },
+        select: { id: true, name: true },
+      });
+      if (!existing) {
+        throw new AppError("Branch not found in your organization", 404);
+      }
+
+      const dependencyCounts = await prisma.$transaction([
+        prisma.member.count({ where: { organizationId: orgId, branchId } }),
+        prisma.membership.count({ where: { organizationId: orgId, branchId } }),
+        prisma.payment.count({ where: { organizationId: orgId, branchId } }),
+        prisma.invoice.count({ where: { organizationId: orgId, branchId } }),
+        prisma.attendance.count({ where: { organizationId: orgId, branchId } }),
+        prisma.staff.count({ where: { organizationId: orgId, branchId } }),
+        prisma.trainer.count({ where: { organizationId: orgId, branchId } }),
+        prisma.expense.count({ where: { organizationId: orgId, branchId } }),
+        prisma.lead.count({ where: { organizationId: orgId, branchId } }),
+        prisma.whatsAppMessage.count({ where: { organizationId: orgId, branchId } }),
+        prisma.class.count({ where: { organizationId: orgId, branchId } }),
+      ]);
+      const dependencyCount = dependencyCounts.reduce((sum, count) => sum + count, 0);
+
+      if (dependencyCount > 0) {
+        throw new AppError(
+          "Branch cannot be deleted because it contains business records. Deactivate it instead.",
+          409,
+          [],
+          "BRANCH_HAS_DEPENDENCIES"
+        );
+      }
+
+      const archived = await prisma.branch.update({
+        where: { id: existing.id },
+        data: { deletedAt: new Date(), status: "INACTIVE" },
+      });
+      await recordAuditLog({
+        organizationId: orgId,
+        actorUserId: req.auth!.userId,
+        action: "BRANCH_ARCHIVED",
+        targetType: "Branch",
+        targetId: existing.id,
+        metadata: { name: existing.name },
+        ipAddress: req.ip,
+      });
+      return sendSuccess(res, "Branch archived", archived);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 export default router;

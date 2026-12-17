@@ -207,6 +207,8 @@ export function BranchesOverview() {
   const expenses = useGymStore((s) => s.expenses);
   const updateStaff = useGymStore((s) => s.updateStaff);
   const upsertBranch = useAuthStore((s) => s.upsertBranch);
+  const refreshBranches = useAuthStore((s) => s.refreshBranches);
+  const hydrateFromBackend = useGymStore((s) => s.hydrateFromBackend);
 
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Branch | null>(null);
@@ -388,6 +390,8 @@ export function BranchesOverview() {
                       try {
                         const updated = await organizationsService.updateBranch(branch.id, { status });
                         upsertBranch(updated);
+                        await refreshBranches();
+                        await hydrateFromBackend();
                         toast.success(`${branch.name} marked ${status}.`);
                       } catch (error) {
                         toast.error(error instanceof Error ? error.message : "Could not update branch status.");
@@ -427,6 +431,8 @@ export function BranchesOverview() {
               ? await organizationsService.updateBranch(editing.id, values)
               : await organizationsService.createBranch(values);
             upsertBranch(branch);
+            await refreshBranches();
+            await hydrateFromBackend();
             toast.success(`${editing ? "Updated" : "Created"} branch ${values.name}`);
             setFormOpen(false);
             setEditing(null);
