@@ -10,6 +10,7 @@ import { useGymStore } from "@/store/useGymStore";
 import { AppErrorBoundary } from "@/components/shared/error-boundary";
 import { installGlobalFrontendErrorListeners } from "@/lib/monitoring";
 import { PwaRuntime } from "@/components/pwa/pwa-controls";
+import { Button } from "@/components/ui/button";
 
 const PUBLIC_AUTH_ROUTES = [
   "/login",
@@ -32,6 +33,7 @@ function AppShellContent({ children }: { children: React.ReactNode }) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const isBootstrapping = useAuthStore((s) => s.isBootstrapping);
   const hasBootstrapped = useAuthStore((s) => s.hasBootstrapped);
+  const bootstrapError = useAuthStore((s) => s.bootstrapError);
   const bootstrapSession = useAuthStore((s) => s.bootstrapSession);
   const canAccessRoute = useAuthStore((s) => s.canAccessRoute);
   const hydrateFromBackend = useGymStore((s) => s.hydrateFromBackend);
@@ -46,16 +48,17 @@ function AppShellContent({ children }: { children: React.ReactNode }) {
       void bootstrapSession().then((ok) => {
         if (ok) {
           void hydrateFromBackend();
-        } else {
+        } else if (ok === false) {
           router.replace("/login");
         }
       });
-    } else if (hasBootstrapped && !isAuthenticated) {
+    } else if (hasBootstrapped && !isAuthenticated && !bootstrapError) {
       router.replace("/login");
     }
   }, [
     isPublicRoute,
     hasBootstrapped,
+    bootstrapError,
     isBootstrapping,
     isAuthenticated,
     bootstrapSession,
@@ -69,6 +72,29 @@ function AppShellContent({ children }: { children: React.ReactNode }) {
         <PwaRuntime appName="FitBoat" />
         {children}
       </>
+    );
+  }
+
+  if (bootstrapError) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#F4F5E9] p-6">
+        <div className="w-full max-w-md space-y-4 rounded-2xl border border-[#E4EAE5] bg-white p-6 text-center shadow-sm">
+          <p className="text-sm text-[#84918D]">{bootstrapError}</p>
+          <Button
+            onClick={() => {
+              void bootstrapSession().then((ok) => {
+                if (ok) {
+                  void hydrateFromBackend();
+                } else if (ok === false) {
+                  router.replace("/login");
+                }
+              });
+            }}
+          >
+            Retry session
+          </Button>
+        </div>
+      </div>
     );
   }
 

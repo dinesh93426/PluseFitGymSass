@@ -53,11 +53,12 @@ const envSchema = z.object({
     .transform((v) => v === "true"),
   QUEUE_PREFIX: z.string().default("pulsefit"),
   WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(50).default(5),
-  AI_PROVIDER: z.enum(["openai_compatible", "local"]).default("openai_compatible"),
+  AI_PROVIDER: z.enum(["groq", "openai_compatible", "local"]).optional(),
+  GROQ_API_KEY: z.string().optional().default(""),
   AI_API_KEY: z.string().optional().default(""),
   AI_PROVIDER_API_KEY: z.string().optional().default(""),
-  AI_BASE_URL: z.string().default("https://api.openai.com/v1"),
-  AI_MODEL: z.string().default("gpt-4o-mini"),
+  AI_BASE_URL: z.string().optional().default(""),
+  AI_MODEL: z.string().optional().default(""),
   AI_FALLBACK_API_KEY: z.string().optional().default(""),
   AI_FALLBACK_BASE_URL: z.string().optional().default(""),
   AI_FALLBACK_MODEL: z.string().optional().default(""),
@@ -82,7 +83,7 @@ if (!parsed.success) {
 
 const raw = parsed.data;
 let platformAdminPortalOrigin = "";
-if (raw.PLATFORM_ADMIN_PORTAL_ORIGIN.trim()) {
+if (raw.PLATFORM_ADMIN_PORTAL_ORIGIN.trim()) {    
   try {
     const url = new URL(raw.PLATFORM_ADMIN_PORTAL_ORIGIN);
     if (url.pathname !== "/" || url.search || url.hash) throw new Error("An origin cannot include a path or query");
@@ -185,13 +186,22 @@ const isPlaceholderRedis = (url: string) =>
   !url || url.includes("REPLACE_WITH") || url.includes("YOUR_REDIS");
 
 const isPlaceholderAiKey = (key: string) =>
-  !key || key.includes("REPLACE_WITH") || key.includes("YOUR_OPENAI");
+  !key || key.includes("REPLACE_WITH") || key.includes("YOUR_OPENAI") || key.includes("YOUR_GROQ");
 
 const isRedisConfigured =
   (!isPlaceholderRedis(raw.REDIS_URL) && raw.REDIS_URL.startsWith("redis")) ||
   Boolean(raw.REDIS_HOST && !raw.REDIS_HOST.includes("YOUR_REDIS"));
 
-const resolvedAiApiKey = raw.AI_API_KEY || raw.AI_PROVIDER_API_KEY;
+const resolvedAiProvider = raw.AI_PROVIDER ?? (raw.GROQ_API_KEY ? "groq" : "openai_compatible");
+const resolvedAiApiKey =
+  resolvedAiProvider === "groq"
+    ? raw.GROQ_API_KEY || raw.AI_API_KEY || raw.AI_PROVIDER_API_KEY
+    : raw.AI_API_KEY || raw.AI_PROVIDER_API_KEY;
+const resolvedAiBaseUrl =
+  raw.AI_BASE_URL ||
+  (resolvedAiProvider === "groq" ? "https://api.groq.com/openai/v1" : "https://api.openai.com/v1");
+const resolvedAiModel =
+  raw.AI_MODEL || (resolvedAiProvider === "groq" ? "openai/gpt-oss-20b" : "gpt-4o-mini");
 const resolvedMetaAppSecret = raw.META_APP_SECRET || raw.WHATSAPP_APP_SECRET;
 const resolvedWebhookVerifyToken = raw.META_WEBHOOK_VERIFY_TOKEN || raw.WHATSAPP_VERIFY_TOKEN;
 const resolvedCorsOrigins = Array.from(
@@ -216,7 +226,10 @@ export const env = {
   ...raw,
   PLATFORM_ADMIN_PORTAL_ORIGIN: platformAdminPortalOrigin,
   APP_BASE_URL: raw.FRONTEND_URL || raw.APP_BASE_URL,
+  AI_PROVIDER: resolvedAiProvider,
   AI_API_KEY: resolvedAiApiKey,
+  AI_BASE_URL: resolvedAiBaseUrl,
+  AI_MODEL: resolvedAiModel,
   META_APP_SECRET: resolvedMetaAppSecret,
   META_WEBHOOK_VERIFY_TOKEN: resolvedWebhookVerifyToken,
   jwtAccessSecret,

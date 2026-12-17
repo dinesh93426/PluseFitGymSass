@@ -615,7 +615,7 @@ export function mapTrainer(t: AnyRec, orgId: string): Trainer {
     rating: 4.8,
     monthlySessionsCompleted: num((t._count as AnyRec | undefined)?.classSessions, 0),
     commissionPct: num(t.commissionPct, 15),
-    baseSalary: num((t.staff as AnyRec | undefined)?.baseSalaryInr ?? t.baseSalaryInr, 35000),
+    baseSalary: num(t.baseSalaryInr, 0),
     status:
       str(t.status).toUpperCase() === "INACTIVE"
         ? "Inactive"

@@ -6,11 +6,23 @@ import * as authService from "./auth.service";
 
 export const REFRESH_COOKIE_NAME = "pulsefit_refresh_token";
 
-function getRefreshCookieOptions(): CookieOptions {
+function getRefreshCookieSameSite(req: Request): CookieOptions["sameSite"] {
+  const origin = req.get("origin");
+  if (origin && env.cookieSecure) {
+    try {
+      if (new URL(origin).hostname !== req.hostname) return "none";
+    } catch {
+      return env.COOKIE_SAME_SITE;
+    }
+  }
+  return env.COOKIE_SAME_SITE;
+}
+
+function getRefreshCookieOptions(req: Request): CookieOptions {
   return {
     httpOnly: true,
     secure: env.cookieSecure,
-    sameSite: env.COOKIE_SAME_SITE,
+    sameSite: getRefreshCookieSameSite(req),
     path: "/api/v1/auth",
     maxAge: parseDurationMs(env.JWT_REFRESH_EXPIRES_IN, 7 * 24 * 60 * 60 * 1000),
   };
@@ -44,7 +56,7 @@ export async function registerUserController(req: Request, res: Response, next: 
 export async function loginController(req: Request, res: Response, next: NextFunction) {
   try {
     const result = await authService.loginWithPassword(req.body.email, req.body.password, getRequestMeta(req));
-    res.cookie(REFRESH_COOKIE_NAME, result.rawRefreshToken, getRefreshCookieOptions());
+    res.cookie(REFRESH_COOKIE_NAME, result.rawRefreshToken, getRefreshCookieOptions(req));
     return sendSuccess(res, "Login successful", result.payload);
   } catch (err) {
     next(err);
@@ -62,7 +74,7 @@ export async function refreshController(req: Request, res: Response, next: NextF
       });
     }
     const result = await authService.rotateRefreshToken(cookieToken, getRequestMeta(req));
-    res.cookie(REFRESH_COOKIE_NAME, result.rawRefreshToken, getRefreshCookieOptions());
+    res.cookie(REFRESH_COOKIE_NAME, result.rawRefreshToken, getRefreshCookieOptions(req));
     return sendSuccess(res, "Access token refreshed", { accessToken: result.accessToken });
   } catch (err) {
     next(err);
@@ -76,7 +88,7 @@ export async function logoutController(req: Request, res: Response, next: NextFu
     res.clearCookie(REFRESH_COOKIE_NAME, {
       httpOnly: true,
       secure: env.cookieSecure,
-      sameSite: env.COOKIE_SAME_SITE,
+      sameSite: getRefreshCookieSameSite(req),
       path: "/api/v1/auth",
     });
     return sendSuccess(res, "Logged out successfully", {});
@@ -118,7 +130,7 @@ export async function changePasswordController(req: Request, res: Response, next
     res.clearCookie(REFRESH_COOKIE_NAME, {
       httpOnly: true,
       secure: env.cookieSecure,
-      sameSite: env.COOKIE_SAME_SITE,
+      sameSite: getRefreshCookieSameSite(req),
       path: "/api/v1/auth",
     });
     return sendSuccess(res, "Password changed successfully. Please sign in again.", {});

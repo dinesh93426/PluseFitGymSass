@@ -2756,6 +2756,7 @@ model Trainer {
   profileDescription String?
   experienceYears    Int            @default(1)
   commissionPct      Decimal        @default(20) @db.Decimal(5, 2)
+  baseSalaryInr      Decimal        @default(0) @db.Decimal(10, 2)
   employmentType     EmploymentType @default(FULL_TIME)
   status             TrainerStatus  @default(ACTIVE)
   isActive           Boolean        @default(true)

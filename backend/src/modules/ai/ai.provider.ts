@@ -34,6 +34,7 @@ export interface AiChatProviderAdapter {
 async function callOpenAiCompatibleEndpoint(params: {
   baseUrl: string;
   apiKey: string;
+  providerName: string;
   model: string;
   messages: AiChatMessageParam[];
   temperature: number;
@@ -80,7 +81,7 @@ async function callOpenAiCompatibleEndpoint(params: {
     }
 
     return {
-      provider: "openai_compatible",
+      provider: params.providerName,
       model: json.model ?? params.model,
       content,
       promptTokens: json.usage?.prompt_tokens ?? 0,
@@ -98,13 +99,20 @@ async function callOpenAiCompatibleEndpoint(params: {
   }
 }
 
+function hasConfiguredApiKey(key: string): boolean {
+  return Boolean(
+    key &&
+      !key.includes("REPLACE_WITH") &&
+      !key.includes("YOUR_OPENAI") &&
+      !key.includes("YOUR_GROQ")
+  );
+}
+
 export class OpenAiCompatibleAiProvider implements AiChatProviderAdapter {
   public readonly providerName = env.AI_PROVIDER;
 
   isConfigured(): boolean {
-    const primaryConfigured = Boolean(
-      env.AI_API_KEY && !env.AI_API_KEY.includes("REPLACE_WITH") && !env.AI_API_KEY.includes("YOUR_OPENAI")
-    );
+    const primaryConfigured = hasConfiguredApiKey(env.AI_API_KEY);
     const localConfigured = env.AI_PROVIDER === "local" && Boolean(env.AI_BASE_URL);
     const fallbackConfigured = Boolean(
       env.AI_FALLBACK_API_KEY && env.AI_FALLBACK_BASE_URL && env.AI_FALLBACK_MODEL
@@ -113,9 +121,7 @@ export class OpenAiCompatibleAiProvider implements AiChatProviderAdapter {
   }
 
   async completeChat(input: AiCompletionRequest): Promise<AiCompletionResult> {
-    const primaryConfigured = Boolean(
-      env.AI_API_KEY && !env.AI_API_KEY.includes("REPLACE_WITH") && !env.AI_API_KEY.includes("YOUR_OPENAI")
-    );
+    const primaryConfigured = hasConfiguredApiKey(env.AI_API_KEY);
     const localConfigured = env.AI_PROVIDER === "local" && Boolean(env.AI_BASE_URL);
     const fallbackConfigured = Boolean(
       env.AI_FALLBACK_API_KEY && env.AI_FALLBACK_BASE_URL && env.AI_FALLBACK_MODEL
@@ -123,7 +129,7 @@ export class OpenAiCompatibleAiProvider implements AiChatProviderAdapter {
 
     if (!primaryConfigured && !localConfigured && !fallbackConfigured) {
       throw new AppError(
-        "AI provider is not configured (missing AI_API_KEY). Configure an OpenAI-compatible provider or local model endpoint in environment settings.",
+        "AI provider is not configured. Configure GROQ_API_KEY (or AI_API_KEY for another compatible provider) in the backend environment.",
         503
       );
     }
@@ -140,6 +146,7 @@ export class OpenAiCompatibleAiProvider implements AiChatProviderAdapter {
           return await callOpenAiCompatibleEndpoint({
             baseUrl: env.AI_BASE_URL,
             apiKey: env.AI_API_KEY,
+            providerName: env.AI_PROVIDER,
             model,
             messages: input.messages,
             temperature,
@@ -160,6 +167,7 @@ export class OpenAiCompatibleAiProvider implements AiChatProviderAdapter {
       const fallbackResult = await callOpenAiCompatibleEndpoint({
         baseUrl: env.AI_FALLBACK_BASE_URL,
         apiKey: env.AI_FALLBACK_API_KEY,
+        providerName: `${env.AI_PROVIDER}_fallback`,
         model: env.AI_FALLBACK_MODEL,
         messages: input.messages,
         temperature,

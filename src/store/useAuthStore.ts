@@ -2,6 +2,7 @@
 
 import { create } from "zustand";
 import {
+  ApiClientError,
   refreshAccessTokenSingleFlight,
   setAccessToken,
   setUnauthorizedHandler,
@@ -62,8 +63,9 @@ interface AuthState {
   isBootstrapping: boolean;
   hasBootstrapped: boolean;
   authError: string | null;
+  bootstrapError: string | null;
 
-  bootstrapSession: () => Promise<boolean>;
+  bootstrapSession: () => Promise<boolean | null>;
   login: (payload: LoginPayload) => Promise<void>;
   logout: () => Promise<void>;
   setSelectedBranchId: (branchId: string) => void;
@@ -82,6 +84,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
       branches: [],
       isAuthenticated: false,
       authError: "Your session has expired. Please sign in again.",
+      bootstrapError: null,
     });
   });
 
@@ -94,6 +97,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
     isBootstrapping: false,
     hasBootstrapped: false,
     authError: null,
+    bootstrapError: null,
 
     clearSession: () => {
       setAccessToken(null);
@@ -103,6 +107,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
         branches: [],
         selectedBranchId: "all",
         isAuthenticated: false,
+        bootstrapError: null,
       });
     },
 
@@ -111,7 +116,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
       if (state.isBootstrapping) return state.isAuthenticated;
       if (state.hasBootstrapped && state.isAuthenticated) return true;
 
-      set({ isBootstrapping: true, authError: null });
+      set({ isBootstrapping: true, authError: null, bootstrapError: null });
       try {
         const token = await refreshAccessTokenSingleFlight();
         if (!token) {
@@ -122,6 +127,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
             isAuthenticated: false,
             isBootstrapping: false,
             hasBootstrapped: true,
+            bootstrapError: null,
           });
           return false;
         }
@@ -144,9 +150,21 @@ export const useAuthStore = create<AuthState>((set, get) => {
           isAuthenticated: true,
           isBootstrapping: false,
           hasBootstrapped: true,
+          bootstrapError: null,
         });
         return true;
-      } catch {
+      } catch (error) {
+        if (
+          error instanceof ApiClientError &&
+          (error.status === 0 || error.status === 408 || error.status >= 500)
+        ) {
+          set({
+            isBootstrapping: false,
+            hasBootstrapped: true,
+            bootstrapError: "Could not restore your session because the server is temporarily unavailable.",
+          });
+          return null;
+        }
         setAccessToken(null);
         set({
           user: null,
@@ -155,6 +173,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
           isAuthenticated: false,
           isBootstrapping: false,
           hasBootstrapped: true,
+          bootstrapError: null,
         });
         return false;
       }
@@ -181,6 +200,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
         isAuthenticated: true,
         hasBootstrapped: true,
         authError: null,
+        bootstrapError: null,
       });
     },
 
@@ -193,6 +213,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
         selectedBranchId: "all",
         isAuthenticated: false,
         authError: null,
+        bootstrapError: null,
       });
     },
 

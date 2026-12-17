@@ -157,7 +157,7 @@ export async function chatWithAiAssistant(
   const provider = getAiProviderAdapter();
   if (provider.isConfigured && !provider.isConfigured()) {
     throw new AppError(
-      "AI provider is not configured (missing AI_API_KEY). Configure an OpenAI-compatible provider or local model endpoint in environment settings.",
+      "AI provider is not configured. Configure GROQ_API_KEY (or AI_API_KEY for another compatible provider) in the backend environment.",
       503
     );
   }

@@ -36,7 +36,7 @@ export default function AiAssistantPage() {
     <div className="space-y-6">
       <PageHeader
         title="AI Business Intelligence & Copilot"
-        description={`Simulated business health scores, conversational insights, lead scoring, and smart automation suggestions for ${activeGym?.name}.`}
+        description={`Ask the AI assistant about authorized gym data for ${activeGym?.name}. Forecasts and recommendation dashboards remain rules-based.`}
         actions={
           <div className="flex flex-wrap gap-2">
             <Link href="/ai/retention">

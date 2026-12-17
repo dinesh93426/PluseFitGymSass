@@ -147,17 +147,27 @@ export async function refreshAccessTokenSingleFlight(): Promise<string | null> {
       });
 
       if (!res.ok) {
-        setAccessToken(null);
-        return null;
+        if (res.status === 401) {
+          setAccessToken(null);
+          return null;
+        }
+        throw await parseErrorResponse(res);
       }
 
       const json = (await res.json()) as ApiSuccessEnvelope<{ accessToken: string }>;
       const nextToken = json?.data?.accessToken ?? null;
+      if (!nextToken) {
+        throw new ApiClientError("Session refresh returned no access token.", 502, "INVALID_REFRESH_RESPONSE");
+      }
       setAccessToken(nextToken);
       return nextToken;
-    } catch {
-      setAccessToken(null);
-      return null;
+    } catch (error) {
+      if (error instanceof ApiClientError) throw error;
+      throw new ApiClientError(
+        "Could not refresh the session because the server is unreachable.",
+        0,
+        "SESSION_REFRESH_UNAVAILABLE"
+      );
     } finally {
       inFlightRefresh = null;
     }
@@ -276,6 +286,10 @@ export async function apiRequest<T>(
     const refreshed = await refreshAccessTokenSingleFlight();
     if (refreshed) {
       res = await executeFetch(refreshed);
+      if (res.status === 401) {
+        setAccessToken(null);
+        onUnauthorizedCallback?.();
+      }
     } else {
       onUnauthorizedCallback?.();
     }

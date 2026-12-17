@@ -4,6 +4,7 @@ import { AuthenticatedContext } from "../../middleware/tenantContext";
 import { recordAuditLog } from "../../services/audit.service";
 import { AppError } from "../../utils/apiResponse";
 import { generateNextDocumentNumber } from "../billing/sequence.service";
+import { canViewStaffSalary } from "../staff/staff.service";
 import {
   AssignMemberTrainerInput,
   CreateAvailabilitySlotInput,
@@ -34,6 +35,7 @@ function serializeTrainer(t: {
   profileDescription: string | null;
   experienceYears: number;
   commissionPct: Prisma.Decimal;
+  baseSalaryInr: Prisma.Decimal;
   employmentType: string;
   status: TrainerStatus;
   isActive: boolean;
@@ -42,7 +44,7 @@ function serializeTrainer(t: {
   branch?: { id: string; code: string; name: string };
   staff?: { id: string; employeeCode: string; department: string } | null;
   _count?: { assignedMembers?: number; assignments?: number; classSessions?: number };
-}) {
+}, includeSalary: boolean) {
   return {
     id: t.id,
     organizationId: t.organizationId,
@@ -64,6 +66,7 @@ function serializeTrainer(t: {
     profileDescription: t.profileDescription,
     experienceYears: t.experienceYears,
     commissionPct: Number(t.commissionPct),
+    ...(includeSalary ? { baseSalaryInr: Number(t.baseSalaryInr) } : {}),
     employmentType: t.employmentType,
     status: t.status,
     isActive: t.isActive,
@@ -109,6 +112,10 @@ export async function createTrainer(
   input: CreateTrainerInput,
   ipAddress?: string
 ) {
+  if (input.baseSalaryInr !== undefined && !canViewStaffSalary(caller)) {
+    throw new AppError("Forbidden: missing permission staff.salary.view to set trainer salary details", 403);
+  }
+
   if (!caller.allBranchesAccess && !caller.branchIds.includes(input.branchId)) {
     throw new AppError("Forbidden: you do not have access to this branch", 403);
   }
@@ -168,6 +175,7 @@ export async function createTrainer(
         profileDescription: input.profileDescription ?? null,
         experienceYears: input.experienceYears,
         commissionPct: input.commissionPct,
+        baseSalaryInr: input.baseSalaryInr ?? 0,
         employmentType: input.employmentType,
         status: input.status,
         isActive: input.status === TrainerStatus.ACTIVE,
@@ -186,7 +194,7 @@ export async function createTrainer(
     ipAddress,
   });
 
-  return serializeTrainer(created);
+  return serializeTrainer(created, canViewStaffSalary(caller));
 }
 
 export async function listTrainers(caller: AuthenticatedContext, query: ListTrainersQuery) {
@@ -243,7 +251,7 @@ export async function listTrainers(caller: AuthenticatedContext, query: ListTrai
   ]);
 
   return {
-    items: items.map(serializeTrainer),
+    items: items.map((item) => serializeTrainer(item, canViewStaffSalary(caller))),
     pagination: {
       page: query.page,
       limit: query.limit,
@@ -255,7 +263,7 @@ export async function listTrainers(caller: AuthenticatedContext, query: ListTrai
 
 export async function getTrainerById(caller: AuthenticatedContext, trainerId: string) {
   const trainer = await getAuthorizedTrainerOrThrow(caller, trainerId);
-  return serializeTrainer(trainer);
+  return serializeTrainer(trainer, canViewStaffSalary(caller));
 }
 
 export async function updateTrainer(
@@ -265,6 +273,9 @@ export async function updateTrainer(
   ipAddress?: string
 ) {
   const existing = await getAuthorizedTrainerOrThrow(caller, trainerId);
+  if (input.baseSalaryInr !== undefined && !canViewStaffSalary(caller)) {
+    throw new AppError("Forbidden: missing permission staff.salary.view to update trainer salary details", 403);
+  }
 
   let branchSet: string[] | undefined;
   if (input.branchId || input.availableBranchIds) {
@@ -311,6 +322,7 @@ export async function updateTrainer(
       ...(input.maxActiveMembers !== undefined ? { maxActiveMembers: input.maxActiveMembers } : {}),
       ...(input.experienceYears !== undefined ? { experienceYears: input.experienceYears } : {}),
       ...(input.commissionPct !== undefined ? { commissionPct: input.commissionPct } : {}),
+      ...(input.baseSalaryInr !== undefined ? { baseSalaryInr: input.baseSalaryInr } : {}),
       ...(input.employmentType !== undefined ? { employmentType: input.employmentType } : {}),
       ...(nextStatus !== undefined
         ? { status: nextStatus, isActive: nextStatus === "ACTIVE" }
@@ -331,7 +343,7 @@ export async function updateTrainer(
     ipAddress,
   });
 
-  return serializeTrainer(updated);
+  return serializeTrainer(updated, canViewStaffSalary(caller));
 }
 
 // -----------------------------------------------------------------------------
@@ -737,7 +749,7 @@ export async function getTrainerSchedule(
   ]);
 
   return {
-    trainer: serializeTrainer(trainer),
+    trainer: serializeTrainer(trainer, canViewStaffSalary(caller)),
     window: { from, to },
     availabilitySlots,
     classSessions,
@@ -823,7 +835,7 @@ export async function getTrainerDashboard(caller: AuthenticatedContext, trainerI
     ]);
 
   return {
-    trainer: serializeTrainer(trainer),
+    trainer: serializeTrainer(trainer, canViewStaffSalary(caller)),
     assignedMembers: assignedMembers.map((a) => ({
       assignmentId: a.id,
       assignedAt: a.assignedAt,

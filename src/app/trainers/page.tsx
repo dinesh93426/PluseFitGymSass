@@ -71,7 +71,7 @@ export default function TrainersPage() {
   const [experienceYears, setExperienceYears] = useState(4);
   const [selectedSpecs, setSelectedSpecs] = useState<TrainerSpecialization[]>(["Personal Training"]);
   const [branchId, setBranchId] = useState(gymBranches[0]?.id ?? "");
-  const [baseSalary, setBaseSalary] = useState(38000);
+  const [baseSalary, setBaseSalary] = useState(0);
   const [commissionPct, setCommissionPct] = useState(28);
 
   // Assign Member Modal
@@ -116,7 +116,7 @@ export default function TrainersPage() {
     setExperienceYears(4);
     setSelectedSpecs(["Weight Training", "Personal Training"]);
     setBranchId(gymBranches[0]?.id ?? "");
-    setBaseSalary(38000);
+    setBaseSalary(0);
     setCommissionPct(28);
     setFormOpen(true);
   };
@@ -170,6 +170,7 @@ export default function TrainersPage() {
         availableBranchIds: [selectedBranchId],
         maxActiveMembers: editingTrainer?.maxClients ?? 16,
         commissionPct,
+        baseSalaryInr: baseSalary,
         employmentType: "FULL_TIME",
       };
       const record = editingTrainer
@@ -481,6 +482,7 @@ export default function TrainersPage() {
                 <Label>Base Pay (₹)</Label>
                 <Input
                   type="number"
+                  min={0}
                   value={baseSalary}
                   onChange={(e) => setBaseSalary(Number(e.target.value) || 0)}
                 />

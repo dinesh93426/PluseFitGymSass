@@ -152,7 +152,8 @@ export function AiCopilotChat() {
                 <div>
                   <CardTitle className="text-sm font-semibold">PulseFit Business Copilot</CardTitle>
                   <CardDescription>
-                    Grounded in {activeGym?.name} authorized backend data · Tone: {aiSettings.assistantTone}
+                    Grounded in {activeGym?.name} authorized backend data and processed by the configured AI provider
+                    {" "}· Tone: {aiSettings.assistantTone}
                   </CardDescription>
                 </div>
               </div>

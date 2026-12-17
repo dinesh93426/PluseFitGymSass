@@ -355,10 +355,26 @@ test("Trainers: create, availability overlap prevention, member assignments, sch
       availableBranchIds: [orgABranch1Id],
       maxActiveMembers: 1, // test capacity limit at 1!
       experienceYears: 6,
+      baseSalaryInr: 8000,
     },
   });
   assert.equal(trRes.status, 201);
-  trainerId = (trRes.body.data as { id: string }).id;
+  const createdTrainer = trRes.body.data as { id: string; baseSalaryInr: number };
+  trainerId = createdTrainer.id;
+  assert.equal(createdTrainer.baseSalaryInr, 8000);
+
+  const salaryUpdate = await apiRequest(server, "PATCH", `/api/v1/trainers/${trainerId}`, {
+    token: orgAOwnerToken,
+    body: { baseSalaryInr: 9000 },
+  });
+  assert.equal(salaryUpdate.status, 200);
+  assert.equal((salaryUpdate.body.data as { baseSalaryInr: number }).baseSalaryInr, 9000);
+
+  const salaryReload = await apiRequest(server, "GET", `/api/v1/trainers/${trainerId}`, {
+    token: orgAOwnerToken,
+  });
+  assert.equal(salaryReload.status, 200);
+  assert.equal((salaryReload.body.data as { baseSalaryInr: number }).baseSalaryInr, 9000);
 
   // Add Monday 07:00-11:00 availability slot
   const av1 = await apiRequest(server, "POST", `/api/v1/trainers/${trainerId}/availability`, {
