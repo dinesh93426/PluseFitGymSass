@@ -201,7 +201,7 @@ const resolvedAiBaseUrl =
   raw.AI_BASE_URL ||
   (resolvedAiProvider === "groq" ? "https://api.groq.com/openai/v1" : "https://api.openai.com/v1");
 const resolvedAiModel =
-  raw.AI_MODEL || (resolvedAiProvider === "groq" ? "openai/gpt-oss-20b" : "gpt-4o-mini");
+  raw.AI_MODEL || (resolvedAiProvider === "groq" ? "openai/gpt-oss-120b" : "gpt-4o-mini");
 const resolvedMetaAppSecret = raw.META_APP_SECRET || raw.WHATSAPP_APP_SECRET;
 const resolvedWebhookVerifyToken = raw.META_WEBHOOK_VERIFY_TOKEN || raw.WHATSAPP_VERIFY_TOKEN;
 const resolvedCorsOrigins = Array.from(

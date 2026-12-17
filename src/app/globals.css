@@ -235,6 +235,17 @@ body {
   overflow-wrap: anywhere;
 }
 
+.app-shell .app-kpi-card-compact {
+  padding: clamp(12px, 1vw, 16px);
+}
+
+.app-shell .app-kpi-card-compact p.mt-1\.5 {
+  font-size: clamp(1rem, 1.35vw, 1.25rem);
+  letter-spacing: -0.02em;
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+
 .app-shell .app-kpi-card > div > div > div:last-child {
   border-color: rgba(230, 255, 61, 0.75);
   background: var(--app-accent);

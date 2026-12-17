@@ -163,12 +163,12 @@ export function PaymentsDashboardView({
     <div className="space-y-6">
       {/* 6 KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-        <KpiCard title="Total Revenue" value={formatINR(paidSum, true)} subtitle="settled payments" icon={IndianRupee} accent />
-        <KpiCard title="Collected This Month" value={formatINR(collectedThisMonth)} delta="month to date" icon={CheckCircle2} accent />
-        <KpiCard title="Pending Payments" value={formatINR(pendingSum)} delta="Upcoming" deltaType="neutral" icon={Clock} />
-        <KpiCard title="Overdue Payments" value={formatINR(overdueSum)} delta="Action needed" deltaType="down" icon={AlertCircle} />
-        <KpiCard title="Total Refunds" value={formatINR(totalRefunds)} delta={`${refunds.length} records`} deltaType="neutral" icon={RotateCcw} />
-        <KpiCard title="Collection Rate" value={`${collectionRate}%`} delta="of billed" icon={Percent} />
+        <KpiCard title="Total Revenue" value={formatINR(paidSum, true)} subtitle="settled payments" icon={IndianRupee} accent compactValue />
+        <KpiCard title="Collected This Month" value={formatINR(collectedThisMonth, true)} delta="month to date" icon={CheckCircle2} accent compactValue />
+        <KpiCard title="Pending Payments" value={formatINR(pendingSum, true)} delta="Upcoming" deltaType="neutral" icon={Clock} compactValue />
+        <KpiCard title="Overdue Payments" value={formatINR(overdueSum, true)} delta="Action needed" deltaType="down" icon={AlertCircle} compactValue />
+        <KpiCard title="Total Refunds" value={formatINR(totalRefunds, true)} delta={`${refunds.length} records`} deltaType="neutral" icon={RotateCcw} compactValue />
+        <KpiCard title="Collection Rate" value={`${collectionRate}%`} delta="of billed" icon={Percent} compactValue />
       </div>
 
       {/* Revenue Overview + Payment Method Distribution */}

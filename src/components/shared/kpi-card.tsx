@@ -12,6 +12,7 @@ interface KpiCardProps {
   subtitle?: string;
   icon: LucideIcon;
   accent?: boolean;
+  compactValue?: boolean;
   href?: string;
 }
 
@@ -23,12 +24,14 @@ export function KpiCard({
   subtitle,
   icon: Icon,
   accent = false,
+  compactValue = false,
   href,
 }: KpiCardProps) {
   const cardBody = (
     <Card
       className={cn(
         "app-kpi-card p-4.5 transition-all duration-150",
+        compactValue && "app-kpi-card-compact",
         href
           ? "group cursor-pointer hover:border-[#A8D5C8] hover:shadow-[0_6px_18px_rgba(7,91,85,0.08)] hover:-translate-y-0.5"
           : "hover:border-[#D6E1DA]"
