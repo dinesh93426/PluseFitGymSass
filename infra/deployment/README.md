@@ -7,7 +7,7 @@ This guide covers deploying the multi-tenant backend (`backend/`) to **Render** 
 Deploy three separate services from `render.yaml`:
 1. **API Web Service (`fitboat-pulsefit-api`)**
    - Build: `npm ci && npx prisma generate && npm run build`
-   - Controlled Migration (`preDeployCommand`): `npx prisma migrate deploy`
+   - Controlled Migration (`preDeployCommand`): `npm run prisma:deploy && npx prisma migrate status`
    - Start: `npm run start` (`node dist/src/server.js`)
    - Health Check: `GET /ready` (verifies Cloud PostgreSQL + Redis connectivity)
 2. **Automation & AI Worker (`fitboat-pulsefit-automation-worker`)**
@@ -17,7 +17,7 @@ Deploy three separate services from `render.yaml`:
    - Start: `node dist/src/workers/whatsapp.worker.js`
    - Processes Meta WhatsApp Cloud API outbound delivery and exponential-backoff retries.
 
-> **Important:** Migrations run **only** in `preDeployCommand` (`npx prisma migrate deploy`), never automatically inside application/worker startup across replicas.
+> **Important:** Migrations run **only** in `preDeployCommand` (`npm run prisma:deploy`), then `prisma migrate status` verifies the schema is current before rollout. Never run migrations automatically inside application/worker startup across replicas.
 
 ---
 

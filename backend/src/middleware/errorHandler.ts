@@ -55,6 +55,15 @@ export function errorHandler(
     if (err.code === "P2025") {
       return sendError(res, "Requested record was not found.", 404, [], "NOT_FOUND");
     }
+    if (err.code === "P2021" || err.code === "P2022") {
+      return sendError(
+        res,
+        "Database schema is not up to date. Apply pending Prisma migrations before serving requests.",
+        503,
+        [],
+        "DATABASE_SCHEMA_NOT_READY"
+      );
+    }
     return sendError(res, "Database operation failed safely.", 400, [], "DATABASE_ERROR");
   }
 
