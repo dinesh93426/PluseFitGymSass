@@ -20,11 +20,20 @@ import { exportRowsToCsv } from "@/components/marketing/marketing-helpers";
 import { toast } from "sonner";
 
 interface StaffDirectoryProps {
+  isLoading?: boolean;
+  loadError?: string | null;
+  onRetry?: () => void;
   onAddClick?: () => void;
   onEditStaff?: (staff: StaffMember) => void;
 }
 
-export function StaffDirectory({ onAddClick, onEditStaff }: StaffDirectoryProps) {
+export function StaffDirectory({
+  isLoading = false,
+  loadError,
+  onRetry,
+  onAddClick,
+  onEditStaff,
+}: StaffDirectoryProps) {
   const { activeGymId, filterByScope, getBranchName } = useTenantContext();
   const staff = useGymStore((s) => s.staff);
 
@@ -274,11 +283,30 @@ export function StaffDirectory({ onAddClick, onEditStaff }: StaffDirectoryProps)
         </CardContent>
       </Card>
 
+      {loadError ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+        >
+          <span>Could not load staff records: {loadError}</span>
+          {onRetry ? (
+            <Button variant="outline" size="sm" onClick={onRetry}>
+              Retry
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
       <DataTable
         data={filteredStaff}
         columns={columns}
         pageSize={8}
-        emptyMessage="No staff members match your filters."
+        emptyMessage={
+          isLoading
+            ? "Loading staff members..."
+            : loadError
+              ? "Staff list is unavailable. Retry the request above."
+              : "No staff members match your filters."
+        }
       />
 
       <Dialog open={Boolean(deleteTarget)} onOpenChange={(o) => !o && setDeleteTarget(null)}>
