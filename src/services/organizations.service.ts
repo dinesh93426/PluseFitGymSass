@@ -161,6 +161,14 @@ export const organizationsService = {
     return res.data;
   },
 
+  async setUserPassword(id: string, password: string) {
+    const res = await apiClient.patch<{ userId: string; revokedSessions: number }>(
+      API_ENDPOINTS.USERS.PASSWORD(id),
+      { password }
+    );
+    return res.data;
+  },
+
   async listRoles() {
     const res = await apiClient.get<{ roles?: unknown[] } | unknown[]>(API_ENDPOINTS.USERS.ROLES);
     return Array.isArray(res.data) ? res.data : res.data.roles ?? [];

@@ -20,6 +20,10 @@ export const updateUserSchema = z.object({
   status: z.enum(["ACTIVE", "INACTIVE", "INVITED"]).optional(),
 });
 
+export const setUserPasswordSchema = z.object({
+  password: passwordPolicySchema,
+});
+
 export const updateRolePermissionsSchema = z.object({
   permissionCodes: z.array(z.string().trim().min(3)),
 });

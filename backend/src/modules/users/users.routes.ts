@@ -4,7 +4,12 @@ import { authenticate, requireOrganization, requirePermission } from "../../midd
 import { validateRequest } from "../../middleware/validateRequest";
 import { sendSuccess } from "../../utils/apiResponse";
 import * as usersService from "./users.service";
-import { createUserSchema, updateRolePermissionsSchema, updateUserSchema } from "./users.validation";
+import {
+  createUserSchema,
+  setUserPasswordSchema,
+  updateRolePermissionsSchema,
+  updateUserSchema,
+} from "./users.validation";
 
 const router = Router();
 const idParamSchema = z.object({ id: z.string().uuid() });
@@ -87,6 +92,25 @@ router.patch(
     try {
       const user = await usersService.updateUser(req.auth!, String(req.params.id), req.body, req.ip);
       return sendSuccess(res, "User updated", user);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.patch(
+  "/:id/password",
+  requirePermission("users.edit"),
+  validateRequest({ params: idParamSchema, body: setUserPasswordSchema }),
+  async (req, res, next) => {
+    try {
+      const result = await usersService.setUserPassword(
+        req.auth!,
+        String(req.params.id),
+        req.body.password,
+        req.ip
+      );
+      return sendSuccess(res, "User password updated", result);
     } catch (err) {
       next(err);
     }

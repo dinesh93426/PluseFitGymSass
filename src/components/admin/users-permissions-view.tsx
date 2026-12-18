@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
-import { Plus, Power, ShieldCheck } from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { KeyRound, Plus, Power, ShieldCheck } from "lucide-react";
 import { useTenantContext } from "@/hooks/useFilteredData";
 import { useGymStore } from "@/store/useGymStore";
 import { useAuthStore } from "@/store/useAuthStore";
@@ -194,18 +194,146 @@ function UserFormDialog({
   );
 }
 
+function SetUserPasswordDialog({
+  user,
+  onOpenChange,
+  onSave,
+  saving,
+}: {
+  user: GymUserAccount;
+  onOpenChange: (open: boolean) => void;
+  onSave: (password: string) => Promise<void>;
+  saving: boolean;
+}) {
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (
+      !/[A-Z]/.test(password) ||
+      !/[a-z]/.test(password) ||
+      !/[0-9]/.test(password) ||
+      password.length < 8 ||
+      password.length > 72
+    ) {
+      toast.error("Password must be 8 to 72 characters and include uppercase, lowercase, and a number.");
+      return;
+    }
+    if (password !== confirmPassword) {
+      toast.error("Passwords do not match.");
+      return;
+    }
+    await onSave(password);
+  };
+
+  return (
+    <Dialog open onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-[440px]">
+        <DialogHeader>
+          <DialogTitle>Set Password for {user.name}</DialogTitle>
+          <DialogDescription>
+            Set a password here; no email or reset link will be sent. Share the new password securely.
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="space-y-1.5">
+            <Label>New Password *</Label>
+            <Input
+              type="password"
+              required
+              minLength={8}
+              maxLength={72}
+              autoComplete="new-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            <p className="text-xs text-[#84918D]">
+              Use 8 to 72 characters with uppercase, lowercase, and a number.
+            </p>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Confirm Password *</Label>
+            <Input
+              type="password"
+              required
+              minLength={8}
+              maxLength={72}
+              autoComplete="new-password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={saving} className="bg-[#075B55] text-white hover:bg-[#064943]">
+              {saving ? "Saving..." : "Set Password"}
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function UsersPermissionsView() {
   const { gymBranches } = useTenantContext();
   const users = useGymStore((s) => s.users);
-  const hydrateFromBackend = useGymStore((s) => s.hydrateFromBackend);
   const currentUserId = useAuthStore((s) => s.user?.id);
+  const isGymOwner = useAuthStore((s) => s.user?.roles.includes("GYM_OWNER") ?? false);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const hasPermission = useAuthStore((s) => s.hasPermission);
 
   const [roleFilter, setRoleFilter] = useState<string>("all");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [passwordUser, setPasswordUser] = useState<GymUserAccount | null>(null);
+  const [passwordSaving, setPasswordSaving] = useState(false);
+  const [usersLoading, setUsersLoading] = useState(true);
+  const [usersError, setUsersError] = useState<string | null>(null);
   const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
+
+  const refreshUsers = useCallback(async () => {
+    if (!isAuthenticated || !hasPermission("users.view")) {
+      setUsersLoading(false);
+      return;
+    }
+    setUsersLoading(true);
+    setUsersError(null);
+    try {
+      const backendUsers = await organizationsService.listUsers();
+      useGymStore.setState({ users: backendUsers.map((user) => mapGymUser({ ...user })) });
+    } catch (error) {
+      setUsersError(error instanceof Error ? error.message : "Could not load team accounts.");
+    } finally {
+      setUsersLoading(false);
+    }
+  }, [hasPermission, isAuthenticated]);
+
+  useEffect(() => {
+    if (!isAuthenticated || !hasPermission("users.view")) return;
+    let active = true;
+    organizationsService
+      .listUsers()
+      .then((backendUsers) => {
+        if (active) {
+          useGymStore.setState({ users: backendUsers.map((user) => mapGymUser({ ...user })) });
+        }
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setUsersError(error instanceof Error ? error.message : "Could not load team accounts.");
+        }
+      })
+      .finally(() => {
+        if (active) setUsersLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [hasPermission, isAuthenticated]);
 
   const filteredUsers = useMemo(
     () => users.filter((u) => roleFilter === "all" || u.role === roleFilter),
@@ -269,7 +397,7 @@ export function UsersPermissionsView() {
                 await organizationsService.updateUser(u.id, {
                   status: u.status === "Inactive" ? "ACTIVE" : "INACTIVE",
                 });
-                await hydrateFromBackend();
+                await refreshUsers();
                 toast.success(`${u.name} account ${u.status === "Inactive" ? "activated" : "deactivated"}.`);
               } catch (error) {
                 toast.error(error instanceof Error ? error.message : "Could not update this account.");
@@ -280,6 +408,17 @@ export function UsersPermissionsView() {
           >
             <Power className="h-4 w-4 text-[#84918D]" />
           </Button>
+          {isGymOwner && u.role !== "Gym Owner" && (
+            <Button
+              variant="ghost"
+              size="icon"
+              disabled={passwordSaving || u.id === currentUserId}
+              title="Set password in the app; no email will be sent"
+              onClick={() => setPasswordUser(u)}
+            >
+              <KeyRound className="h-4 w-4 text-[#075B55]" />
+            </Button>
+          )}
         </div>
       ),
     },
@@ -296,9 +435,27 @@ export function UsersPermissionsView() {
       </div>
 
       <TabsContent value="users" className="space-y-4">
+        {usersError && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+          >
+            <span>Could not load team accounts: {usersError}</span>
+            <Button type="button" size="sm" variant="outline" onClick={() => void refreshUsers()}>
+              Retry
+            </Button>
+          </div>
+        )}
         <DataTable
           data={filteredUsers}
           columns={columns}
+          emptyMessage={
+            usersLoading
+              ? "Loading team accounts..."
+              : usersError
+                ? "Team accounts could not be loaded. Retry to fetch them again."
+                : "No team accounts have been created yet."
+          }
           searchPlaceholder="Search team users by name, email, or branch..."
           searchPredicate={(u, q) => `${u.name} ${u.email} ${u.branchScope} ${u.role}`.toLowerCase().includes(q)}
           toolbar={
@@ -357,7 +514,7 @@ export function UsersPermissionsView() {
           setSaving(true);
           try {
             const created = await organizationsService.createUser(payload);
-            await hydrateFromBackend();
+            await refreshUsers();
             const createdAccount = mapGymUser({ ...created });
             toast.success(`Created ${createdAccount.name}'s ${createdAccount.role} account.`);
             setDialogOpen(false);
@@ -368,6 +525,32 @@ export function UsersPermissionsView() {
           }
         }}
       />
+      {passwordUser && (
+        <SetUserPasswordDialog
+          key={passwordUser.id}
+          user={passwordUser}
+          onOpenChange={(open) => {
+            if (!open) setPasswordUser(null);
+          }}
+          saving={passwordSaving}
+          onSave={async (password) => {
+            if (!isAuthenticated || !isGymOwner) {
+              toast.error("Only a signed-in Gym Owner can set another user's password.");
+              return;
+            }
+            setPasswordSaving(true);
+            try {
+              await organizationsService.setUserPassword(passwordUser.id, password);
+              toast.success(`${passwordUser.name}'s password was updated. No email was sent.`);
+              setPasswordUser(null);
+            } catch (error) {
+              toast.error(error instanceof Error ? error.message : "Could not update this password.");
+            } finally {
+              setPasswordSaving(false);
+            }
+          }}
+        />
+      )}
     </Tabs>
   );
 }

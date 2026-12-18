@@ -454,6 +454,31 @@ export const openApiSpec = {
         responses: { "200": { description: "User deleted" }, "403": { description: "Forbidden" } },
       },
     },
+    "/users/{id}/password": {
+      patch: {
+        tags: ["Users & RBAC"],
+        summary: "Set a team user's password in-app (Gym Owner only; sends no email)",
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["password"],
+                properties: { password: { type: "string", minLength: 8, maxLength: 72 } },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "Password updated; active refresh sessions revoked" },
+          "403": { description: "Gym Owner access required" },
+          "404": { description: "User not found in this organization" },
+        },
+      },
+    },
     "/branches/accessible": {
       get: {
         tags: ["Branches"],

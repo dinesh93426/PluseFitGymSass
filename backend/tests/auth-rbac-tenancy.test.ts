@@ -441,6 +441,43 @@ test("4. Role-Based Access Control across Owner, Branch Manager, Trainer, Recept
   orgAManagerId = mgr.id;
   orgAManagerToken = mgr.token;
 
+  const nonOwnerPasswordReset = await apiRequest(
+    server,
+    "PATCH",
+    `/api/v1/users/${orgAManagerId}/password`,
+    {
+      token: orgAManagerToken,
+      body: { password: "ManagerReset2" },
+    }
+  );
+  assert.equal(nonOwnerPasswordReset.status, 403);
+
+  const ownerPasswordReset = await apiRequest(
+    server,
+    "PATCH",
+    `/api/v1/users/${orgAManagerId}/password`,
+    {
+      token: orgAOwnerToken,
+      body: { password: "ManagerReset2" },
+    }
+  );
+  assert.equal(ownerPasswordReset.status, 200);
+  const oldManagerLogin = await apiRequest(server, "POST", "/api/v1/auth/login", {
+    body: {
+      email: `mgr.${runId}@pulsefit-test.in`,
+      password: "RolePassword1",
+    },
+  });
+  assert.equal(oldManagerLogin.status, 401);
+  const newManagerLogin = await apiRequest(server, "POST", "/api/v1/auth/login", {
+    body: {
+      email: `mgr.${runId}@pulsefit-test.in`,
+      password: "ManagerReset2",
+    },
+  });
+  assert.equal(newManagerLogin.status, 200);
+  orgAManagerToken = (newManagerLogin.body.data as { accessToken: string }).accessToken;
+
   const trn = await createRoleUser("TRAINER", "trn", [orgABranch1Id]);
   orgATrainerToken = trn.token;
 

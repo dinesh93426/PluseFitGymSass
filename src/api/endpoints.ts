@@ -23,6 +23,7 @@ export const API_ENDPOINTS = {
   USERS: {
     BASE: "/users",
     BY_ID: (id: string) => `/users/${id}`,
+    PASSWORD: (id: string) => `/users/${id}/password`,
     ROLES: "/users/roles",
   },
   MEMBERS: {

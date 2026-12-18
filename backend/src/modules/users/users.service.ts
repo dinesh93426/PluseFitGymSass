@@ -388,6 +388,81 @@ export async function updateUser(
   return serializeUser(updated);
 }
 
+export async function setUserPassword(
+  caller: AuthenticatedContext,
+  targetUserId: string,
+  password: string,
+  ipAddress?: string
+) {
+  if (!caller.roles.includes(SYSTEM_ROLE_SLUGS.GYM_OWNER)) {
+    throw new AppError("Only a Gym Owner can set another user's password", 403);
+  }
+  if (targetUserId === caller.userId) {
+    throw new AppError("Use the change-password flow to update your own password", 400);
+  }
+
+  const target = await prisma.user.findFirst({
+    where: {
+      id: targetUserId,
+      organizationId: caller.organizationId,
+      deletedAt: null,
+      ...getUserBranchScope(caller),
+    },
+    include: USER_SELECT_INCLUDE,
+  });
+  if (!target) {
+    throw new AppError("User not found in your organization", 404);
+  }
+
+  const targetRoles = Array.from(
+    new Set([
+      ...(target.role ? [target.role.slug] : []),
+      ...target.userRoles.map((userRole) => userRole.role.slug),
+    ])
+  );
+  if (
+    targetRoles.includes(SYSTEM_ROLE_SLUGS.GYM_OWNER) ||
+    targetRoles.includes(SYSTEM_ROLE_SLUGS.SUPER_ADMIN)
+  ) {
+    throw new AppError("A Gym Owner can only set passwords for non-owner team accounts", 403);
+  }
+
+  const passwordHash = await hashPassword(password);
+  const resetResult = await prisma.$transaction(async (tx) => {
+    await tx.user.update({
+      where: { id: target.id },
+      data: {
+        passwordHash,
+        mustChangePassword: false,
+        failedLoginAttempts: 0,
+        lockedUntil: null,
+      },
+    });
+    const sessions = await tx.session.updateMany({
+      where: {
+        userId: target.id,
+        organizationId: caller.organizationId,
+        revokedAt: null,
+      },
+      data: { revokedAt: new Date() },
+    });
+    await tx.passwordResetToken.deleteMany({ where: { userId: target.id } });
+    return sessions.count;
+  }, { timeout: 20000, maxWait: 10000 });
+
+  await recordAuditLog({
+    organizationId: caller.organizationId,
+    actorUserId: caller.userId,
+    action: "USER_PASSWORD_SET_BY_OWNER",
+    targetType: "User",
+    targetId: target.id,
+    metadata: { revokedSessions: resetResult },
+    ipAddress,
+  });
+
+  return { userId: target.id, revokedSessions: resetResult };
+}
+
 export async function deleteUser(
   caller: AuthenticatedContext,
   targetUserId: string,
