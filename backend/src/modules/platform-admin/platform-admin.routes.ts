@@ -78,6 +78,9 @@ const subscriptionActionSchema = z.object({
   days: z.number().int().positive().max(3650).optional(),
   reason: z.string().trim().min(5).max(500),
 });
+const paymentReminderSchema = z.object({
+  note: z.string().trim().min(1).max(1000),
+});
 const planSchema = z.object({
   code: z.string().trim().toUpperCase().regex(/^[A-Z0-9_-]{2,40}$/),
   name: z.string().trim().min(2).max(80),
@@ -490,6 +493,28 @@ router.get(
         res,
         "Gym subscriptions retrieved",
         await adminService.listSubscriptions(subscriptionListQuerySchema.parse(req.query))
+      );
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.post(
+  "/subscriptions/:organizationId/payment-reminder",
+  requirePlatformAdminPermission("subscriptions.manage"),
+  validateRequest({ params: organizationParamsSchema, body: paymentReminderSchema }),
+  async (req, res, next) => {
+    try {
+      return sendSuccess(
+        res,
+        "Unpaid subscription payment reminder sent",
+        await adminService.sendSubscriptionPaymentReminder(
+          req.platformAdmin!,
+          String(req.params.organizationId),
+          req.body.note,
+          requestMeta(req)
+        )
       );
     } catch (err) {
       next(err);

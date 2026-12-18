@@ -237,24 +237,27 @@ export async function listStaff(caller: AuthenticatedContext, query: ListStaffQu
       ? {}
       : { OR: [{ branchId: { in: caller.branchIds } }, { branchIds: { hasSome: caller.branchIds } }] };
 
+  const filters: Prisma.StaffWhereInput[] = [];
+  if (Object.keys(branchClause).length > 0) filters.push(branchClause);
+  if (query.q) {
+    filters.push({
+      OR: [
+        { fullName: { contains: query.q, mode: "insensitive" } },
+        { employeeCode: { contains: query.q, mode: "insensitive" } },
+        { email: { contains: query.q, mode: "insensitive" } },
+        { phone: { contains: query.q, mode: "insensitive" } },
+        { designation: { contains: query.q, mode: "insensitive" } },
+      ],
+    });
+  }
+
   const where: Prisma.StaffWhereInput = {
     organizationId: caller.organizationId,
     deletedAt: null,
-    ...branchClause,
+    ...(filters.length > 0 ? { AND: filters } : {}),
     ...(query.department ? { department: query.department } : {}),
     ...(query.employmentStatus ? { employmentStatus: query.employmentStatus } : {}),
     ...(query.isActive !== undefined ? { isActive: query.isActive } : {}),
-    ...(query.q
-      ? {
-          OR: [
-            { fullName: { contains: query.q, mode: "insensitive" } },
-            { employeeCode: { contains: query.q, mode: "insensitive" } },
-            { email: { contains: query.q, mode: "insensitive" } },
-            { phone: { contains: query.q, mode: "insensitive" } },
-            { designation: { contains: query.q, mode: "insensitive" } },
-          ],
-        }
-      : {}),
   };
 
   const skip = (query.page - 1) * query.limit;

@@ -686,10 +686,10 @@ export const useGymStore = create<GymState>((set, get) => ({
         aiRecsRes,
         usersRes,
       ] = await Promise.allSettled([
-        auth.hasPermission("staff.view")
+        auth.hasAnyPermission("staff.view", "staff.manage")
           ? staffService.list({ branchId: scopedBranch, limit: 100 })
           : Promise.resolve(null),
-        auth.hasPermission("trainers.view")
+        auth.hasAnyPermission("staff.view", "trainers.manage", "fitness.view", "classes.view")
           ? trainersService.list({ branchId: scopedBranch, limit: 100 })
           : Promise.resolve(null),
         auth.hasPermission("fitness.view")
@@ -821,9 +821,7 @@ export const useGymStore = create<GymState>((set, get) => ({
         patch.aiRecommendations = aiRecsRes.value.items.map((r) => mapAiRecommendation(r, orgId));
       }
       if (usersRes.status === "fulfilled" && usersRes.value) {
-        patch.users = (usersRes.value as Array<Record<string, unknown>>).map((u) =>
-          mapGymUser(u)
-        );
+        patch.users = usersRes.value.map((u) => mapGymUser({ ...u }));
       }
 
       set(patch);

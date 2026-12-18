@@ -208,6 +208,7 @@ export function BranchesOverview() {
   const updateStaff = useGymStore((s) => s.updateStaff);
   const upsertBranch = useAuthStore((s) => s.upsertBranch);
   const refreshBranches = useAuthStore((s) => s.refreshBranches);
+  const canManageBranches = useAuthStore((s) => s.hasPermission("branches.manage"));
   const hydrateFromBackend = useGymStore((s) => s.hydrateFromBackend);
 
   const [formOpen, setFormOpen] = useState(false);
@@ -278,17 +279,19 @@ export function BranchesOverview() {
         title="Branch Revenue vs Monthly Target"
         description="Compare collections, targets & expenses across locations"
         rightSlot={
-          <Button
-            size="sm"
-            className="bg-[#075B55] text-white hover:bg-[#064943]"
-            onClick={() => {
-              setEditing(null);
-              setFormOpen(true);
-            }}
-          >
-            <Plus className="mr-1.5 h-4 w-4" />
-            Add Branch
-          </Button>
+          canManageBranches ? (
+            <Button
+              size="sm"
+              className="bg-[#075B55] text-white hover:bg-[#064943]"
+              onClick={() => {
+                setEditing(null);
+                setFormOpen(true);
+              }}
+            >
+              <Plus className="mr-1.5 h-4 w-4" />
+              Add Branch
+            </Button>
+          ) : null
         }
       >
         <div className="h-[260px] w-full min-w-0">
@@ -360,17 +363,19 @@ export function BranchesOverview() {
 
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#EEF2EA] pt-3">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      setEditing(branch);
-                      setFormOpen(true);
-                    }}
-                  >
-                    <Pencil className="mr-1 h-3.5 w-3.5" />
-                    Edit
-                  </Button>
+                  {canManageBranches && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setEditing(branch);
+                        setFormOpen(true);
+                      }}
+                    >
+                      <Pencil className="mr-1 h-3.5 w-3.5" />
+                      Edit
+                    </Button>
+                  )}
                   <Button
                     size="sm"
                     variant="outline"
@@ -382,25 +387,27 @@ export function BranchesOverview() {
                     <UserPlus className="mr-1 h-3.5 w-3.5" />
                     Assign Staff
                   </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={async () => {
-                      const status = branch.status === "Active" ? "Inactive" : "Active";
-                      try {
-                        const updated = await organizationsService.updateBranch(branch.id, { status });
-                        upsertBranch(updated);
-                        await refreshBranches();
-                        await hydrateFromBackend();
-                        toast.success(`${branch.name} marked ${status}.`);
-                      } catch (error) {
-                        toast.error(error instanceof Error ? error.message : "Could not update branch status.");
-                      }
-                    }}
-                  >
-                    <Power className="mr-1 h-3.5 w-3.5" />
-                    {branch.status === "Active" ? "Deactivate" : "Activate"}
-                  </Button>
+                  {canManageBranches && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={async () => {
+                        const status = branch.status === "Active" ? "Inactive" : "Active";
+                        try {
+                          const updated = await organizationsService.updateBranch(branch.id, { status });
+                          upsertBranch(updated);
+                          await refreshBranches();
+                          await hydrateFromBackend();
+                          toast.success(`${branch.name} marked ${status}.`);
+                        } catch (error) {
+                          toast.error(error instanceof Error ? error.message : "Could not update branch status.");
+                        }
+                      }}
+                    >
+                      <Power className="mr-1 h-3.5 w-3.5" />
+                      {branch.status === "Active" ? "Deactivate" : "Activate"}
+                    </Button>
+                  )}
                 </div>
                 <Link
                   href={`/settings/branches/${branch.id}`}

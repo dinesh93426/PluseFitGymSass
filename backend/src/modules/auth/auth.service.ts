@@ -264,6 +264,22 @@ export async function registerUserInOrganization(
     throw new AppError("Cannot assign a role higher than your own privileges", 403);
   }
 
+  const branchLimitedRole =
+    targetRole.slug === SYSTEM_ROLE_SLUGS.BRANCH_MANAGER ||
+    targetRole.slug === SYSTEM_ROLE_SLUGS.TRAINER;
+  if (branchLimitedRole && input.branchIds.length !== 1) {
+    throw new AppError("Branch managers and trainers must be assigned to exactly one branch", 400);
+  }
+  if (branchLimitedRole && input.allBranchesAccess) {
+    throw new AppError("Branch managers and trainers cannot be granted all-branch access", 400);
+  }
+  if (
+    !caller.allBranchesAccess &&
+    !input.branchIds.every((branchId) => caller.branchIds.includes(branchId))
+  ) {
+    throw new AppError("Forbidden: cannot assign a user outside your branch access", 403);
+  }
+
   if (input.branchIds.length > 0) {
     const validCount = await prisma.branch.count({
       where: {
@@ -291,7 +307,7 @@ export async function registerUserInOrganization(
         email: input.email,
         phone: input.phone ?? null,
         passwordHash,
-        allBranchesAccess: input.allBranchesAccess,
+        allBranchesAccess: branchLimitedRole ? false : input.allBranchesAccess,
         status: "ACTIVE",
       },
     });
@@ -428,9 +444,12 @@ export async function loginWithPassword(
   if (user.branchId) branchSet.add(user.branchId);
 
   const roles = Array.from(roleSet);
+  const isBranchLimited =
+    roles.includes(SYSTEM_ROLE_SLUGS.BRANCH_MANAGER) ||
+    roles.includes(SYSTEM_ROLE_SLUGS.TRAINER);
   const allBranchesAccess =
-    user.allBranchesAccess ||
-    roles.includes(SYSTEM_ROLE_SLUGS.GYM_OWNER);
+    !isBranchLimited &&
+    (roles.includes(SYSTEM_ROLE_SLUGS.GYM_OWNER) || user.allBranchesAccess);
 
   await recordAuditLog({
     organizationId: user.organizationId,

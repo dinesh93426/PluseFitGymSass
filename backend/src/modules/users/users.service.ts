@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../../config/database";
 import { AppError } from "../../utils/apiResponse";
@@ -25,6 +26,7 @@ function serializeUser(u: {
   emailVerifiedAt: Date | null;
   lastLoginAt: Date | null;
   createdAt: Date;
+  role: { id: string; slug: string; name: string } | null;
   userRoles: Array<{ role: { id: string; slug: string; name: string } }>;
   userBranches: Array<{ branch: { id: string; code: string; name: string } }>;
 }) {
@@ -39,21 +41,40 @@ function serializeUser(u: {
     emailVerified: Boolean(u.emailVerifiedAt),
     lastLoginAt: u.lastLoginAt,
     createdAt: u.createdAt,
-    roles: u.userRoles.map((ur) => ur.role),
+    roles: Array.from(
+      new Map(
+        [
+          ...(u.role ? [u.role] : []),
+          ...u.userRoles.map((ur) => ur.role),
+        ].map((role) => [role.slug, role])
+      ).values()
+    ),
     branches: u.userBranches.map((ub) => ub.branch),
   };
 }
 
 const USER_SELECT_INCLUDE = {
+  role: { select: { id: true, slug: true, name: true } },
   userRoles: { include: { role: { select: { id: true, slug: true, name: true } } } },
   userBranches: { include: { branch: { select: { id: true, code: true, name: true } } } },
 } as const;
+
+function getUserBranchScope(caller: AuthenticatedContext): Prisma.UserWhereInput {
+  if (caller.allBranchesAccess) return {};
+  return {
+    OR: [
+      { branchId: { in: caller.branchIds } },
+      { userBranches: { some: { branchId: { in: caller.branchIds } } } },
+    ],
+  };
+}
 
 export async function listUsers(caller: AuthenticatedContext) {
   const users = await prisma.user.findMany({
     where: {
       organizationId: caller.organizationId,
       deletedAt: null,
+      ...getUserBranchScope(caller),
     },
     include: USER_SELECT_INCLUDE,
     orderBy: { createdAt: "desc" },
@@ -63,7 +84,12 @@ export async function listUsers(caller: AuthenticatedContext) {
 
 export async function getUserById(caller: AuthenticatedContext, targetUserId: string) {
   const user = await prisma.user.findFirst({
-    where: { id: targetUserId, organizationId: caller.organizationId, deletedAt: null },
+    where: {
+      id: targetUserId,
+      organizationId: caller.organizationId,
+      deletedAt: null,
+      ...getUserBranchScope(caller),
+    },
     include: USER_SELECT_INCLUDE,
   });
   if (!user) {
@@ -103,6 +129,24 @@ export async function createUser(
     }
   }
 
+  const branchLimitedRole = roles.some(
+    (role) =>
+      role.slug === SYSTEM_ROLE_SLUGS.BRANCH_MANAGER ||
+      role.slug === SYSTEM_ROLE_SLUGS.TRAINER
+  );
+  if (branchLimitedRole && roles.length !== 1) {
+    throw new AppError("Branch managers and trainers cannot be combined with other roles", 400);
+  }
+  if (branchLimitedRole && input.branchIds.length !== 1) {
+    throw new AppError("Branch managers and trainers must be assigned to exactly one branch", 400);
+  }
+  if (branchLimitedRole && input.allBranchesAccess) {
+    throw new AppError("Branch managers and trainers cannot be granted all-branch access", 400);
+  }
+  if (!caller.allBranchesAccess && !input.branchIds.every((id) => caller.branchIds.includes(id))) {
+    throw new AppError("Forbidden: cannot assign a user outside your branch access", 403);
+  }
+
   if (input.branchIds.length > 0) {
     const branchCount = await prisma.branch.count({
       where: {
@@ -128,7 +172,7 @@ export async function createUser(
         email: input.email,
         phone: input.phone ?? null,
         passwordHash,
-        allBranchesAccess: input.allBranchesAccess,
+        allBranchesAccess: branchLimitedRole ? false : input.allBranchesAccess,
         status: "ACTIVE",
       },
     });
@@ -169,14 +213,24 @@ export async function updateUser(
   ipAddress?: string
 ) {
   const target = await prisma.user.findFirst({
-    where: { id: targetUserId, organizationId: caller.organizationId, deletedAt: null },
+    where: {
+      id: targetUserId,
+      organizationId: caller.organizationId,
+      deletedAt: null,
+      ...getUserBranchScope(caller),
+    },
     include: USER_SELECT_INCLUDE,
   });
   if (!target) {
     throw new AppError("User not found in your organization", 404);
   }
 
-  const targetRoles = target.userRoles.map((ur) => ur.role.slug);
+  const targetRoles = Array.from(
+    new Set([
+      ...(target.role ? [target.role.slug] : []),
+      ...target.userRoles.map((ur) => ur.role.slug),
+    ])
+  );
   const callerRank = getHighestRoleRank(caller.roles);
   const targetRank = getHighestRoleRank(targetRoles);
 
@@ -224,6 +278,32 @@ export async function updateUser(
     resolvedRoles = found;
   }
 
+  const effectiveRoles = resolvedRoles?.map((role) => role.slug) ?? targetRoles;
+  const branchLimitedRole =
+    effectiveRoles.includes(SYSTEM_ROLE_SLUGS.BRANCH_MANAGER) ||
+    effectiveRoles.includes(SYSTEM_ROLE_SLUGS.TRAINER);
+  if (branchLimitedRole && effectiveRoles.length !== 1) {
+    throw new AppError("Branch managers and trainers cannot be combined with other roles", 400);
+  }
+  const effectiveBranchIds =
+    input.branchIds ??
+    Array.from(new Set([
+      ...target.userBranches.map((userBranch) => userBranch.branch.id),
+      ...(target.branchId ? [target.branchId] : []),
+    ]));
+  if (branchLimitedRole && effectiveBranchIds.length !== 1) {
+    throw new AppError("Branch managers and trainers must be assigned to exactly one branch", 400);
+  }
+  if (branchLimitedRole && input.allBranchesAccess === true) {
+    throw new AppError("Branch managers and trainers cannot be granted all-branch access", 400);
+  }
+  if (
+    !caller.allBranchesAccess &&
+    !effectiveBranchIds.every((branchId) => caller.branchIds.includes(branchId))
+  ) {
+    throw new AppError("Forbidden: cannot assign a user outside your branch access", 403);
+  }
+
   if (input.status === "INACTIVE" && targetRoles.includes(SYSTEM_ROLE_SLUGS.GYM_OWNER)) {
     const ownerCount = await prisma.userRole.count({
       where: {
@@ -256,7 +336,11 @@ export async function updateUser(
         ...(input.fullName !== undefined ? { fullName: input.fullName } : {}),
         ...(input.phone !== undefined ? { phone: input.phone } : {}),
         ...(input.status !== undefined ? { status: input.status } : {}),
-        ...(input.allBranchesAccess !== undefined ? { allBranchesAccess: input.allBranchesAccess } : {}),
+        ...(branchLimitedRole
+          ? { allBranchesAccess: false }
+          : input.allBranchesAccess !== undefined
+            ? { allBranchesAccess: input.allBranchesAccess }
+            : {}),
         ...(resolvedRoles ? { roleId: resolvedRoles[0]!.id } : {}),
         ...(input.branchIds ? { branchId: input.branchIds[0] ?? null } : {}),
       },
@@ -314,7 +398,12 @@ export async function deleteUser(
   }
 
   const target = await prisma.user.findFirst({
-    where: { id: targetUserId, organizationId: caller.organizationId, deletedAt: null },
+    where: {
+      id: targetUserId,
+      organizationId: caller.organizationId,
+      deletedAt: null,
+      ...getUserBranchScope(caller),
+    },
     include: USER_SELECT_INCLUDE,
   });
   if (!target) {
@@ -366,7 +455,12 @@ export async function revokeUserSessions(
   ipAddress?: string
 ) {
   const target = await prisma.user.findFirst({
-    where: { id: targetUserId, organizationId: caller.organizationId, deletedAt: null },
+    where: {
+      id: targetUserId,
+      organizationId: caller.organizationId,
+      deletedAt: null,
+      ...getUserBranchScope(caller),
+    },
     select: { id: true },
   });
   if (!target) {

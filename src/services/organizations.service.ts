@@ -57,6 +57,19 @@ export interface BackendOrganization {
   branches?: BackendBranch[];
 }
 
+export interface BackendUser {
+  id: string;
+  fullName: string;
+  email: string;
+  phone?: string | null;
+  status: string;
+  allBranchesAccess: boolean;
+  lastLoginAt?: string | null;
+  updatedAt?: string;
+  roles: Array<{ id: string; slug: string; name: string }>;
+  branches: Array<{ id: string; code: string; name: string }>;
+}
+
 export const organizationsService = {
   async getCurrent() {
     const res = await apiClient.get<BackendOrganization>(API_ENDPOINTS.ORGANIZATIONS.CURRENT);
@@ -118,19 +131,33 @@ export const organizationsService = {
   },
 
   async listUsers() {
-    const res = await apiClient.get<{ items?: unknown[]; users?: unknown[] }>(API_ENDPOINTS.USERS.BASE);
-    return res.data.items ?? res.data.users ?? [];
+    const res = await apiClient.get<{ users: BackendUser[] }>(API_ENDPOINTS.USERS.BASE);
+    return res.data.users;
   },
 
   async createUser(payload: {
     fullName: string;
     email: string;
+    phone?: string;
     password: string;
     roleSlugs: string[];
     branchIds?: string[];
     allBranchesAccess?: boolean;
   }) {
-    const res = await apiClient.post(API_ENDPOINTS.USERS.BASE, payload);
+    const res = await apiClient.post<BackendUser>(API_ENDPOINTS.USERS.BASE, payload);
+    return res.data;
+  },
+
+  async updateUser(
+    id: string,
+    payload: {
+      status?: "ACTIVE" | "INACTIVE";
+      roleSlugs?: string[];
+      branchIds?: string[];
+      allBranchesAccess?: boolean;
+    }
+  ) {
+    const res = await apiClient.patch<BackendUser>(API_ENDPOINTS.USERS.BY_ID(id), payload);
     return res.data;
   },
 

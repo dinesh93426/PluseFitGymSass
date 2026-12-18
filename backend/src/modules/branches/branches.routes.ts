@@ -1,12 +1,13 @@
 import { Router } from "express";
 import { z } from "zod";
-import { BranchStatus } from "@prisma/client";
+import { BranchStatus, Prisma } from "@prisma/client";
 import { prisma } from "../../config/database";
 import { authenticate, requireBranchAccess, requireOrganization, requirePermission } from "../../middleware/auth";
 import { validateRequest } from "../../middleware/validateRequest";
 import { AppError, sendSuccess } from "../../utils/apiResponse";
 import { recordAuditLog } from "../../services/audit.service";
 import { assertOrganizationCapacity } from "../saas/entitlements.service";
+import { SYSTEM_ROLE_SLUGS } from "../rbac/permissions";
 
 const router = Router();
 
@@ -134,6 +135,10 @@ router.post(
       });
       return sendSuccess(res, "Branch created", branch, 201);
     } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+        next(new AppError("A branch with this code already exists in your organization", 409));
+        return;
+      }
       next(err);
     }
   }
@@ -199,10 +204,38 @@ router.post(
 
       const user = await prisma.user.findFirst({
         where: { id: userId, organizationId: orgId, deletedAt: null },
-        select: { id: true, fullName: true },
+        select: {
+          id: true,
+          fullName: true,
+          branchId: true,
+          role: { select: { slug: true } },
+          userBranches: { select: { branchId: true } },
+          userRoles: { select: { role: { select: { slug: true } } } },
+        },
       });
       if (!user) {
         throw new AppError("User not found in your organization", 404);
+      }
+
+      const isBranchLimited = user.userRoles.some(
+        ({ role }) =>
+          role.slug === SYSTEM_ROLE_SLUGS.BRANCH_MANAGER ||
+          role.slug === SYSTEM_ROLE_SLUGS.TRAINER
+      ) ||
+        user.role?.slug === SYSTEM_ROLE_SLUGS.BRANCH_MANAGER ||
+        user.role?.slug === SYSTEM_ROLE_SLUGS.TRAINER;
+      const assignedBranchIds = Array.from(
+        new Set([
+          ...user.userBranches.map(({ branchId: assignedBranchId }) => assignedBranchId),
+          ...(user.branchId ? [user.branchId] : []),
+        ])
+      );
+      if (
+        isBranchLimited &&
+        assignedBranchIds.length > 0 &&
+        (assignedBranchIds.length !== 1 || !assignedBranchIds.includes(branchId))
+      ) {
+        throw new AppError("Branch managers and trainers can only be assigned to one branch", 400);
       }
 
       const assignment = await prisma.userBranch.upsert({

@@ -289,6 +289,38 @@ test("Staff Management: CRUD, duplicate employeeCode, salary restriction, activa
   staffId = sData.id;
   assert.equal(sData.totalMonthlySalaryInr, 60000);
 
+  const staffReload = await apiRequest(
+    server,
+    "GET",
+    `/api/v1/staff?branchId=${orgABranch1Id}&limit=100`,
+    { token: orgAOwnerToken }
+  );
+  assert.equal(staffReload.status, 200);
+  assert.ok((staffReload.body.data as Array<{ id: string }>).some((item) => item.id === staffId));
+
+  const branchTwoStaff = await apiRequest(server, "POST", "/api/v1/staff", {
+    token: orgAOwnerToken,
+    body: {
+      branchId: orgABranch2Id,
+      employeeCode: `${empCode}-B2`,
+      fullName: "Branch Two Search Sentinel",
+      email: `branch-two-staff.${runId}@studio.in`,
+      phone: `+91 98102 ${runId.slice(-5).padStart(5, "0")}`,
+      designation: "Front Desk",
+      department: "OPERATIONS",
+    },
+  });
+  assert.equal(branchTwoStaff.status, 201);
+
+  const crossBranchStaffSearch = await apiRequest(
+    server,
+    "GET",
+    `/api/v1/staff?branchId=${orgABranch1Id}&q=${encodeURIComponent("Branch Two Search Sentinel")}`,
+    { token: orgAOwnerToken }
+  );
+  assert.equal(crossBranchStaffSearch.status, 200);
+  assert.equal((crossBranchStaffSearch.body.data as unknown[]).length, 0);
+
   // Duplicate employeeCode in same org -> 409
   const dupStaff = await apiRequest(server, "POST", "/api/v1/staff", {
     token: orgAOwnerToken,
@@ -375,6 +407,27 @@ test("Trainers: create, availability overlap prevention, member assignments, sch
   });
   assert.equal(salaryReload.status, 200);
   assert.equal((salaryReload.body.data as { baseSalaryInr: number }).baseSalaryInr, 9000);
+
+  const branchTwoTrainer = await apiRequest(server, "POST", "/api/v1/trainers", {
+    token: orgAOwnerToken,
+    body: {
+      branchId: orgABranch2Id,
+      fullName: "Branch Two Trainer Sentinel",
+      phone: `+91 98103 ${runId.slice(-5).padStart(5, "0")}`,
+      email: `branch-two-trainer.${runId}@studio.in`,
+      availableBranchIds: [orgABranch2Id],
+    },
+  });
+  assert.equal(branchTwoTrainer.status, 201);
+
+  const crossBranchTrainerSearch = await apiRequest(
+    server,
+    "GET",
+    `/api/v1/trainers?branchId=${orgABranch1Id}&q=${encodeURIComponent("Branch Two Trainer Sentinel")}`,
+    { token: orgAOwnerToken }
+  );
+  assert.equal(crossBranchTrainerSearch.status, 200);
+  assert.equal((crossBranchTrainerSearch.body.data as unknown[]).length, 0);
 
   // Add Monday 07:00-11:00 availability slot
   const av1 = await apiRequest(server, "POST", `/api/v1/trainers/${trainerId}/availability`, {

@@ -374,6 +374,18 @@ test("4. Role-Based Access Control across Owner, Branch Manager, Trainer, Recept
   assert.equal(Number(createdBranch.monthlyRevenueTarget), 725000);
   assert.equal(createdBranch.openHours, "05:00 AM - 11:00 PM");
 
+  const duplicateBranch = await apiRequest(server, "POST", "/api/v1/branches", {
+    token: orgAOwnerToken,
+    body: {
+      code: `KOR-${runId.slice(-4)}`,
+      name: "Duplicate Branch",
+      city: "Bengaluru",
+      address: "80 Ft Road, Koramangala",
+      phone: "+91 98100 22002",
+    },
+  });
+  assert.equal(duplicateBranch.status, 409);
+
   const branchDetails = await apiRequest(
     server,
     "GET",
@@ -431,6 +443,46 @@ test("4. Role-Based Access Control across Owner, Branch Manager, Trainer, Recept
 
   const trn = await createRoleUser("TRAINER", "trn", [orgABranch1Id]);
   orgATrainerToken = trn.token;
+
+  const branch2Trainer = await createRoleUser("TRAINER", "trn-b2", [orgABranch2Id]);
+  const branchManagerAccessAttempt = await apiRequest(server, "POST", "/api/v1/users", {
+    token: orgAOwnerToken,
+    body: {
+      fullName: "Unrestricted Branch Manager",
+      email: `unrestricted-manager.${runId}@pulsefit-test.in`,
+      password: "RolePassword1",
+      roleSlugs: ["BRANCH_MANAGER"],
+      branchIds: [orgABranch1Id],
+      allBranchesAccess: true,
+    },
+  });
+  assert.equal(branchManagerAccessAttempt.status, 400);
+
+  const branchManagerWithoutBranch = await apiRequest(server, "POST", "/api/v1/users", {
+    token: orgAOwnerToken,
+    body: {
+      fullName: "Unassigned Branch Manager",
+      email: `unassigned-manager.${runId}@pulsefit-test.in`,
+      password: "RolePassword1",
+      roleSlugs: ["BRANCH_MANAGER"],
+      branchIds: [],
+    },
+  });
+  assert.equal(branchManagerWithoutBranch.status, 400);
+
+  const scopedUsers = await apiRequest(server, "GET", "/api/v1/users", {
+    token: orgAManagerToken,
+  });
+  assert.equal(scopedUsers.status, 200);
+  const visibleUsers = (scopedUsers.body.data as { users: Array<{ id: string }> }).users;
+  assert.equal(visibleUsers.some((user) => user.id === branch2Trainer.id), false);
+  const hiddenBranchUser = await apiRequest(
+    server,
+    "GET",
+    `/api/v1/users/${branch2Trainer.id}`,
+    { token: orgAManagerToken }
+  );
+  assert.equal(hiddenBranchUser.status, 404);
 
   const rec = await createRoleUser("RECEPTIONIST", "rec", [orgABranch1Id]);
   orgAReceptionistToken = rec.token;
@@ -598,19 +650,19 @@ test("5. Multi-tenancy isolation & anti-privilege-escalation across Org A and Or
   });
   assert.equal(selfEscalate.status, 403);
 
-  // Org A owner assigns Branch 2 to Manager, then Manager can see both branches
+  // Branch managers remain limited to their assigned branch.
   const assignB2 = await apiRequest(server, "POST", `/api/v1/branches/${orgABranch2Id}/users`, {
     token: orgAOwnerToken,
     body: { userId: orgAManagerId },
   });
-  assert.equal(assignB2.status, 201);
+  assert.equal(assignB2.status, 400);
 
   const mgrBranches = await apiRequest(server, "GET", "/api/v1/branches/accessible", {
     token: orgAManagerToken,
   });
   assert.equal(mgrBranches.status, 200);
   const branchesList = (mgrBranches.body.data as { branches: Array<{ id: string }> }).branches;
-  assert.equal(branchesList.length, 2);
+  assert.deepEqual(branchesList.map((branch) => branch.id), [orgABranch1Id]);
 
   // Verify Org B accessible branches only returns Org B's branch
   const orgBBranches = await apiRequest(server, "GET", "/api/v1/branches/accessible", {

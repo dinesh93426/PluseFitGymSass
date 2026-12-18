@@ -7,8 +7,21 @@ export interface OutboundEmail {
   subject: string;
   actionUrl: string;
   token?: string;
-  kind: "EMAIL_VERIFICATION" | "PASSWORD_RESET" | "INVOICE_NOTIFICATION" | "TEST_EMAIL" | "SYSTEM_NOTIFICATION";
+  kind:
+    | "EMAIL_VERIFICATION"
+    | "PASSWORD_RESET"
+    | "INVOICE_NOTIFICATION"
+    | "PAYMENT_REMINDER"
+    | "TEST_EMAIL"
+    | "SYSTEM_NOTIFICATION";
   sentAt: Date;
+}
+
+export interface EmailAttachment {
+  filename: string;
+  content: string;
+  contentType: string;
+  contentId?: string;
 }
 
 export interface EmailService {
@@ -33,6 +46,7 @@ export interface EmailService {
     text?: string;
     kind: OutboundEmail["kind"];
     organizationId?: string;
+    attachments?: EmailAttachment[];
   }): Promise<{ delivered: boolean; messageId?: string; error?: string }>;
 }
 
@@ -41,6 +55,7 @@ export async function sendWithResend(params: {
   subject: string;
   html: string;
   text?: string;
+  attachments?: EmailAttachment[];
 }): Promise<string> {
   if (!env.RESEND_API_KEY || !env.EMAIL_FROM) {
     throw new Error("Resend is not configured");
@@ -58,6 +73,16 @@ export async function sendWithResend(params: {
       subject: params.subject,
       ...(params.text !== undefined ? { text: params.text } : {}),
       html: params.html,
+      ...(params.attachments?.length
+        ? {
+            attachments: params.attachments.map((attachment) => ({
+              filename: attachment.filename,
+              content: attachment.content,
+              content_type: attachment.contentType,
+              ...(attachment.contentId ? { content_id: attachment.contentId } : {}),
+            })),
+          }
+        : {}),
     }),
   });
   const result = (await response.json().catch(() => ({}))) as {
@@ -96,6 +121,7 @@ class ConfiguredEmailService implements EmailService {
     text?: string;
     kind: OutboundEmail["kind"];
     organizationId?: string;
+    attachments?: EmailAttachment[];
   }): Promise<{ delivered: boolean; messageId?: string; error?: string }> {
     if (env.NODE_ENV === "test") {
       testOutbox.push({

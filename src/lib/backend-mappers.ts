@@ -55,12 +55,12 @@ const dateOnly = (v: unknown, fallback = ""): string => {
 
 export function mapRoleSlugToUiRole(slug?: string): UserRole {
   switch (slug) {
-    case "SUPER_ADMIN":
     case "GYM_OWNER":
-      return "Owner";
+      return "Gym Owner";
     case "BRANCH_MANAGER":
-    case "GYM_ADMIN":
       return "Branch Manager";
+    case "GYM_ADMIN":
+      return "Gym Admin";
     case "TRAINER":
       return "Trainer";
     case "RECEPTIONIST":
@@ -897,14 +897,29 @@ export function mapAiRecommendation(r: AnyRec, orgId: string): AiRecommendation 
 }
 
 export function mapGymUser(u: AnyRec): GymUserAccount {
-  const roleObj = (u.role as AnyRec | undefined) ?? {};
+  const roles = Array.isArray(u.roles) ? (u.roles as AnyRec[]) : [];
+  const branches = Array.isArray(u.branches) ? (u.branches as AnyRec[]) : [];
+  const roleObj = roles[0] ?? {};
+  const roleSlug = str(roleObj.slug);
+  const branchLimited =
+    roleSlug === "BRANCH_MANAGER" || roleSlug === "TRAINER";
+  const branchNames = branches.map((branch) => str(branch.name)).filter(Boolean);
   return {
     id: str(u.id),
     name: str(u.fullName),
     email: str(u.email),
-    role: mapRoleSlugToUiRole(str(roleObj.slug)),
-    branchScope: u.allBranchesAccess ? "All Branches" : "Assigned Branch",
-    status: str(u.status).toUpperCase() === "ACTIVE" ? "Active" : "Inactive",
+    phone: u.phone ? str(u.phone) : undefined,
+    role: mapRoleSlugToUiRole(roleSlug),
+    branchScope: u.allBranchesAccess && !branchLimited
+      ? "All Branches"
+      : branchNames.join(", ") || "No branch assigned",
+    assignedBranchId: str(branches[0]?.id) || undefined,
+    status:
+      str(u.status).toUpperCase() === "ACTIVE"
+        ? "Active"
+        : str(u.status).toUpperCase() === "INVITED"
+          ? "Invited"
+          : "Inactive",
     lastActive: dateOnly(u.lastLoginAt || u.updatedAt),
   };
 }

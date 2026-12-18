@@ -90,6 +90,9 @@ export async function authenticate(req: Request, _res: Response, next: NextFunct
 
     const roles = Array.from(roleSlugSet);
     const isTopOrgAdmin = roles.includes(SYSTEM_ROLE_SLUGS.GYM_OWNER);
+    const isBranchLimited =
+      roles.includes(SYSTEM_ROLE_SLUGS.BRANCH_MANAGER) ||
+      roles.includes(SYSTEM_ROLE_SLUGS.TRAINER);
 
     req.auth = {
       userId: user.id,
@@ -99,7 +102,7 @@ export async function authenticate(req: Request, _res: Response, next: NextFunct
       roles,
       permissions: Array.from(permissionSet),
       branchIds: Array.from(branchIdSet),
-      allBranchesAccess: user.allBranchesAccess || isTopOrgAdmin,
+      allBranchesAccess: !isBranchLimited && (isTopOrgAdmin || user.allBranchesAccess),
     };
 
     req.tenant = {

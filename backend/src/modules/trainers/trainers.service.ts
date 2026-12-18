@@ -213,29 +213,32 @@ export async function listTrainers(caller: AuthenticatedContext, query: ListTrai
           ],
         };
 
+  const filters: Prisma.TrainerWhereInput[] = [];
+  if (Object.keys(branchClause).length > 0) filters.push(branchClause);
+  if (query.specialization) {
+    filters.push({
+      OR: [
+        { specializations: { has: query.specialization } },
+        { specialty: { contains: query.specialization, mode: "insensitive" } },
+      ],
+    });
+  }
+  if (query.q) {
+    filters.push({
+      OR: [
+        { fullName: { contains: query.q, mode: "insensitive" } },
+        { employeeCode: { contains: query.q, mode: "insensitive" } },
+        { specialty: { contains: query.q, mode: "insensitive" } },
+      ],
+    });
+  }
+
   const where: Prisma.TrainerWhereInput = {
     organizationId: caller.organizationId,
     deletedAt: null,
-    ...branchClause,
+    ...(filters.length > 0 ? { AND: filters } : {}),
     ...(query.status ? { status: query.status } : {}),
     ...(query.isActive !== undefined ? { isActive: query.isActive } : {}),
-    ...(query.specialization
-      ? {
-          OR: [
-            { specializations: { has: query.specialization } },
-            { specialty: { contains: query.specialization, mode: "insensitive" } },
-          ],
-        }
-      : {}),
-    ...(query.q
-      ? {
-          OR: [
-            { fullName: { contains: query.q, mode: "insensitive" } },
-            { employeeCode: { contains: query.q, mode: "insensitive" } },
-            { specialty: { contains: query.q, mode: "insensitive" } },
-          ],
-        }
-      : {}),
   };
 
   const skip = (query.page - 1) * query.limit;

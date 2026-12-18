@@ -10,7 +10,9 @@ import { prisma } from "../../config/database";
 import { AppError } from "../../utils/apiResponse";
 import { PlatformAdminContext } from "../../middleware/tenantContext";
 import { SYSTEM_ROLE_SLUGS } from "../rbac/permissions";
+import { emailService } from "../../services/email.service";
 import { getCreditAccountSummary } from "./credits.service";
+import QRCode from "qrcode";
 
 type AdminMeta = { ipAddress?: string };
 
@@ -703,6 +705,130 @@ export async function listSubscriptions(params: {
     items,
     pagination: { page: params.page, limit: params.limit, total, totalPages: Math.ceil(total / params.limit) },
   };
+}
+
+function escapeHtml(value: string) {
+  return value.replace(/[&<>"']/g, (character) => {
+    const entities: Record<string, string> = {
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;",
+    };
+    return entities[character]!;
+  });
+}
+
+export async function sendSubscriptionPaymentReminder(
+  admin: PlatformAdminContext,
+  organizationId: string,
+  note: string,
+  meta: AdminMeta
+) {
+  const subscription = await prisma.organizationSubscription.findFirst({
+    where: { organizationId },
+    orderBy: { createdAt: "desc" },
+    select: {
+      id: true,
+      status: true,
+      cycle: true,
+      billingEmail: true,
+      metadata: true,
+      organization: { select: { name: true, email: true } },
+      subscriptionPlan: { select: { name: true } },
+    },
+  });
+  if (!subscription) throw new AppError("Organization subscription not found", 404);
+  if (subscription.status !== "UNPAID") {
+    throw new AppError("A payment reminder can only be sent for an unpaid subscription", 409);
+  }
+
+  const recipientEmail = subscription.billingEmail?.trim() || subscription.organization.email?.trim();
+  if (!recipientEmail) {
+    throw new AppError("No billing email is set for this organization", 409);
+  }
+
+  const metadata =
+    subscription.metadata &&
+    typeof subscription.metadata === "object" &&
+    !Array.isArray(subscription.metadata)
+      ? (subscription.metadata as Record<string, Prisma.JsonValue>)
+      : {};
+  const checkoutUrlValue = metadata.checkoutUrl;
+  if (typeof checkoutUrlValue !== "string") {
+    throw new AppError("The unpaid subscription does not have a checkout link", 409);
+  }
+
+  let checkoutUrl: URL;
+  try {
+    checkoutUrl = new URL(checkoutUrlValue);
+  } catch {
+    throw new AppError("The unpaid subscription checkout link is invalid", 409);
+  }
+  const hostname = checkoutUrl.hostname.toLowerCase();
+  if (
+    checkoutUrl.protocol !== "https:" ||
+    checkoutUrl.username ||
+    checkoutUrl.password ||
+    checkoutUrl.port ||
+    (hostname !== "rzp.io" &&
+      hostname !== "razorpay.com" &&
+      !hostname.endsWith(".razorpay.com"))
+  ) {
+    throw new AppError("The unpaid subscription checkout link is not a trusted Razorpay URL", 409);
+  }
+
+  const paymentUrl = checkoutUrl.toString();
+  const qrCode = await QRCode.toBuffer(paymentUrl, { type: "png", width: 320, margin: 1 });
+  const safeOrganizationName = escapeHtml(subscription.organization.name);
+  const safePlanName = escapeHtml(subscription.subscriptionPlan.name);
+  const safeNote = escapeHtml(note);
+  const result = await emailService.sendTransactionalEmail({
+    to: recipientEmail,
+    subject: `Payment reminder: ${subscription.organization.name} subscription`,
+    kind: "PAYMENT_REMINDER",
+    organizationId,
+    text: [
+      `Hello ${subscription.organization.name},`,
+      `Your ${subscription.subscriptionPlan.name} ${subscription.cycle.toLowerCase()} subscription payment is pending.`,
+      "",
+      note,
+      "",
+      `Pay securely: ${paymentUrl}`,
+    ].join("\n"),
+    html: [
+      `<p>Hello ${safeOrganizationName},</p>`,
+      `<p>Your ${safePlanName} ${subscription.cycle.toLowerCase()} subscription payment is pending.</p>`,
+      `<p>${safeNote}</p>`,
+      `<p><a href="${escapeHtml(paymentUrl)}">Open secure checkout</a></p>`,
+      `<p>Or scan this QR code to pay:</p>`,
+      `<p><img src="cid:payment-reminder-qr" alt="QR code for secure subscription checkout" width="240" height="240"></p>`,
+    ].join(""),
+    attachments: [
+      {
+        filename: "subscription-payment-qr.png",
+        content: qrCode.toString("base64"),
+        contentType: "image/png",
+        contentId: "payment-reminder-qr",
+      },
+    ],
+  });
+  if (!result.delivered) {
+    throw new AppError(result.error ?? "Payment reminder email could not be delivered", 502);
+  }
+
+  await prisma.$transaction((tx) =>
+    writeAudit(tx, admin, {
+      action: "SUBSCRIPTION_PAYMENT_REMINDER_SENT",
+      targetType: "OrganizationSubscription",
+      targetId: subscription.id,
+      metadata: { recipientEmail, note },
+      ipAddress: meta.ipAddress,
+    })
+  );
+
+  return { subscriptionId: subscription.id, recipientEmail, delivered: true };
 }
 
 export async function adjustSubscription(

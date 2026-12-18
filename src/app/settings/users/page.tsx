@@ -9,7 +9,7 @@ export default function UsersPermissionsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Users & Role-Based Access"
-        description="Manage staff logins, assign branch scopes, simulate password resets, and configure 14-module role permissions."
+        description="Create staff accounts and assign branch-specific access for trainers and branch managers."
       />
       <UsersPermissionsView />
     </div>
