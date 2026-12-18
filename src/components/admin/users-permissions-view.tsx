@@ -60,14 +60,29 @@ function UserFormDialog({
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [roleSlug, setRoleSlug] = useState("BRANCH_MANAGER");
   const [branchScope, setBranchScope] = useState(branches[0]?.id ?? "");
   const branchOnly = roleSlug === "BRANCH_MANAGER" || roleSlug === "TRAINER";
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !email.trim() || password.length < 8) {
-      toast.error("Name, email, and a password of at least 8 characters are required.");
+    if (!name.trim() || !email.trim()) {
+      toast.error("Name and email are required.");
+      return;
+    }
+    if (
+      !/[A-Z]/.test(password) ||
+      !/[a-z]/.test(password) ||
+      !/[0-9]/.test(password) ||
+      password.length < 8 ||
+      password.length > 72
+    ) {
+      toast.error("Password must be 8 to 72 characters and include uppercase, lowercase, and a number.");
+      return;
+    }
+    if (password !== confirmPassword) {
+      toast.error("Passwords do not match.");
       return;
     }
     if (branchOnly && !branchScope) {
@@ -113,6 +128,7 @@ function UserFormDialog({
             <Label>Initial Password *</Label>
             <Input
               type="password"
+              required
               minLength={8}
               maxLength={72}
               autoComplete="new-password"
@@ -120,6 +136,18 @@ function UserFormDialog({
               onChange={(e) => setPassword(e.target.value)}
             />
             <p className="text-xs text-[#84918D]">Use at least 8 characters with uppercase, lowercase, and a number.</p>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Confirm Password *</Label>
+            <Input
+              type="password"
+              required
+              minLength={8}
+              maxLength={72}
+              autoComplete="new-password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+            />
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="space-y-1.5">

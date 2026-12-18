@@ -1,4 +1,4 @@
-0import IORedis, { RedisOptions } from "ioredis";
+import IORedis, { RedisOptions } from "ioredis";
 import { env } from "../config/env";
 
 export function assertRedisConfiguredForProduction(): void {
