@@ -2,9 +2,9 @@
 
 import React, { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { MemberPortalDashboard } from "@/components/portal/member-portal-dashboard";
-import { MemberQrLogin } from "@/components/portal/member-qr-login";
-import { MemberDashboardData, memberPortalService } from "@/services/member-portal.service";
+import { MemberPortalDashboard } from "@/components/member-portal-dashboard";
+import { MemberQrLogin } from "@/components/member-qr-login";
+import { MemberDashboardData, memberApi } from "@/lib/api";
 
 function MemberPortalContent() {
   const searchParams = useSearchParams();
@@ -15,7 +15,7 @@ function MemberPortalContent() {
 
   const loadDashboard = useCallback(async () => {
     try {
-      const data = await memberPortalService.getDashboard();
+      const data = await memberApi.getDashboard();
       setDashboard(data);
     } catch {
       setDashboard(null);
@@ -26,7 +26,7 @@ function MemberPortalContent() {
     let active = true;
     (async () => {
       try {
-        const restored = await memberPortalService.restoreSession();
+        const restored = await memberApi.restoreSession();
         if (restored && active) {
           await loadDashboard();
         }
@@ -40,7 +40,7 @@ function MemberPortalContent() {
   }, [loadDashboard]);
 
   async function handleLogout() {
-    await memberPortalService.logout();
+    await memberApi.logout();
     setDashboard(null);
   }
 
@@ -72,7 +72,7 @@ function MemberPortalContent() {
   );
 }
 
-export default function MemberPortalPage() {
+export default function MemberPortalRootPage() {
   return (
     <Suspense
       fallback={

@@ -17,6 +17,7 @@ const envSchema = z.object({
   PLATFORM_ADMIN_ACCESS_EXPIRES_IN: z.string().default("15m"),
   PLATFORM_ADMIN_REFRESH_EXPIRES_IN: z.string().default("7d"),
   PLATFORM_ADMIN_PORTAL_ORIGIN: z.string().optional().default(""),
+  MEMBER_PORTAL_URL: z.string().optional().default(""),
   ENCRYPTION_KEY: z.string().optional().default(""),
   COOKIE_SECURE: z
     .string()
@@ -216,8 +217,24 @@ const resolvedCorsOrigins = Array.from(
       })
       .filter(Boolean),
     ...(platformAdminPortalOrigin ? [platformAdminPortalOrigin] : []),
+    ...(raw.MEMBER_PORTAL_URL
+      ? (() => {
+          try {
+            return [new URL(raw.MEMBER_PORTAL_URL.trim()).origin];
+          } catch {
+            return [];
+          }
+        })()
+      : []),
     ...(raw.NODE_ENV !== "production"
-      ? ["http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:3001", "http://127.0.0.1:3001"]
+      ? [
+          "http://localhost:3000",
+          "http://127.0.0.1:3000",
+          "http://localhost:3001",
+          "http://127.0.0.1:3001",
+          "http://localhost:3002",
+          "http://127.0.0.1:3002",
+        ]
       : []),
   ])
 );
@@ -225,6 +242,7 @@ const resolvedCorsOrigins = Array.from(
 export const env = {
   ...raw,
   PLATFORM_ADMIN_PORTAL_ORIGIN: platformAdminPortalOrigin,
+  MEMBER_PORTAL_URL: (raw.MEMBER_PORTAL_URL || "http://localhost:3002").trim().replace(/\/+$/, ""),
   APP_BASE_URL: raw.FRONTEND_URL || raw.APP_BASE_URL,
   AI_PROVIDER: resolvedAiProvider,
   AI_API_KEY: resolvedAiApiKey,

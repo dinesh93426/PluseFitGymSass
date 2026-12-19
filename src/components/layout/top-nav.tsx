@@ -284,12 +284,6 @@ export function TopNav() {
                 <span>Gym Profile & Settings</span>
               </Link>
             </DropdownMenuItem>
-            <DropdownMenuItem asChild>
-              <Link href="/portal">
-                <User className="h-3.5 w-3.5 text-[#075B55]" />
-                <span>Switch to Member Portal</span>
-              </Link>
-            </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => void handleSignOut()} className="text-[#D96C6C]">
               <LogOut className="h-3.5 w-3.5" />

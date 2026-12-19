@@ -16,11 +16,13 @@
 # next.js
 /.next/
 /super-admin/.next/
+/member-portal/.next/
 /out/
 
 # production
 /build
 /super-admin/node_modules/
+/member-portal/node_modules/
 
 # misc
 .DS_Store

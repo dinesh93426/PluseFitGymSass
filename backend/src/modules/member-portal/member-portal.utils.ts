@@ -4,15 +4,14 @@ import { env } from "../../config/env";
 import { AppError } from "../../utils/apiResponse";
 
 export const DEFAULT_WHATSAPP_PAYMENT_TEMPLATE = [
-  "Hello, I would like to complete my pending membership payment.",
+  "Hello, I want to complete my membership payment.",
   "",
   "Member Name: {{memberName}}",
   "Member ID: {{memberCode}}",
   "Gym: {{gymName}}",
   "Branch: {{branchName}}",
-  "Membership Plan: {{planName}}",
+  "Plan: {{planName}}",
   "Pending Amount: {{pendingAmount}}",
-  "Payment Reference: {{paymentRef}}",
   "",
   "Please share the payment instructions.",
 ].join("\n");
@@ -102,8 +101,8 @@ export function buildWhatsAppClickToChatUrl(whatsappNumber: string, message: str
 }
 
 export function buildPortalQrUrl(rawToken: string): string {
-  const base = (env.FRONTEND_URL || env.APP_BASE_URL || "http://localhost:3000").replace(/\/+$/, "");
-  return `${base}/portal?qr=${encodeURIComponent(rawToken)}`;
+  const base = (env.MEMBER_PORTAL_URL || "http://localhost:3002").replace(/\/+$/, "");
+  return `${base}/?qr=${encodeURIComponent(rawToken)}`;
 }
 
 export async function generateQrDataUrl(url: string): Promise<string> {

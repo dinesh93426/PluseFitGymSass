@@ -18,7 +18,6 @@ const PUBLIC_AUTH_ROUTES = [
   "/forgot-password",
   "/reset-password",
   "/verify-email",
-  "/portal",
   "/privacy",
   "/terms",
   "/pricing",

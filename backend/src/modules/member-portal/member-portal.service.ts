@@ -373,6 +373,97 @@ export async function resolveBranchByQrToken(rawQrToken: string) {
   };
 }
 
+export async function loginMemberByPhoneOnly(input: {
+  qrToken: string;
+  phone: string;
+  memberCode?: string;
+  userAgent?: string;
+  ipAddress?: string;
+}) {
+  const qr = await lookupActiveBranchQr(input.qrToken);
+  const phoneNormalized = normalizePhoneDigits(input.phone);
+  const local10 = extractLocal10Digits(input.phone);
+  if (local10.length < 8) {
+    throw new AppError("Please enter a valid registered mobile number.", 400, [], "INVALID_PHONE");
+  }
+
+  // Strictly scope lookup to THIS organization AND THIS branch derived from the QR token
+  const candidates = await prisma.member.findMany({
+    where: {
+      organizationId: qr.organizationId,
+      branchId: qr.branchId,
+      deletedAt: null,
+      OR: [{ phone: { contains: local10 } }, { phone: phoneNormalized }],
+    },
+    select: {
+      id: true,
+      organizationId: true,
+      branchId: true,
+      memberCode: true,
+      fullName: true,
+      status: true,
+      phone: true,
+    },
+    take: 10,
+  });
+
+  const matching = candidates.filter((m) => extractLocal10Digits(m.phone) === local10);
+  if (matching.length === 0) {
+    throw new AppError("Member not found. Please contact your gym.", 404, [], "MEMBER_NOT_FOUND");
+  }
+
+  let selected = matching[0]!;
+  if (matching.length > 1) {
+    if (!input.memberCode) {
+      return {
+        requiresAccountSelection: true as const,
+        accounts: matching.map((m) => ({
+          memberCode: m.memberCode,
+          maskedName: `${m.fullName.slice(0, 2)}***`,
+          status: m.status,
+        })),
+      };
+    }
+    const found = matching.find(
+      (m) => m.memberCode.toUpperCase() === input.memberCode!.trim().toUpperCase()
+    );
+    if (!found) {
+      throw new AppError("Member not found. Please contact your gym.", 404, [], "MEMBER_NOT_FOUND");
+    }
+    selected = found;
+  }
+
+  const tokens = await createMemberSessionTokens({
+    memberId: selected.id,
+    organizationId: selected.organizationId,
+    branchId: selected.branchId,
+    userAgent: input.userAgent,
+    ipAddress: input.ipAddress,
+  });
+
+  await logMemberActivity({
+    organizationId: selected.organizationId,
+    branchId: selected.branchId,
+    memberId: selected.id,
+    action: "PORTAL_LOGIN_MOBILE_ONLY",
+    metadata: { lowSecurityAccess: true, qrVersion: qr.qrVersion },
+    ipAddress: input.ipAddress,
+  });
+
+  return {
+    requiresAccountSelection: false as const,
+    lowSecurityAccess: true,
+    accessToken: tokens.accessToken,
+    rawRefreshToken: tokens.rawRefreshToken,
+    member: {
+      id: selected.id,
+      memberCode: selected.memberCode,
+      fullName: selected.fullName,
+      status: selected.status,
+    },
+  };
+}
+
 export async function requestMemberOtp(input: {
   qrToken: string;
   phone: string;
@@ -942,9 +1033,20 @@ export async function getMemberDashboard(auth: MemberPortalAuthContext) {
 
   const totalInvoiceAmount = invoices.reduce((sum, i) => sum + Number(i.totalInr), 0);
   const totalPaidFromInvoices = invoices.reduce((sum, i) => sum + Number(i.amountPaidInr), 0);
-  const totalPendingAmount = invoices.reduce((sum, i) => sum + Number(i.balanceDueInr), 0);
+  const totalPaidFromPayments = payments
+    .filter((p) => p.status === "PAID" || p.status === "SUCCESS" || p.status === "PARTIALLY_REFUNDED")
+    .reduce((sum, p) => sum + Math.max(0, Number(p.amountInr) - Number(p.refundedAmountInr)), 0);
+
   const totalMembershipAmount =
     totalInvoiceAmount > 0 ? totalInvoiceAmount : Number(currentMembership?.finalAmountInr ?? 0);
+  const amountPaidInr =
+    invoices.length > 0 ? totalPaidFromInvoices : totalPaidFromPayments;
+  const totalPendingAmount =
+    invoices.length > 0
+      ? invoices.reduce((sum, i) => sum + Number(i.balanceDueInr), 0)
+      : currentMembership && currentMembership.paymentStatus !== "PAID" && currentMembership.paymentStatus !== "SUCCESS"
+        ? Math.max(0, totalMembershipAmount - amountPaidInr)
+        : 0;
 
   const whatsappConfigured = Boolean(getEffectiveWhatsAppNumber(org));
 
@@ -999,7 +1101,7 @@ export async function getMemberDashboard(auth: MemberPortalAuthContext) {
     expiredMemberships,
     paymentsSummary: {
       totalAmountInr: totalMembershipAmount,
-      amountPaidInr: totalPaidFromInvoices,
+      amountPaidInr,
       pendingAmountInr: totalPendingAmount,
       currency: org.currency,
       whatsappPaymentAvailable: whatsappConfigured,

@@ -1,0 +1,556 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import {
+  AlertTriangle,
+  Calendar,
+  CheckCircle2,
+  CreditCard,
+  Dumbbell,
+  ExternalLink,
+  History,
+  LayoutDashboard,
+  LogOut,
+  MessageSquareText,
+  Printer,
+  RefreshCw,
+  User,
+} from "lucide-react";
+import {
+  MemberDashboardData,
+  memberApi,
+  WhatsAppPaymentRequestResult,
+} from "@/lib/api";
+
+type NavKey =
+  | "dashboard"
+  | "profile"
+  | "membership"
+  | "payments"
+  | "attendance"
+  | "history";
+
+const NAV_ITEMS: Array<{ key: NavKey; label: string; icon: React.ElementType }> = [
+  { key: "dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { key: "profile", label: "My Profile", icon: User },
+  { key: "membership", label: "My Membership", icon: CreditCard },
+  { key: "payments", label: "Payment History", icon: MessageSquareText },
+  { key: "attendance", label: "Attendance", icon: Calendar },
+  { key: "history", label: "Membership History", icon: History },
+];
+
+function formatINR(amount: number) {
+  return `₹${Math.round(amount).toLocaleString("en-IN")}`;
+}
+
+function formatDate(iso: string | null | undefined) {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+}
+
+function StatusPill({
+  label,
+  tone = "neutral",
+}: {
+  label: string;
+  tone?: "success" | "warning" | "danger" | "neutral";
+}) {
+  const styles =
+    tone === "success"
+      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+      : tone === "warning"
+        ? "bg-amber-50 text-amber-800 border-amber-200"
+        : tone === "danger"
+          ? "bg-red-50 text-red-700 border-red-200"
+          : "bg-[#EEF2EA] text-[#202C2B] border-[#E4EAE5]";
+  return (
+    <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${styles}`}>
+      {label}
+    </span>
+  );
+}
+
+export function MemberPortalDashboard({
+  data,
+  onRefresh,
+  onLogout,
+}: {
+  data: MemberDashboardData;
+  onRefresh: () => Promise<void>;
+  onLogout: () => Promise<void>;
+}) {
+  const [activeNav, setActiveNav] = useState<NavKey>("dashboard");
+  const [waModal, setWaModal] = useState<WhatsAppPaymentRequestResult | null>(null);
+  const [creatingWa, setCreatingWa] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [attendanceDays, setAttendanceDays] = useState<string[]>([]);
+
+  useEffect(() => {
+    memberApi
+      .getAttendance()
+      .then((res) => setAttendanceDays(res.calendarDays))
+      .catch(() => undefined);
+  }, [data.attendance.totalVisits]);
+
+  function notify(msg: string) {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg(null), 4000);
+  }
+
+  async function handleRefresh() {
+    setRefreshing(true);
+    try {
+      await onRefresh();
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
+  async function handleStartWhatsAppPayment(membershipId?: string) {
+    setCreatingWa(true);
+    try {
+      const res = await memberApi.createWhatsAppPaymentRequest(membershipId);
+      setWaModal(res);
+      notify(`Payment request ${res.referenceNo} created (Pending verification).`);
+      await onRefresh();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Could not create WhatsApp payment request");
+    } finally {
+      setCreatingWa(false);
+    }
+  }
+
+  async function handlePrintReceipt(paymentId: string) {
+    try {
+      const r = (await memberApi.getReceipt(paymentId)) as {
+        receiptNo: string;
+        amountInr: number | string;
+        method: string;
+        paidAt: string;
+        organization: { name: string; legalName?: string; gstin?: string };
+        branch: { name: string; address: string; phone: string };
+        member: { fullName: string; memberCode: string; phone: string };
+      };
+      const win = window.open("", "_blank", "width=520,height=640");
+      if (!win) return;
+      win.document.write(`
+        <html><head><title>Receipt ${r.receiptNo}</title>
+        <style>body{font-family:system-ui,sans-serif;padding:28px;color:#202C2B}h2{color:#075B55;margin-bottom:4px}</style>
+        </head><body>
+        <h2>${r.organization.name}</h2>
+        <p>${r.branch.name} · ${r.branch.address} · ${r.branch.phone}</p><hr/>
+        <p><strong>Receipt No:</strong> ${r.receiptNo}</p>
+        <p><strong>Member:</strong> ${r.member.fullName} (${r.member.memberCode})</p>
+        <p><strong>Amount Paid:</strong> ₹${Number(r.amountInr).toLocaleString("en-IN")}</p>
+        <p><strong>Method:</strong> ${r.method}</p>
+        <p><strong>Date:</strong> ${new Date(r.paidAt).toLocaleString("en-IN")}</p>
+        <script>window.onload=()=>window.print()</script></body></html>
+      `);
+      win.document.close();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Failed to load receipt");
+    }
+  }
+
+  const mStatus = data.currentMembership?.displayStatus ?? "Expired";
+  const statusTone =
+    mStatus === "Active"
+      ? "success"
+      : mStatus === "Expired"
+        ? "danger"
+        : mStatus === "Frozen"
+          ? "neutral"
+          : "warning";
+
+  return (
+    <div className="min-h-screen bg-[#F4F5E9] text-[#202C2B]">
+      {/* Top Bar */}
+      <header className="sticky top-0 z-20 border-b border-[#064943] bg-[#075B55] text-white">
+        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/15">
+              <Dumbbell className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="text-sm font-bold leading-tight">{data.profile.gymName}</p>
+              <p className="text-[11px] text-[#A8D5C8]">{data.profile.branchName}</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void handleRefresh()}
+              disabled={refreshing}
+              className="inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-medium text-white hover:bg-white/10"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
+              Refresh
+            </button>
+            <button
+              type="button"
+              onClick={() => void onLogout()}
+              className="inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-medium text-white hover:bg-white/10"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Logout
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <div className="mx-auto max-w-5xl space-y-5 px-4 py-5">
+        {toastMsg && (
+          <div className="rounded-xl border border-[#A8D5C8] bg-[#E8F3EF] px-4 py-2.5 text-xs font-medium text-[#075B55]">
+            {toastMsg}
+          </div>
+        )}
+
+        {/* Mobile-first horizontal nav */}
+        <nav className="flex gap-1.5 overflow-x-auto pb-1">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const active = activeNav === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => setActiveNav(item.key)}
+                className={`flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium transition ${
+                  active
+                    ? "bg-[#075B55] text-white shadow-sm"
+                    : "border border-[#E4EAE5] bg-white text-[#202C2B] hover:bg-[#E8F3EF]"
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                {item.label}
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Prominent Pay Now / Renew Banner */}
+        {data.paymentsSummary.needsPaymentAction && (
+          <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
+                <div className="text-xs">
+                  <p className="font-semibold text-amber-900">
+                    {data.paymentsSummary.pendingAmountInr > 0
+                      ? `Pending Balance: ${formatINR(data.paymentsSummary.pendingAmountInr)}`
+                      : mStatus === "Expired"
+                        ? "Your membership has expired"
+                        : "Your membership is expiring soon"}
+                  </p>
+                  <p className="text-amber-800">
+                    Click Pay Now to send your payment request to {data.profile.gymName} on WhatsApp. Payments remain Pending until verified by the gym.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={creatingWa || !data.paymentsSummary.whatsappPaymentAvailable}
+                onClick={() => void handleStartWhatsAppPayment(data.currentMembership?.id)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#075B55] px-4 text-xs font-semibold text-white hover:bg-[#0B7168] disabled:opacity-50"
+              >
+                <MessageSquareText className="h-4 w-4" />
+                {data.paymentsSummary.pendingAmountInr > 0 ? "Pay Now" : "Renew Membership"}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* WhatsApp Redirect Card */}
+        {waModal && (
+          <div className="space-y-3 rounded-2xl border-2 border-[#075B55] bg-white p-5 shadow-md">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-[#075B55]">
+                WhatsApp Payment Request ({waModal.referenceNo})
+              </h3>
+              <StatusPill label="Pending Verification" tone="warning" />
+            </div>
+            <p className="text-xs text-[#84918D]">{waModal.notice}</p>
+            <pre className="whitespace-pre-wrap rounded-xl border border-[#E4EAE5] bg-[#F4F5E9] p-3 text-xs text-[#202C2B]">
+              {waModal.messagePreview}
+            </pre>
+            <div className="flex flex-wrap gap-2">
+              <a
+                href={waModal.whatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-[#075B55] px-4 text-xs font-semibold text-white hover:bg-[#0B7168]"
+              >
+                <ExternalLink className="h-4 w-4" />
+                Open WhatsApp ({waModal.whatsappNumber})
+              </a>
+              <button
+                type="button"
+                onClick={() => setWaModal(null)}
+                className="inline-flex h-9 items-center rounded-lg border border-[#E4EAE5] px-3 text-xs font-medium text-[#202C2B] hover:bg-[#EEF2EA]"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* 1. DASHBOARD */}
+        {activeNav === "dashboard" && (
+          <div className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="rounded-2xl border border-[#E4EAE5] bg-white p-4">
+                <p className="text-xs text-[#84918D]">Member Profile</p>
+                <p className="mt-1 text-base font-bold">{data.profile.fullName}</p>
+                <p className="text-xs text-[#84918D]">
+                  ID: <span className="font-mono font-semibold">{data.profile.memberCode}</span> ·{" "}
+                  {data.profile.branchName}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-[#E4EAE5] bg-white p-4">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs text-[#84918D]">Current Membership</p>
+                  <StatusPill label={mStatus} tone={statusTone} />
+                </div>
+                <p className="mt-1 text-base font-bold">
+                  {data.currentMembership?.planName ?? "No Active Plan"}
+                </p>
+                <p className="text-xs text-[#84918D]">
+                  {data.currentMembership
+                    ? `${data.currentMembership.remainingDays} days left · Ends ${formatDate(data.currentMembership.endDate)}`
+                    : "Renew to continue access"}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-[#E4EAE5] bg-white p-4">
+                <p className="text-xs text-[#84918D]">Pending Balance</p>
+                <p className="mt-1 text-xl font-bold text-[#075B55]">
+                  {formatINR(data.paymentsSummary.pendingAmountInr)}
+                </p>
+                <p className="text-xs text-[#84918D]">
+                  Paid: {formatINR(data.paymentsSummary.amountPaidInr)} · Visits:{" "}
+                  {data.attendance.totalVisits}
+                </p>
+              </div>
+            </div>
+
+            {data.pendingPaymentRequests.length > 0 && (
+              <div className="space-y-2 rounded-2xl border border-[#E4EAE5] bg-white p-4">
+                <h3 className="text-sm font-semibold">Pending WhatsApp Payment Requests</h3>
+                {data.pendingPaymentRequests.map((req) => (
+                  <div
+                    key={req.id}
+                    className="flex items-center justify-between rounded-lg bg-[#EEF2EA] px-3 py-2 text-xs"
+                  >
+                    <span>
+                      <span className="font-mono font-semibold">{req.referenceNo}</span> ·{" "}
+                      {req.planName || "Membership"} · {formatINR(req.amountInr)}
+                    </span>
+                    <StatusPill label={req.status} tone="warning" />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 2. MY PROFILE */}
+        {activeNav === "profile" && (
+          <div className="space-y-4 rounded-2xl border border-[#E4EAE5] bg-white p-5">
+            <div>
+              <h2 className="text-base font-bold">My Profile</h2>
+              <p className="text-xs text-[#84918D]">Verified member details at {data.profile.branchName}</p>
+            </div>
+            <div className="grid gap-4 text-sm sm:grid-cols-2">
+              <div><p className="text-xs text-[#84918D]">Member Name</p><p className="font-semibold">{data.profile.fullName}</p></div>
+              <div><p className="text-xs text-[#84918D]">Member ID</p><p className="font-mono font-semibold">{data.profile.memberCode}</p></div>
+              <div><p className="text-xs text-[#84918D]">Mobile Number</p><p className="font-medium">{data.profile.phone}</p></div>
+              <div><p className="text-xs text-[#84918D]">Email</p><p className="font-medium">{data.profile.email || "—"}</p></div>
+              <div><p className="text-xs text-[#84918D]">Gym Name</p><p className="font-medium">{data.profile.gymName}</p></div>
+              <div><p className="text-xs text-[#84918D]">Branch Name</p><p className="font-medium">{data.profile.branchName}</p></div>
+              <div><p className="text-xs text-[#84918D]">Joining Date</p><p className="font-medium">{formatDate(data.profile.joinDate)}</p></div>
+              <div><p className="text-xs text-[#84918D]">Account Status</p><StatusPill label={data.profile.status} tone="success" /></div>
+            </div>
+          </div>
+        )}
+
+        {/* 3. MY MEMBERSHIP */}
+        {activeNav === "membership" && (
+          <div className="space-y-4 rounded-2xl border border-[#E4EAE5] bg-white p-5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-bold">My Membership</h2>
+              <StatusPill label={mStatus} tone={statusTone} />
+            </div>
+            {data.currentMembership ? (
+              <div className="grid gap-4 text-sm sm:grid-cols-3">
+                <div><p className="text-xs text-[#84918D]">Current Plan</p><p className="font-semibold">{data.currentMembership.planName}</p></div>
+                <div><p className="text-xs text-[#84918D]">Plan Amount</p><p className="font-semibold">{formatINR(data.currentMembership.finalAmountInr)}</p></div>
+                <div><p className="text-xs text-[#84918D]">Start Date</p><p className="font-medium">{formatDate(data.currentMembership.startDate)}</p></div>
+                <div><p className="text-xs text-[#84918D]">Expiry Date</p><p className="font-medium">{formatDate(data.currentMembership.endDate)}</p></div>
+                <div><p className="text-xs text-[#84918D]">Remaining Days</p><p className="font-bold text-[#075B55]">{data.currentMembership.remainingDays} days</p></div>
+                <div><p className="text-xs text-[#84918D]">Payment Status</p><p className="font-medium">{data.currentMembership.paymentStatus}</p></div>
+              </div>
+            ) : (
+              <p className="text-xs text-[#84918D]">No active membership plan found.</p>
+            )}
+            <button
+              type="button"
+              disabled={creatingWa || !data.paymentsSummary.whatsappPaymentAvailable}
+              onClick={() => void handleStartWhatsAppPayment(data.currentMembership?.id)}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#075B55] px-4 text-xs font-semibold text-white hover:bg-[#0B7168] disabled:opacity-50"
+            >
+              <MessageSquareText className="h-4 w-4" />
+              Pay / Renew Through WhatsApp
+            </button>
+          </div>
+        )}
+
+        {/* 4. PAYMENT HISTORY */}
+        {activeNav === "payments" && (
+          <div className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="rounded-2xl border border-[#E4EAE5] bg-white p-4">
+                <p className="text-xs text-[#84918D]">Total Membership Amount</p>
+                <p className="mt-1 text-lg font-bold">{formatINR(data.paymentsSummary.totalAmountInr)}</p>
+              </div>
+              <div className="rounded-2xl border border-[#E4EAE5] bg-white p-4">
+                <p className="text-xs text-[#84918D]">Amount Paid</p>
+                <p className="mt-1 text-lg font-bold text-emerald-700">
+                  {formatINR(data.paymentsSummary.amountPaidInr)}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-[#E4EAE5] bg-white p-4">
+                <p className="text-xs text-[#84918D]">Pending Balance</p>
+                <p className="mt-1 text-lg font-bold text-amber-700">
+                  {formatINR(data.paymentsSummary.pendingAmountInr)}
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-2 rounded-2xl border border-[#E4EAE5] bg-white p-5">
+              <h3 className="text-sm font-bold">Payment History &amp; Receipts</h3>
+              {data.recentPayments.length === 0 ? (
+                <p className="text-xs text-[#84918D]">No payments recorded yet.</p>
+              ) : (
+                data.recentPayments.map((p) => (
+                  <div
+                    key={p.id}
+                    className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EEF2EA] py-2.5 text-xs last:border-0"
+                  >
+                    <div>
+                      <p className="font-semibold">
+                        {p.receiptNo} — {formatINR(p.amountInr)}
+                      </p>
+                      <p className="text-[#84918D]">
+                        {p.method} · {formatDate(p.paidAt)}{" "}
+                        {p.referenceId ? `· Txn: ${p.referenceId}` : ""}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <StatusPill label={p.status} tone="success" />
+                      <button
+                        type="button"
+                        onClick={() => void handlePrintReceipt(p.id)}
+                        className="inline-flex h-7 items-center gap-1 rounded-md border border-[#E4EAE5] px-2.5 text-xs font-medium hover:bg-[#EEF2EA]"
+                      >
+                        <Printer className="h-3 w-3" />
+                        Invoice / Receipt
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* 5. ATTENDANCE */}
+        {activeNav === "attendance" && (
+          <div className="space-y-4 rounded-2xl border border-[#E4EAE5] bg-white p-5">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-base font-bold">Attendance</h2>
+                <p className="text-xs text-[#84918D]">
+                  Total Visits: <strong>{data.attendance.totalVisits}</strong> · Last Visited:{" "}
+                  <strong>{formatDate(data.attendance.lastVisitedAt)}</strong> · Active Days (90d):{" "}
+                  <strong>{attendanceDays.length}</strong>
+                </p>
+              </div>
+              <CheckCircle2 className="h-5 w-5 text-[#075B55]" />
+            </div>
+            <div className="divide-y divide-[#EEF2EA]">
+              {data.attendance.recentCheckIns.length === 0 ? (
+                <p className="py-4 text-xs text-[#84918D]">No attendance check-ins recorded yet.</p>
+              ) : (
+                data.attendance.recentCheckIns.map((a) => (
+                  <div key={a.id} className="flex items-center justify-between py-2.5 text-xs">
+                    <span>{new Date(a.checkInAt).toLocaleString("en-IN")}</span>
+                    <StatusPill label={a.method} tone="neutral" />
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* 6. MEMBERSHIP HISTORY & EXPIRED */}
+        {activeNav === "history" && (
+          <div className="space-y-4">
+            <div className="space-y-2 rounded-2xl border border-[#E4EAE5] bg-white p-5">
+              <h2 className="text-sm font-bold">Expired Memberships</h2>
+              {data.expiredMemberships.length === 0 ? (
+                <p className="text-xs text-[#84918D]">No expired memberships.</p>
+              ) : (
+                data.expiredMemberships.map((m) => (
+                  <div
+                    key={m.id}
+                    className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EEF2EA] py-2.5 text-xs last:border-0"
+                  >
+                    <div>
+                      <p className="font-semibold">
+                        {m.planName} ({formatINR(m.originalAmountInr)})
+                      </p>
+                      <p className="text-[#84918D]">
+                        {formatDate(m.startDate)} → {formatDate(m.endDate)} · {m.paymentStatus}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={creatingWa || !data.paymentsSummary.whatsappPaymentAvailable}
+                      onClick={() => void handleStartWhatsAppPayment(m.id)}
+                      className="inline-flex h-7 items-center rounded-md border border-[#075B55] px-2.5 text-xs font-semibold text-[#075B55] hover:bg-[#E8F3EF]"
+                    >
+                      Renew
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="space-y-2 rounded-2xl border border-[#E4EAE5] bg-white p-5">
+              <h2 className="text-sm font-bold">All Previous &amp; Current Plans</h2>
+              {data.membershipHistory.map((m) => (
+                <div
+                  key={m.id}
+                  className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EEF2EA] py-2.5 text-xs last:border-0"
+                >
+                  <div>
+                    <p className="font-semibold">{m.planName}</p>
+                    <p className="text-[#84918D]">
+                      {formatDate(m.startDate)} → {formatDate(m.endDate)} · {formatINR(m.finalAmountInr)}
+                    </p>
+                  </div>
+                  <StatusPill
+                    label={m.displayStatus}
+                    tone={m.displayStatus === "Active" ? "success" : m.displayStatus === "Expired" ? "danger" : "warning"}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

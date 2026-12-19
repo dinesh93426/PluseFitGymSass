@@ -53,6 +53,47 @@ router.get(
 );
 
 router.post(
+  "/auth/mobile-login",
+  memberOtpRequestRateLimiter,
+  validateRequest({
+    body: z.object({
+      qrToken: z.string().trim().min(16).max(200),
+      phone: z.string().trim().min(8).max(24),
+      memberCode: z.string().trim().min(2).max(40).optional(),
+    }),
+  }),
+  async (req, res, next) => {
+    try {
+      const result = await mpService.loginMemberByPhoneOnly({
+        qrToken: req.body.qrToken,
+        phone: req.body.phone,
+        memberCode: req.body.memberCode,
+        userAgent: req.header("user-agent"),
+        ipAddress: req.ip,
+      });
+
+      if (result.requiresAccountSelection) {
+        return sendSuccess(
+          res,
+          "Multiple member records found. Please select your Member ID.",
+          result
+        );
+      }
+
+      setMemberRefreshCookie(res, result.rawRefreshToken);
+      return sendSuccess(res, "Member login successful", {
+        requiresAccountSelection: false,
+        lowSecurityAccess: true,
+        accessToken: result.accessToken,
+        member: result.member,
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.post(
   "/auth/request-otp",
   memberOtpRequestRateLimiter,
   validateRequest({
