@@ -15,7 +15,7 @@ export async function recordAuditLog(params: {
       await prisma.platformAuditLog.create({
         data: {
           actorUserId: params.actorUserId ?? null,
-          action: params.action,
+          action: params.action,  
           targetType: params.targetType,
           targetId: params.targetId ?? null,
           metadata: params.metadata,

@@ -38,6 +38,8 @@ import privacyRoutes from "../../modules/privacy/privacy.routes";
 import supportRoutes from "../../modules/support/support.routes";
 import saasRoutes from "../../modules/saas/saas.routes";
 import platformAdminRoutes from "../../modules/platform-admin/platform-admin.routes";
+import memberPortalRoutes from "../../modules/member-portal/member-portal.routes";
+import memberPortalOwnerRoutes from "../../modules/member-portal/member-portal-owner.routes";
 import { createStubModuleRouter } from "./stubRouter";
 import { authenticate, requireOrganization } from "../../middleware/auth";
 import { requireSubscriptionAccess } from "../../modules/saas/entitlements.service";
@@ -90,5 +92,7 @@ v1Router.use("/privacy", privacyRoutes);
 v1Router.use("/support", supportRoutes);
 v1Router.use("/admin", platformAdminRoutes);
 v1Router.use("/saas", saasRoutes);
+v1Router.use("/member-portal", memberPortalRoutes);
+mountSubscriptionModule("/member-portal-admin", memberPortalOwnerRoutes);
 
 export default v1Router;

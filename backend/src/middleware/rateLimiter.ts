@@ -61,3 +61,27 @@ export const whatsappSendRateLimiter = rateLimit({
     errors: [],
   },
 });
+
+export const memberOtpRequestRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: env.NODE_ENV === "test" ? 500 : 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many OTP requests. Please wait 15 minutes before trying again.",
+    errors: [],
+  },
+});
+
+export const memberOtpVerifyRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: env.NODE_ENV === "test" ? 500 : 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many OTP verification attempts. Please wait before trying again.",
+    errors: [],
+  },
+});

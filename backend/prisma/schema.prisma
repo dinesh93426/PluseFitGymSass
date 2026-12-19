@@ -626,6 +626,8 @@ model Organization {
   businessType                  String?
   businessDescription           String?
   tagline                       String?
+  whatsappBusinessNumber        String?
+  whatsappPaymentTemplate       String?
   timezone                      String             @default("Asia/Kolkata")
   logoUrl                       String?
   brandColor                    String?            @default("#075B55")
@@ -722,6 +724,11 @@ model Organization {
   revenueForecasts        RevenueForecast[]
   aiRecommendations       AIRecommendation[]
   businessHealthSnapshots BusinessHealthSnapshot[]
+  branchPortalQrs         BranchPortalQr[]
+  portalOtpChallenges     MemberOtpChallenge[]
+  portalSessions          MemberPortalSession[]
+  portalPaymentRequests   MemberPaymentRequest[]
+  portalActivities        MemberPortalActivity[]
   aiUsageLogs             AIUsageLog[]
   saasInvoices            SaaSInvoice[]
   saasPayments            SaaSPayment[]
@@ -794,6 +801,11 @@ model Branch {
   revenueForecasts        RevenueForecast[]
   aiRecommendations       AIRecommendation[]
   businessHealthSnapshots BusinessHealthSnapshot[]
+  portalQr                BranchPortalQr?
+  portalOtpChallenges     MemberOtpChallenge[]
+  portalSessions          MemberPortalSession[]
+  portalPaymentRequests   MemberPaymentRequest[]
+  portalActivities        MemberPortalActivity[]
 
   @@unique([organizationId, code])
   @@index([organizationId, status])
@@ -1539,6 +1551,8 @@ model Member {
   tags                     String[]     @default([])
   source                   LeadSource   @default(WALK_IN)
   status                   MemberStatus @default(ACTIVE)
+  portalRegisteredAt       DateTime?
+  lastPortalLoginAt        DateTime?
   joinDate                 DateTime     @default(now())
   lastVisitAt              DateTime?
   notes                    String?
@@ -1575,6 +1589,10 @@ model Member {
   classBookings          ClassBooking[]
   classAttendances       ClassAttendance[]
   churnRiskAssessments   ChurnRiskAssessment[]
+  portalOtpChallenges    MemberOtpChallenge[]
+  portalSessions         MemberPortalSession[]
+  portalPaymentRequests  MemberPaymentRequest[]
+  portalActivities       MemberPortalActivity[]
 
   @@unique([organizationId, memberCode])
   @@index([organizationId, phone])
@@ -3515,4 +3533,142 @@ model AIUsageLog {
 
   @@index([organizationId, createdAt])
   @@map("ai_usage_logs")
+}
+
+// -----------------------------------------------------------------------------
+// MEMBER PORTAL: BRANCH QR, OTP AUTH, SESSIONS & WHATSAPP PAYMENT REQUESTS
+// -----------------------------------------------------------------------------
+
+enum MemberOtpPurpose {
+  PORTAL_LOGIN
+  ACCOUNT_RECOVERY
+}
+
+enum MemberPaymentRequestStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+  CANCELLED
+}
+
+model BranchPortalQr {
+  id                String    @id @default(uuid()) @db.Uuid
+  organizationId    String    @db.Uuid
+  branchId          String    @unique @db.Uuid
+  tokenHash         String    @unique
+  tokenHint         String
+  qrVersion         Int       @default(1)
+  isActive          Boolean   @default(true)
+  generatedByUserId String?   @db.Uuid
+  lastScannedAt     DateTime?
+  scanCount         Int       @default(0)
+  revokedAt         DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch       Branch       @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, branchId])
+  @@index([organizationId, isActive])
+  @@map("branch_portal_qrs")
+}
+
+model MemberOtpChallenge {
+  id              String           @id @default(uuid()) @db.Uuid
+  organizationId  String           @db.Uuid
+  branchId        String           @db.Uuid
+  memberId        String?          @db.Uuid
+  phoneNormalized String
+  otpHash         String
+  purpose         MemberOtpPurpose @default(PORTAL_LOGIN)
+  attempts        Int              @default(0)
+  maxAttempts     Int              @default(5)
+  resendCount     Int              @default(0)
+  expiresAt       DateTime
+  consumedAt      DateTime?
+  invalidatedAt   DateTime?
+  ipAddress       String?
+  createdAt       DateTime         @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch       Branch       @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  member       Member?      @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, branchId, phoneNormalized, createdAt])
+  @@index([expiresAt])
+  @@map("member_otp_challenges")
+}
+
+model MemberPortalSession {
+  id               String    @id @default(uuid()) @db.Uuid
+  organizationId   String    @db.Uuid
+  branchId         String    @db.Uuid
+  memberId         String    @db.Uuid
+  refreshTokenHash String    @unique
+  familyId         String
+  userAgent        String?
+  ipAddress        String?
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  lastUsedAt       DateTime  @default(now())
+  createdAt        DateTime  @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch       Branch       @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  member       Member       @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, branchId, memberId])
+  @@index([familyId])
+  @@map("member_portal_sessions")
+}
+
+model MemberPaymentRequest {
+  id                String                     @id @default(uuid()) @db.Uuid
+  organizationId    String                     @db.Uuid
+  branchId          String                     @db.Uuid
+  memberId          String                     @db.Uuid
+  membershipId      String?                    @db.Uuid
+  invoiceId         String?                    @db.Uuid
+  paymentId         String?                    @db.Uuid
+  referenceNo       String
+  amountInr         Decimal                    @db.Decimal(12, 2)
+  currency          String                     @default("INR")
+  planName          String?
+  channel           String                     @default("WHATSAPP")
+  whatsappNumber    String
+  messagePreview    String
+  status            MemberPaymentRequestStatus @default(PENDING)
+  requestedAt       DateTime                   @default(now())
+  verifiedByUserId  String?                    @db.Uuid
+  verifiedAt        DateTime?
+  verificationNotes String?
+  updatedAt         DateTime                   @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch       Branch       @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  member       Member       @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, referenceNo])
+  @@index([organizationId, branchId, status, requestedAt])
+  @@index([organizationId, memberId, requestedAt])
+  @@map("member_payment_requests")
+}
+
+model MemberPortalActivity {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  branchId       String   @db.Uuid
+  memberId       String   @db.Uuid
+  action         String
+  metadata       Json?
+  ipAddress      String?
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch       Branch       @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  member       Member       @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, memberId, createdAt])
+  @@map("member_portal_activities")
 }

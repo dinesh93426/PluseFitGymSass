@@ -35,6 +35,7 @@ import { StatusBadge } from "@/components/shared/status-badge";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { BranchPortalQrCard } from "@/components/branches/branch-portal-qr-card";
 import { formatDate, formatINR } from "@/lib/format";
 
 function BranchDetailInner() {
@@ -209,6 +210,7 @@ function BranchDetailInner() {
           <TabsTrigger value="attendance">Attendance ({branchData.brAttendance.length})</TabsTrigger>
           <TabsTrigger value="staff">Staff ({branchData.brStaff.length})</TabsTrigger>
           <TabsTrigger value="activities">Recent Activities</TabsTrigger>
+          <TabsTrigger value="portal-qr">Member Portal QR</TabsTrigger>
         </TabsList>
 
         <TabsContent value="overview" className="space-y-4">
@@ -311,6 +313,10 @@ function BranchDetailInner() {
               </div>
             ))}
           </Card>
+        </TabsContent>
+
+        <TabsContent value="portal-qr">
+          <BranchPortalQrCard branchId={branch.id} branchName={branch.name} />
         </TabsContent>
       </Tabs>
     </div>

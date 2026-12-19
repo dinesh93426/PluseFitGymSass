@@ -32,6 +32,25 @@ export interface PlatformAdminRefreshTokenPayload {
   aud: "fitboat-platform-admin";
 }
 
+export interface MemberPortalAccessTokenPayload {
+  sub: string; // memberId
+  orgId: string;
+  branchId: string;
+  sessionId: string;
+  type: "member-portal-access";
+  aud: "fitboat-member-portal";
+}
+
+export interface MemberPortalRefreshTokenPayload {
+  sub: string; // memberId
+  orgId: string;
+  branchId: string;
+  sessionId: string;
+  familyId: string;
+  type: "member-portal-refresh";
+  aud: "fitboat-member-portal";
+}
+
 export async function hashPassword(plainText: string): Promise<string> {
   return bcrypt.hash(plainText, env.BCRYPT_ROUNDS);
 }
@@ -134,6 +153,87 @@ export function verifyPlatformAdminRefreshToken(token: string): PlatformAdminRef
     !decoded.familyId
   ) {
     throw new Error("Invalid platform admin refresh token payload");
+  }
+  return decoded;
+}
+
+export function signMemberPortalAccessToken(params: {
+  memberId: string;
+  organizationId: string;
+  branchId: string;
+  sessionId: string;
+}): string {
+  return jwt.sign(
+    {
+      sub: params.memberId,
+      orgId: params.organizationId,
+      branchId: params.branchId,
+      sessionId: params.sessionId,
+      type: "member-portal-access",
+    },
+    env.jwtAccessSecret,
+    {
+      audience: "fitboat-member-portal",
+      expiresIn: "30m",
+    }
+  );
+}
+
+export function verifyMemberPortalAccessToken(token: string): MemberPortalAccessTokenPayload {
+  const decoded = jwt.verify(token, env.jwtAccessSecret, {
+    audience: "fitboat-member-portal",
+  }) as MemberPortalAccessTokenPayload;
+  if (
+    decoded.type !== "member-portal-access" ||
+    decoded.aud !== "fitboat-member-portal" ||
+    !decoded.sub ||
+    !decoded.orgId ||
+    !decoded.branchId ||
+    !decoded.sessionId
+  ) {
+    throw new Error("Invalid member portal access token");
+  }
+  return decoded;
+}
+
+export function signMemberPortalRefreshToken(params: {
+  memberId: string;
+  organizationId: string;
+  branchId: string;
+  sessionId: string;
+  familyId: string;
+}): string {
+  return jwt.sign(
+    {
+      sub: params.memberId,
+      orgId: params.organizationId,
+      branchId: params.branchId,
+      sessionId: params.sessionId,
+      familyId: params.familyId,
+      type: "member-portal-refresh",
+    },
+    env.jwtRefreshSecret,
+    {
+      audience: "fitboat-member-portal",
+      expiresIn: "7d",
+    }
+  );
+}
+
+export function verifyMemberPortalRefreshToken(token: string): MemberPortalRefreshTokenPayload {
+  const decoded = jwt.verify(token, env.jwtRefreshSecret, {
+    audience: "fitboat-member-portal",
+  }) as MemberPortalRefreshTokenPayload;
+  if (
+    decoded.type !== "member-portal-refresh" ||
+    decoded.aud !== "fitboat-member-portal" ||
+    !decoded.sub ||
+    !decoded.orgId ||
+    !decoded.branchId ||
+    !decoded.sessionId ||
+    !decoded.familyId
+  ) {
+    throw new Error("Invalid member portal refresh token");
   }
   return decoded;
 }

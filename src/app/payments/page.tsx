@@ -19,6 +19,7 @@ import {
   RefundsManagementView,
 } from "@/components/payments/refunds-and-reports";
 import { ReceiptPreviewDialog } from "@/components/payments/receipt-preview-dialog";
+import { WhatsAppPaymentRequestsCard } from "@/components/payments/whatsapp-payment-requests-card";
 import { useGymStore } from "@/store/useGymStore";
 import { useTenantContext } from "@/hooks/useFilteredData";
 import { Invoice, PaymentTransaction } from "@/types/gym";
@@ -101,6 +102,8 @@ export default function PaymentsPage() {
           </div>
         }
       />
+
+      <WhatsAppPaymentRequestsCard />
 
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="w-full justify-start overflow-x-auto">
