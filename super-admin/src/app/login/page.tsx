@@ -40,38 +40,38 @@ export default function AdminLoginPage() {
   };
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[#f5f8f6] p-5">
-      <div className="grid w-full max-w-[980px] overflow-hidden rounded-[28px] border bg-white shadow-[0_28px_90px_rgba(27,74,73,0.12)] md:grid-cols-[0.95fr_1.05fr]">
-        <div className="relative hidden flex-col justify-between overflow-hidden bg-[#075c59] p-10 text-white md:flex">
+    <main className="flex min-h-screen items-center justify-center bg-[#F4F5E9] p-4 sm:p-6">
+      <div className="grid w-full max-w-[980px] overflow-hidden rounded-3xl border border-[#E4EAE5] bg-white shadow-[0_24px_80px_rgba(7,91,85,0.12)] md:grid-cols-[0.95fr_1.05fr]">
+        <div className="relative hidden flex-col justify-between overflow-hidden bg-gradient-to-br from-[#075B55] via-[#064943] to-[#043D38] p-10 text-white md:flex">
           <div className="absolute -right-20 -top-20 h-72 w-72 rounded-full border-[42px] border-white/5" />
-          <div className="absolute -bottom-28 -left-20 h-80 w-80 rounded-full bg-[#1a8b7b]/40 blur-2xl" />
+          <div className="absolute -bottom-28 -left-20 h-80 w-80 rounded-full bg-[#A8D5C8]/20 blur-2xl" />
           <div className="relative flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-lg font-bold text-[#087c78]">F</div>
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-lg font-bold text-[#075B55] shadow-sm">F</div>
             <div>
-              <p className="font-bold">FitBoat</p>
-              <p className="text-xs text-[#b8ded5]">Platform administration</p>
+              <p className="font-bold tracking-tight">FitBoat</p>
+              <p className="text-xs text-[#A8D5C8]">Platform administration</p>
             </div>
           </div>
           <div className="relative max-w-sm">
-            <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-white/10">
-              <ShieldCheck size={24} className="text-[#b8eadb]" />
+            <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-white/10 ring-1 ring-white/15">
+              <ShieldCheck size={24} className="text-[#A8D5C8]" />
             </div>
-            <h1 className="text-3xl font-semibold leading-tight">A separate control plane for the FitBoat platform.</h1>
-            <p className="mt-4 text-sm leading-6 text-[#c4e0db]">
+            <h1 className="text-3xl font-semibold leading-tight tracking-tight">A separate control plane for the FitBoat platform.</h1>
+            <p className="mt-4 text-sm leading-6 text-[#D8EDE6]">
               Manage gym organizations, plans, subscriptions, credits, and internal administrator access.
             </p>
           </div>
-          <p className="relative text-[11px] text-[#b8ded5]">Authorized FitBoat personnel only</p>
+          <p className="relative text-[11px] text-[#A8D5C8]/80">Authorized FitBoat personnel only</p>
         </div>
 
-        <div className="p-7 sm:p-10 md:p-12">
+        <div className="p-6 sm:p-10 md:p-12">
           <div className="mb-8">
-            <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-[#e8f7f4] text-[#087c78] md:hidden">
+            <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-[#E8F3EF] text-[#075B55] md:hidden">
               <LockKeyhole size={21} />
             </div>
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#087c78]">Secure admin sign-in</p>
-            <h2 className="mt-2 text-2xl font-bold tracking-tight text-[#173f40]">Welcome back</h2>
-            <p className="mt-1 text-sm text-[#7b8d8e]">Use your provisioned FitBoat admin account.</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#075B55]">Secure admin sign-in</p>
+            <h2 className="mt-2 text-2xl font-bold tracking-tight text-[#202C2B]">Welcome back</h2>
+            <p className="mt-1 text-sm text-[#84918D]">Use your provisioned FitBoat admin account.</p>
           </div>
 
           <form onSubmit={(event) => void submit(event)} className="space-y-5">

@@ -12,11 +12,11 @@ export function PageHeader({
   return (
     <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
       <div>
-        <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#087c78]">
+        <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#075B55]">
           FitBoat control plane
         </p>
-        <h1 className="text-2xl font-bold tracking-tight text-[#173f40]">{title}</h1>
-        <p className="mt-1 max-w-3xl text-sm text-[#718587]">{description}</p>
+        <h1 className="text-2xl font-bold tracking-tight text-[#202C2B]">{title}</h1>
+        <p className="mt-1 max-w-3xl text-sm text-[#84918D]">{description}</p>
       </div>
       {action}
     </div>
@@ -35,12 +35,12 @@ export function Panel({
   children: React.ReactNode;
 }) {
   return (
-    <section className="overflow-hidden rounded-2xl border bg-white shadow-[0_8px_24px_rgba(20,65,65,0.035)]">
+    <section className="overflow-hidden rounded-2xl border border-[#E4EAE5] bg-white shadow-[0_8px_24px_rgba(7,91,85,0.04)]">
       {(title || action) && (
-        <div className="flex flex-col justify-between gap-3 border-b px-5 py-4 sm:flex-row sm:items-center">
+        <div className="flex flex-col justify-between gap-3 border-b border-[#E4EAE5] px-5 py-4 sm:flex-row sm:items-center">
           <div>
-            {title && <h2 className="text-sm font-semibold text-[#173f40]">{title}</h2>}
-            {description && <p className="mt-1 text-xs text-[#829394]">{description}</p>}
+            {title && <h2 className="text-sm font-semibold text-[#202C2B]">{title}</h2>}
+            {description && <p className="mt-1 text-xs text-[#84918D]">{description}</p>}
           </div>
           {action}
         </div>
@@ -64,21 +64,21 @@ export function MetricCard({
   tone?: "teal" | "mint" | "blue" | "amber";
 }) {
   const tones = {
-    teal: "bg-[#e8f7f4] text-[#087c78]",
-    mint: "bg-[#e9f8ef] text-[#23855e]",
-    blue: "bg-[#edf4ff] text-[#5279b9]",
-    amber: "bg-[#fff6e6] text-[#b77d1d]",
+    teal: "bg-[#E8F3EF] text-[#075B55]",
+    mint: "bg-emerald-50 text-emerald-700",
+    blue: "bg-[#edf4ff] text-[#3563a8]",
+    amber: "bg-amber-50 text-amber-700",
   };
   return (
-    <div className="rounded-2xl border bg-white p-5 shadow-[0_8px_24px_rgba(20,65,65,0.035)]">
+    <div className="rounded-2xl border border-[#E4EAE5] bg-white p-5 shadow-[0_8px_24px_rgba(7,91,85,0.04)]">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-xs font-medium text-[#7b8d8e]">{label}</p>
-          <p className="mt-2 text-2xl font-bold tracking-tight text-[#173f40]">{value}</p>
+          <p className="text-xs font-medium text-[#84918D]">{label}</p>
+          <p className="mt-2 text-2xl font-bold tracking-tight text-[#202C2B]">{value}</p>
         </div>
-        <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${tones[tone]}`}>{icon}</div>
+        <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${tones[tone]}`}>{icon}</div>
       </div>
-      {note && <p className="mt-3 text-[11px] text-[#91a0a0]">{note}</p>}
+      {note && <p className="mt-3 text-[11px] text-[#84918D]">{note}</p>}
     </div>
   );
 }
@@ -98,8 +98,8 @@ export function StatusBadge({ value }: { value: string | null | undefined }) {
 
 export function LoadingState({ label = "Loading data…" }: { label?: string }) {
   return (
-    <div className="flex items-center gap-2 py-10 text-sm text-[#718587]">
-      <LoaderCircle className="animate-spin text-[#087c78]" size={18} />
+    <div className="flex items-center gap-2 py-10 text-sm text-[#84918D]">
+      <LoaderCircle className="animate-spin text-[#075B55]" size={18} />
       {label}
     </div>
   );
@@ -119,7 +119,7 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
 }
 
 export function EmptyState({ children }: { children: React.ReactNode }) {
-  return <div className="px-5 py-12 text-center text-sm text-[#859697]">{children}</div>;
+  return <div className="px-5 py-12 text-center text-sm text-[#84918D]">{children}</div>;
 }
 
 export function PrimaryButton({
@@ -138,7 +138,7 @@ export function PrimaryButton({
       type={type}
       disabled={disabled}
       onClick={onClick}
-      className="inline-flex items-center justify-center rounded-xl bg-[#087c78] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#075c59] disabled:cursor-not-allowed disabled:opacity-50"
+      className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#075B55] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#064943] disabled:cursor-not-allowed disabled:opacity-50"
     >
       {children}
     </button>
@@ -158,7 +158,7 @@ export function SecondaryButton({
     <button
       type={type}
       onClick={onClick}
-      className="inline-flex items-center justify-center rounded-xl border bg-white px-4 py-2.5 text-sm font-semibold text-[#466264] transition hover:bg-[#f4faf8]"
+      className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#E4EAE5] bg-white px-4 py-2.5 text-sm font-semibold text-[#202C2B] transition hover:bg-[#F4F5E9]"
     >
       {children}
     </button>
@@ -169,7 +169,7 @@ export function TextInput(props: React.InputHTMLAttributes<HTMLInputElement>) {
   return (
     <input
       {...props}
-      className={`w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm outline-none transition placeholder:text-[#a0afae] focus:border-[#61b9ad] focus:ring-4 focus:ring-[#dff4ef] ${props.className ?? ""}`}
+      className={`min-h-11 w-full rounded-xl border border-[#E4EAE5] bg-white px-3.5 py-2.5 text-sm text-[#202C2B] outline-none transition placeholder:text-[#84918D]/70 focus:border-[#075B55] focus:ring-4 focus:ring-[#E8F3EF] ${props.className ?? ""}`}
     />
   );
 }
@@ -178,7 +178,7 @@ export function SelectInput(props: React.SelectHTMLAttributes<HTMLSelectElement>
   return (
     <select
       {...props}
-      className={`rounded-xl border bg-white px-3 py-2.5 text-sm text-[#355355] outline-none focus:border-[#61b9ad] focus:ring-4 focus:ring-[#dff4ef] ${props.className ?? ""}`}
+      className={`min-h-11 rounded-xl border border-[#E4EAE5] bg-white px-3 py-2.5 text-sm text-[#202C2B] outline-none focus:border-[#075B55] focus:ring-4 focus:ring-[#E8F3EF] ${props.className ?? ""}`}
     />
   );
 }
@@ -192,7 +192,7 @@ export function Field({
 }) {
   return (
     <label className="block space-y-1.5">
-      <span className="text-xs font-medium text-[#607779]">{label}</span>
+      <span className="text-xs font-medium text-[#202C2B]">{label}</span>
       {children}
     </label>
   );
@@ -227,9 +227,9 @@ export function DataTable({ children }: { children: React.ReactNode }) {
 }
 
 export function TableHead({ children }: { children: React.ReactNode }) {
-  return <th className="bg-[#f8fbfa] px-5 py-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8b9b9c]">{children}</th>;
+  return <th className="bg-[#F4F5E9]/70 px-5 py-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#84918D]">{children}</th>;
 }
 
 export function TableCell({ children, className = "" }: { children: React.ReactNode; className?: string }) {
-  return <td className={`border-t px-5 py-3.5 text-xs text-[#4c6466] ${className}`}>{children}</td>;
+  return <td className={`border-t border-[#E4EAE5] px-5 py-3.5 text-xs text-[#202C2B] ${className}`}>{children}</td>;
 }
