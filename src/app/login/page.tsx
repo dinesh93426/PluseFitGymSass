@@ -3,8 +3,9 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Building2, Lock, Mail, ArrowRight } from "lucide-react";
+import { Lock, Mail, ArrowRight } from "lucide-react";
 import { toast } from "sonner";
+import { VyqoraLogoMark, VyqoraWordmark } from "@/components/brand/vyqora-logo";
 import { useAuthStore } from "@/store/useAuthStore";
 import { useGymStore } from "@/store/useGymStore";
 import { ApiClientError } from "@/api/client";
@@ -54,11 +55,9 @@ export default function LoginPage() {
     <div className="flex min-h-screen items-center justify-center bg-[#F4F5E9] px-4 py-10">
       <div className="w-full max-w-md space-y-6">
         <div className="flex flex-col items-center text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#075B55] text-white shadow-sm">
-            <Building2 className="h-6 w-6" />
-          </div>
+          <VyqoraLogoMark className="h-14 w-14 shadow-sm" />
           <h1 className="mt-3 text-2xl font-bold tracking-tight text-[#202C2B]">
-            VYQORA · PulseFit OS
+            <VyqoraWordmark variant="dark" /> · Gym Management
           </h1>
           <p className="mt-1 text-sm text-[#84918D]">
             Sign in to your gym management workspace

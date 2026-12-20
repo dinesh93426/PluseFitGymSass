@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { LockKeyhole, ShieldCheck } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 import { FormEvent, useEffect, useState } from "react";
 import { useAdminAuth } from "@/auth/admin-auth-provider";
 import { PrimaryButton, TextInput } from "@/components/admin-ui";
+import { VyqoraLogoMark, VyqoraWordmark } from "@/components/vyqora-logo";
 
 export default function AdminLoginPage() {
   const router = useRouter();
@@ -46,9 +47,11 @@ export default function AdminLoginPage() {
           <div className="absolute -right-20 -top-20 h-72 w-72 rounded-full border-[42px] border-white/5" />
           <div className="absolute -bottom-28 -left-20 h-80 w-80 rounded-full bg-[#A8D5C8]/20 blur-2xl" />
           <div className="relative flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-lg font-bold text-[#075B55] shadow-sm">V</div>
+            <VyqoraLogoMark className="h-11 w-11 shadow-sm" />
             <div>
-              <p className="font-bold tracking-tight">VYQORA</p>
+              <p className="font-bold tracking-tight">
+                <VyqoraWordmark variant="light" />
+              </p>
               <p className="text-xs text-[#A8D5C8]">Platform administration</p>
             </div>
           </div>
@@ -66,9 +69,7 @@ export default function AdminLoginPage() {
 
         <div className="p-6 sm:p-10 md:p-12">
           <div className="mb-8">
-            <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-[#E8F3EF] text-[#075B55] md:hidden">
-              <LockKeyhole size={21} />
-            </div>
+            <VyqoraLogoMark className="mb-4 h-11 w-11 shadow-sm md:hidden" />
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#075B55]">Secure admin sign-in</p>
             <h2 className="mt-2 text-2xl font-bold tracking-tight text-[#202C2B]">Welcome back</h2>
             <p className="mt-1 text-sm text-[#84918D]">Use your provisioned VYQORA admin account.</p>

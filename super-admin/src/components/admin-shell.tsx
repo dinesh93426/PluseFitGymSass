@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { useAdminAuth } from "@/auth/admin-auth-provider";
+import { VyqoraLogoMark, VyqoraWordmark } from "@/components/vyqora-logo";
 
 const navigation: Array<{
   label: string;
@@ -120,11 +121,11 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       >
         <div className="flex h-[74px] items-center justify-between gap-3 border-b border-white/10 px-5">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-lg font-bold text-[#075B55] shadow-sm">
-              V
-            </div>
+            <VyqoraLogoMark className="h-10 w-10 shrink-0 shadow-sm" />
             <div>
-              <p className="text-sm font-bold tracking-tight text-white">VYQORA</p>
+              <p className="text-sm font-bold tracking-tight text-white">
+                <VyqoraWordmark variant="light" />
+              </p>
               <p className="text-[11px] font-medium text-[#A8D5C8]">Platform control center</p>
             </div>
           </div>

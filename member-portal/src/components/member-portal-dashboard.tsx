@@ -6,7 +6,6 @@ import {
   Calendar,
   CheckCircle2,
   CreditCard,
-  Dumbbell,
   ExternalLink,
   History,
   IndianRupee,
@@ -19,6 +18,7 @@ import {
   ShieldCheck,
   User,
 } from "lucide-react";
+import { VyqoraLogoMark } from "@/components/vyqora-logo";
 import {
   MemberDashboardData,
   memberApi,
@@ -175,9 +175,7 @@ export function MemberPortalDashboard({
       {/* Desktop SaaS Sidebar */}
       <aside className="hidden lg:flex lg:w-[252px] lg:shrink-0 lg:flex-col bg-[#064943] text-white">
         <div className="flex h-16 items-center gap-3 border-b border-white/10 px-5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/15 text-[#A8D5C8]">
-            <Dumbbell className="h-5 w-5" />
-          </div>
+          <VyqoraLogoMark className="h-9 w-9 shrink-0 shadow-sm" />
           <div className="min-w-0">
             <p className="truncate text-sm font-bold leading-tight">{data.profile.gymName}</p>
             <p className="truncate text-[11px] text-[#A8D5C8]">{data.profile.branchName}</p>
@@ -230,9 +228,7 @@ export function MemberPortalDashboard({
         {/* Top Bar */}
         <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-[#E4EAE5] bg-white/95 px-4 backdrop-blur lg:px-8">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#075B55] text-white lg:hidden">
-              <Dumbbell className="h-4 w-4" />
-            </div>
+            <VyqoraLogoMark className="h-8 w-8 shrink-0 lg:hidden" />
             <div>
               <p className="text-xs font-bold text-[#202C2B] lg:hidden">{data.profile.gymName}</p>
               <p className="text-[11px] text-[#84918D] lg:hidden">{data.profile.branchName}</p>

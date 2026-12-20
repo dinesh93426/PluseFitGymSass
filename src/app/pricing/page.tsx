@@ -2,7 +2,8 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Check, Dumbbell, HelpCircle } from "lucide-react";
+import { Check, HelpCircle } from "lucide-react";
+import { VyqoraLogoMark, VyqoraWordmark } from "@/components/brand/vyqora-logo";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { saasBillingService, type SaasPlan } from "@/services/saas-billing.service";
@@ -55,11 +56,9 @@ export default function PricingPage() {
     <main className="min-h-screen bg-[#F4F5E9] text-[#202C2B]">
       <header className="border-b border-[#E4EAE5] bg-white">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4">
-          <Link href="/" className="flex items-center gap-2 font-bold">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#075B55] text-white">
-              <Dumbbell className="h-4 w-4" />
-            </span>
-            VYQORA
+          <Link href="/" className="flex items-center gap-2.5 font-bold">
+            <VyqoraLogoMark className="h-9 w-9" />
+            <VyqoraWordmark variant="dark" className="text-base" />
           </Link>
           <nav className="flex items-center gap-3">
             <Link href="/login" className="text-sm font-medium hover:text-[#075B55]">Sign in</Link>

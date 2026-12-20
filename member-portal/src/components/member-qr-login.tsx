@@ -4,7 +4,6 @@ import React, { useEffect, useState } from "react";
 import {
   ArrowRight,
   Building2,
-  Dumbbell,
   MapPin,
   Phone,
   QrCode,
@@ -12,6 +11,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { BranchQrPublicInfo, memberApi } from "@/lib/api";
+import { VyqoraLogoMark, VyqoraWordmark } from "@/components/vyqora-logo";
 
 export function MemberQrLogin({
   qrToken,
@@ -89,9 +89,7 @@ export function MemberQrLogin({
         {/* SaaS Brand Header */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-[#075B55] to-[#043D38] text-white shadow-sm">
-              <Dumbbell className="h-5 w-5" />
-            </div>
+            <VyqoraLogoMark className="h-11 w-11 shadow-sm" />
             <div>
               <p className="text-base font-bold tracking-tight text-[#202C2B] leading-tight">
                 {branchInfo?.gymName || "VYQORA Member Portal"}
@@ -101,9 +99,9 @@ export function MemberQrLogin({
               </p>
             </div>
           </div>
-          <span className="inline-flex items-center gap-1 rounded-full border border-[#A8D5C8] bg-[#E8F3EF] px-2.5 py-1 text-[11px] font-semibold text-[#075B55]">
-            <Sparkles className="h-3 w-3" />
-            VYQORA
+          <span className="inline-flex items-center gap-1 rounded-full border border-[#A8D5C8] bg-[#E8F3EF] px-2.5 py-1 text-[11px] font-semibold">
+            <Sparkles className="h-3 w-3 text-[#075B55]" />
+            <VyqoraWordmark variant="dark" />
           </span>
         </div>
 
