@@ -348,8 +348,8 @@ export function UsersPermissionsView() {
       sortValue: (u) => u.name,
       render: (u) => (
         <div>
-          <p className="font-medium text-[#202C2B]">{u.name}</p>
-          <p className="text-xs text-[#84918D]">
+          <p className="font-medium text-white">{u.name}</p>
+          <p className="text-xs text-[#B8C4C0]">
             {u.email}
             {u.phone ? ` · ${u.phone}` : ""}
           </p>
@@ -359,17 +359,17 @@ export function UsersPermissionsView() {
     {
       key: "role",
       header: "Role",
-      render: (u) => <span className="text-xs text-[#202C2B]">{u.role}</span>,
+      render: (u) => <span className="text-xs font-medium text-[#E4EAE5]">{u.role}</span>,
     },
     {
       key: "branch",
       header: "Assigned Branch",
-      render: (u) => <span className="text-xs text-[#202C2B]">{u.branchScope}</span>,
+      render: (u) => <span className="text-xs font-medium text-[#E4EAE5]">{u.branchScope}</span>,
     },
     {
       key: "lastActive",
       header: "Last Login",
-      render: (u) => <span className="text-xs text-[#84918D]">{u.lastActive}</span>,
+      render: (u) => <span className="text-xs text-[#B8C4C0]">{u.lastActive}</span>,
     },
     {
       key: "status",
@@ -406,7 +406,7 @@ export function UsersPermissionsView() {
               }
             }}
           >
-            <Power className="h-4 w-4 text-[#84918D]" />
+            <Power className="h-4 w-4 text-[#C8D3CF]" />
           </Button>
           {isGymOwner && u.role !== "Gym Owner" && (
             <Button
@@ -416,7 +416,7 @@ export function UsersPermissionsView() {
               title="Set password in the app; no email will be sent"
               onClick={() => setPasswordUser(u)}
             >
-              <KeyRound className="h-4 w-4 text-[#075B55]" />
+              <KeyRound className="h-4 w-4 text-[#A8D5C8]" />
             </Button>
           )}
         </div>
