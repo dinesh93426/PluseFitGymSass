@@ -34,6 +34,13 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
+# native build outputs
+/android/app/build/
+/android/.gradle/
+/android/keystore.properties
+/android/*.keystore
+/src-tauri/target/
+
 # env files (can opt-in for committing if needed)
 .env*
 !.env.example

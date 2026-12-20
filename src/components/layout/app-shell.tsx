@@ -10,6 +10,7 @@ import { useGymStore } from "@/store/useGymStore";
 import { AppErrorBoundary } from "@/components/shared/error-boundary";
 import { installGlobalFrontendErrorListeners } from "@/lib/monitoring";
 import { PwaRuntime } from "@/components/pwa/pwa-controls";
+import { NativeRuntimeBridge } from "@/components/native/native-bridge";
 import { Button } from "@/components/ui/button";
 
 const PUBLIC_AUTH_ROUTES = [
@@ -69,6 +70,7 @@ function AppShellContent({ children }: { children: React.ReactNode }) {
     return (
       <>
         <PwaRuntime appName="FitBoat" />
+        <NativeRuntimeBridge />
         {children}
       </>
     );
@@ -121,6 +123,7 @@ function AppShellContent({ children }: { children: React.ReactNode }) {
           <TopNav />
         </Suspense>
         <PwaRuntime appName="FitBoat" />
+        <NativeRuntimeBridge />
         <main className="app-main flex-1 p-4 lg:p-6">
           <div className="app-page-content mx-auto max-w-[1440px] space-y-6">
             <Suspense fallback={<div className="h-64 animate-pulse rounded-2xl bg-white border border-[#E4EAE5]" />}>
