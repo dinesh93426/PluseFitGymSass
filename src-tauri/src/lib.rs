@@ -6,7 +6,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let target_url = option_env!("FITBOAT_APP_URL")
-                .unwrap_or("https://app.fitboat.com")
+                .unwrap_or("https://pluse-fit-gym-sass.vercel.app")
                 .parse()
                 .expect("Invalid FITBOAT_APP_URL");
 

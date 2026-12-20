@@ -1,6 +1,6 @@
 import type { CapacitorConfig } from "@capacitor/cli";
 
-const serverUrl = process.env.CAPACITOR_SERVER_URL?.trim() || "https://app.fitboat.com";
+const serverUrl = process.env.CAPACITOR_SERVER_URL?.trim() || "https://pluse-fit-gym-sass.vercel.app";
 
 const config: CapacitorConfig = {
   appId: "com.fitboat.gym",
