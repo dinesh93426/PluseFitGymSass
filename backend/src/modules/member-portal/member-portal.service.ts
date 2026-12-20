@@ -35,7 +35,7 @@ const OTP_TTL_MS = 5 * 60 * 1000; // 5 minutes
 const OTP_RESEND_COOLDOWN_MS = 45 * 1000; // 45 seconds
 const OTP_MAX_RESENDS_PER_WINDOW = 3;
 const OTP_MAX_ATTEMPTS = 5;
-const MEMBER_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+const MEMBER_SESSION_TTL_MS = 365 * 24 * 60 * 60 * 1000; // 365 days until logout
 
 // Test-only OTP outbox captured strictly when NODE_ENV === "test"
 const testOtpOutbox: Array<{

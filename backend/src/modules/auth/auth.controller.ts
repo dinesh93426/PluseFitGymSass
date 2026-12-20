@@ -57,7 +57,10 @@ export async function loginController(req: Request, res: Response, next: NextFun
   try {
     const result = await authService.loginWithPassword(req.body.email, req.body.password, getRequestMeta(req));
     res.cookie(REFRESH_COOKIE_NAME, result.rawRefreshToken, getRefreshCookieOptions(req));
-    return sendSuccess(res, "Login successful", result.payload);
+    return sendSuccess(res, "Login successful", {
+      ...result.payload,
+      refreshToken: result.rawRefreshToken,
+    });
   } catch (err) {
     next(err);
   }
@@ -65,7 +68,9 @@ export async function loginController(req: Request, res: Response, next: NextFun
 
 export async function refreshController(req: Request, res: Response, next: NextFunction) {
   try {
-    const cookieToken = req.cookies?.[REFRESH_COOKIE_NAME] as string | undefined;
+    const cookieToken =
+      (req.cookies?.[REFRESH_COOKIE_NAME] as string | undefined) ||
+      (typeof req.body?.refreshToken === "string" ? req.body.refreshToken : undefined);
     if (!cookieToken) {
       return res.status(401).json({
         success: false,
@@ -75,7 +80,10 @@ export async function refreshController(req: Request, res: Response, next: NextF
     }
     const result = await authService.rotateRefreshToken(cookieToken, getRequestMeta(req));
     res.cookie(REFRESH_COOKIE_NAME, result.rawRefreshToken, getRefreshCookieOptions(req));
-    return sendSuccess(res, "Access token refreshed", { accessToken: result.accessToken });
+    return sendSuccess(res, "Access token refreshed", {
+      accessToken: result.accessToken,
+      refreshToken: result.rawRefreshToken,
+    });
   } catch (err) {
     next(err);
   }
@@ -83,7 +91,9 @@ export async function refreshController(req: Request, res: Response, next: NextF
 
 export async function logoutController(req: Request, res: Response, next: NextFunction) {
   try {
-    const cookieToken = req.cookies?.[REFRESH_COOKIE_NAME] as string | undefined;
+    const cookieToken =
+      (req.cookies?.[REFRESH_COOKIE_NAME] as string | undefined) ||
+      (typeof req.body?.refreshToken === "string" ? req.body.refreshToken : undefined);
     await authService.logoutSession(cookieToken, getRequestMeta(req));
     res.clearCookie(REFRESH_COOKIE_NAME, {
       httpOnly: true,

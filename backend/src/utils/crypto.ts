@@ -215,7 +215,7 @@ export function signMemberPortalRefreshToken(params: {
     env.jwtRefreshSecret,
     {
       audience: "fitboat-member-portal",
-      expiresIn: "7d",
+      expiresIn: "365d",
     }
   );
 }

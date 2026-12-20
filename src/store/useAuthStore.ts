@@ -5,6 +5,7 @@ import {
   ApiClientError,
   refreshAccessTokenSingleFlight,
   setAccessToken,
+  setRefreshToken,
   setUnauthorizedHandler,
 } from "@/api/client";
 import {
@@ -101,6 +102,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
 
     clearSession: () => {
       setAccessToken(null);
+      setRefreshToken(null);
       set({
         user: null,
         organization: null,

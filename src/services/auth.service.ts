@@ -1,6 +1,6 @@
 "use client";
 
-import { apiClient, setAccessToken } from "@/api/client";
+import { apiClient, getRefreshToken, setAccessToken, setRefreshToken } from "@/api/client";
 import { API_ENDPOINTS } from "@/api/endpoints";
 
 export interface AuthUser {
@@ -65,6 +65,7 @@ export const authService = {
   async login(payload: LoginPayload) {
     const res = await apiClient.post<{
       accessToken: string;
+      refreshToken?: string;
       expiresIn: string;
       user: Partial<AuthUser>;
       organization?: AuthOrganizationSummary;
@@ -74,6 +75,9 @@ export const authService = {
       allBranchesAccess?: boolean;
     }>(API_ENDPOINTS.AUTH.LOGIN, payload, { skipAuth: true, timeoutMs: 60000 });
     setAccessToken(res.data.accessToken);
+    if (res.data.refreshToken) {
+      setRefreshToken(res.data.refreshToken);
+    }
     return {
       ...res.data,
       user: normalizeAuthUser(res.data.user, res.data),
@@ -82,9 +86,15 @@ export const authService = {
 
   async logout() {
     try {
-      await apiClient.post(API_ENDPOINTS.AUTH.LOGOUT, {}, { skipRefreshRetry: true });
+      const refreshToken = getRefreshToken();
+      await apiClient.post(
+        API_ENDPOINTS.AUTH.LOGOUT,
+        refreshToken ? { refreshToken } : {},
+        { skipRefreshRetry: true }
+      );
     } finally {
       setAccessToken(null);
+      setRefreshToken(null);
     }
   },
 

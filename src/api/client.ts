@@ -104,16 +104,54 @@ export function getApiBaseUrl(): string {
   return "/api/v1";
 }
 
-// In-memory access token state (refresh tokens remain strictly in HttpOnly cookies)
+// Persistent token storage (paired with HttpOnly cookie) so sessions survive across reloads,
+// cross-origin deployments, Android APK restarts, and Windows EXE restarts until explicit logout.
+const OWNER_AT_KEY = "fitboat_owner_at";
+const OWNER_RT_KEY = "fitboat_owner_rt";
+
 let accessTokenMemory: string | null = null;
 let onUnauthorizedCallback: (() => void) | null = null;
 let inFlightRefresh: Promise<string | null> | null = null;
 
+function readStorage(key: string): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(key: string, val: string | null) {
+  if (typeof window === "undefined") return;
+  try {
+    if (val) {
+      window.localStorage.setItem(key, val);
+    } else {
+      window.localStorage.removeItem(key);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function setAccessToken(token: string | null) {
   accessTokenMemory = token;
+  writeStorage(OWNER_AT_KEY, token);
+}
+
+export function setRefreshToken(token: string | null) {
+  writeStorage(OWNER_RT_KEY, token);
+}
+
+export function getRefreshToken(): string | null {
+  return readStorage(OWNER_RT_KEY);
 }
 
 export function getAccessToken(): string | null {
+  if (!accessTokenMemory) {
+    accessTokenMemory = readStorage(OWNER_AT_KEY);
+  }
   return accessTokenMemory;
 }
 
@@ -140,26 +178,35 @@ export async function refreshAccessTokenSingleFlight(): Promise<string | null> {
   inFlightRefresh = (async () => {
     try {
       const baseUrl = getApiBaseUrl();
+      const storedRefreshToken = getRefreshToken();
       const res = await fetch(`${baseUrl}${API_ENDPOINTS.AUTH.REFRESH}`, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(storedRefreshToken ? { refreshToken: storedRefreshToken } : {}),
       });
 
       if (!res.ok) {
         if (res.status === 401) {
           setAccessToken(null);
+          setRefreshToken(null);
           return null;
         }
         throw await parseErrorResponse(res);
       }
 
-      const json = (await res.json()) as ApiSuccessEnvelope<{ accessToken: string }>;
+      const json = (await res.json()) as ApiSuccessEnvelope<{
+        accessToken: string;
+        refreshToken?: string;
+      }>;
       const nextToken = json?.data?.accessToken ?? null;
       if (!nextToken) {
         throw new ApiClientError("Session refresh returned no access token.", 502, "INVALID_REFRESH_RESPONSE");
       }
       setAccessToken(nextToken);
+      if (json?.data?.refreshToken) {
+        setRefreshToken(json.data.refreshToken);
+      }
       return nextToken;
     } catch (error) {
       if (error instanceof ApiClientError) throw error;

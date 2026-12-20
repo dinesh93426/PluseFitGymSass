@@ -22,31 +22,71 @@ export interface AdminRequestOptions extends Omit<RequestInit, "body"> {
 
 const apiBaseUrl = "/api/v1";
 
+const ADMIN_AT_KEY = "fitboat_admin_at";
+const ADMIN_RT_KEY = "fitboat_admin_rt";
+
 let accessToken: string | null = null;
 let refreshInFlight: Promise<string | null> | null = null;
 
+function readAdminStorage(key: string): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeAdminStorage(key: string, val: string | null) {
+  if (typeof window === "undefined") return;
+  try {
+    if (val) window.localStorage.setItem(key, val);
+    else window.localStorage.removeItem(key);
+  } catch {
+    // ignore
+  }
+}
+
 export function setAdminAccessToken(token: string | null) {
   accessToken = token;
+  writeAdminStorage(ADMIN_AT_KEY, token);
+}
+
+export function setAdminRefreshToken(token: string | null) {
+  writeAdminStorage(ADMIN_RT_KEY, token);
+}
+
+export function getAdminRefreshToken(): string | null {
+  return readAdminStorage(ADMIN_RT_KEY);
 }
 
 async function refreshAdminAccessToken() {
   if (refreshInFlight) return refreshInFlight;
   refreshInFlight = (async () => {
     try {
+      const storedRt = getAdminRefreshToken();
       const response = await fetch(`${apiBaseUrl}/admin/auth/refresh`, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(storedRt ? { refreshToken: storedRt } : {}),
       });
       if (!response.ok) {
-        accessToken = null;
+        setAdminAccessToken(null);
+        setAdminRefreshToken(null);
         return null;
       }
-      const payload = (await response.json()) as ApiEnvelope<{ accessToken: string }>;
-      accessToken = payload.data.accessToken;
-      return accessToken;
+      const payload = (await response.json()) as ApiEnvelope<{
+        accessToken: string;
+        refreshToken?: string;
+      }>;
+      setAdminAccessToken(payload.data.accessToken);
+      if (payload.data.refreshToken) {
+        setAdminRefreshToken(payload.data.refreshToken);
+      }
+      return payload.data.accessToken;
     } catch {
-      accessToken = null;
+      setAdminAccessToken(null);
       return null;
     } finally {
       refreshInFlight = null;
@@ -88,7 +128,8 @@ export async function adminRequest<T>(
   options: AdminRequestOptions = {}
 ): Promise<T> {
   const { public: isPublic = false, retry = true, ...requestOptions } = options;
-  let token = accessToken;
+  let token = accessToken ?? readAdminStorage(ADMIN_AT_KEY);
+  if (token) accessToken = token;
   if (!isPublic && !token) token = await refreshAdminAccessToken();
   let result: T;
   try {

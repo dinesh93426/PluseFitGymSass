@@ -34,7 +34,10 @@ export async function loginController(req: Request, res: Response, next: NextFun
       getRequestMeta(req)
     );
     res.cookie(PLATFORM_ADMIN_REFRESH_COOKIE, result.rawRefreshToken, getRefreshCookieOptions());
-    return sendSuccess(res, "Platform admin login successful", result.payload);
+    return sendSuccess(res, "Platform admin login successful", {
+      ...result.payload,
+      refreshToken: result.rawRefreshToken,
+    });
   } catch (err) {
     next(err);
   }
@@ -42,7 +45,9 @@ export async function loginController(req: Request, res: Response, next: NextFun
 
 export async function refreshController(req: Request, res: Response, next: NextFunction) {
   try {
-    const cookieToken = req.cookies?.[PLATFORM_ADMIN_REFRESH_COOKIE] as string | undefined;
+    const cookieToken =
+      (req.cookies?.[PLATFORM_ADMIN_REFRESH_COOKIE] as string | undefined) ||
+      (typeof req.body?.refreshToken === "string" ? req.body.refreshToken : undefined);
     if (!cookieToken) {
       return res.status(401).json({
         success: false,
@@ -55,6 +60,7 @@ export async function refreshController(req: Request, res: Response, next: NextF
     res.cookie(PLATFORM_ADMIN_REFRESH_COOKIE, result.rawRefreshToken, getRefreshCookieOptions());
     return sendSuccess(res, "Platform admin access token refreshed", {
       accessToken: result.accessToken,
+      refreshToken: result.rawRefreshToken,
     });
   } catch (err) {
     next(err);
@@ -63,7 +69,9 @@ export async function refreshController(req: Request, res: Response, next: NextF
 
 export async function logoutController(req: Request, res: Response, next: NextFunction) {
   try {
-    const cookieToken = req.cookies?.[PLATFORM_ADMIN_REFRESH_COOKIE] as string | undefined;
+    const cookieToken =
+      (req.cookies?.[PLATFORM_ADMIN_REFRESH_COOKIE] as string | undefined) ||
+      (typeof req.body?.refreshToken === "string" ? req.body.refreshToken : undefined);
     await authService.logoutPlatformAdmin(cookieToken, getRequestMeta(req));
     res.clearCookie(PLATFORM_ADMIN_REFRESH_COOKIE, {
       ...getRefreshCookieOptions(),

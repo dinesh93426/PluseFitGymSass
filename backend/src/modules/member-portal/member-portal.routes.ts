@@ -85,6 +85,7 @@ router.post(
         requiresAccountSelection: false,
         lowSecurityAccess: true,
         accessToken: result.accessToken,
+        refreshToken: result.rawRefreshToken,
         member: result.member,
       });
     } catch (err) {
@@ -142,6 +143,7 @@ router.post(
       return sendSuccess(res, "Member login successful", {
         requiresAccountSelection: false,
         accessToken: result.accessToken,
+        refreshToken: result.rawRefreshToken,
         member: result.member,
       });
     } catch (err) {
@@ -170,6 +172,7 @@ router.post(
       setMemberRefreshCookie(res, result.rawRefreshToken);
       return sendSuccess(res, "Member login successful", {
         accessToken: result.accessToken,
+        refreshToken: result.rawRefreshToken,
         member: result.member,
       });
     } catch (err) {
@@ -180,7 +183,9 @@ router.post(
 
 router.post("/auth/refresh", async (req, res, next) => {
   try {
-    const rawRt = req.cookies?.[MEMBER_REFRESH_COOKIE];
+    const rawRt =
+      (req.cookies?.[MEMBER_REFRESH_COOKIE] as string | undefined) ||
+      (typeof req.body?.refreshToken === "string" ? req.body.refreshToken : undefined);
     if (!rawRt) {
       return res.status(401).json({
         success: false,
@@ -190,7 +195,10 @@ router.post("/auth/refresh", async (req, res, next) => {
     }
     const result = await mpService.refreshMemberPortalSession(rawRt);
     setMemberRefreshCookie(res, result.rawRefreshToken);
-    return sendSuccess(res, "Session refreshed", { accessToken: result.accessToken });
+    return sendSuccess(res, "Session refreshed", {
+      accessToken: result.accessToken,
+      refreshToken: result.rawRefreshToken,
+    });
   } catch (err) {
     clearMemberRefreshCookie(res);
     next(err);
@@ -199,7 +207,9 @@ router.post("/auth/refresh", async (req, res, next) => {
 
 router.post("/auth/logout", async (req, res, next) => {
   try {
-    const rawRt = req.cookies?.[MEMBER_REFRESH_COOKIE];
+    const rawRt =
+      (req.cookies?.[MEMBER_REFRESH_COOKIE] as string | undefined) ||
+      (typeof req.body?.refreshToken === "string" ? req.body.refreshToken : undefined);
     await mpService.logoutMemberPortalSession(rawRt);
     clearMemberRefreshCookie(res);
     return sendSuccess(res, "Logged out of Member Portal", {});

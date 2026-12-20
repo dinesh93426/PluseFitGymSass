@@ -8,7 +8,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import { adminRequest, setAdminAccessToken } from "@/lib/api";
+import { adminRequest, getAdminRefreshToken, setAdminAccessToken, setAdminRefreshToken } from "@/lib/api";
 
 export type AdminRole =
   | "SUPER_ADMIN"
@@ -42,16 +42,20 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
 
   const loadSession = useCallback(async () => {
     try {
-      const tokenData = await adminRequest<{ accessToken: string }>("/admin/auth/refresh", {
+      const storedRt = getAdminRefreshToken();
+      const tokenData = await adminRequest<{ accessToken: string; refreshToken?: string }>("/admin/auth/refresh", {
         method: "POST",
         public: true,
         retry: false,
+        body: storedRt ? { refreshToken: storedRt } : {},
       });
       setAdminAccessToken(tokenData.accessToken);
+      if (tokenData.refreshToken) setAdminRefreshToken(tokenData.refreshToken);
       const profile = await adminRequest<{ user: PlatformAdminUser }>("/admin/auth/me");
       setUser(profile.user);
     } catch {
       setAdminAccessToken(null);
+      setAdminRefreshToken(null);
       setUser(null);
     } finally {
       setLoading(false);
@@ -66,6 +70,7 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
   const login = useCallback(async (email: string, password: string) => {
     const result = await adminRequest<{
       accessToken: string;
+      refreshToken?: string;
       user: PlatformAdminUser;
     }>("/admin/auth/login", {
       method: "POST",
@@ -74,15 +79,22 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
       body: { email, password },
     });
     setAdminAccessToken(result.accessToken);
+    if (result.refreshToken) setAdminRefreshToken(result.refreshToken);
     setUser(result.user);
     return result.user;
   }, []);
 
   const logout = useCallback(async () => {
     try {
-      await adminRequest("/admin/auth/logout", { method: "POST", retry: false });
+      const storedRt = getAdminRefreshToken();
+      await adminRequest("/admin/auth/logout", {
+        method: "POST",
+        retry: false,
+        body: storedRt ? { refreshToken: storedRt } : {},
+      });
     } finally {
       setAdminAccessToken(null);
+      setAdminRefreshToken(null);
       setUser(null);
     }
   }, []);

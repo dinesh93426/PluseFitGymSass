@@ -4,33 +4,69 @@ const API_BASE = (
   process.env.NEXT_PUBLIC_API_BASE_URL?.trim() || "http://localhost:5000/api/v1"
 ).replace(/\/+$/, "");
 
+const MEMBER_AT_KEY = "fitboat_member_at";
+const MEMBER_RT_KEY = "fitboat_member_rt";
+
 let memberAccessToken: string | null = null;
+
+function readMemberStorage(key: string): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeMemberStorage(key: string, val: string | null) {
+  if (typeof window === "undefined") return;
+  try {
+    if (val) window.localStorage.setItem(key, val);
+    else window.localStorage.removeItem(key);
+  } catch {
+    // ignore
+  }
+}
 
 export function setMemberAccessToken(token: string | null) {
   memberAccessToken = token;
+  writeMemberStorage(MEMBER_AT_KEY, token);
+}
+
+export function setMemberRefreshToken(token: string | null) {
+  writeMemberStorage(MEMBER_RT_KEY, token);
 }
 
 export function getMemberAccessToken(): string | null {
+  if (!memberAccessToken) {
+    memberAccessToken = readMemberStorage(MEMBER_AT_KEY);
+  }
   return memberAccessToken;
 }
 
 async function refreshMemberSessionSilently(): Promise<boolean> {
   try {
+    const storedRt = readMemberStorage(MEMBER_RT_KEY);
     const res = await fetch(`${API_BASE}/member-portal/auth/refresh`, {
       method: "POST",
       credentials: "include",
       headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(storedRt ? { refreshToken: storedRt } : {}),
     });
     if (!res.ok) {
-      memberAccessToken = null;
+      setMemberAccessToken(null);
+      setMemberRefreshToken(null);
       return false;
     }
     const json = (await res.json().catch(() => ({}))) as {
       success?: boolean;
-      data?: { accessToken?: string };
+      data?: { accessToken?: string; refreshToken?: string };
     };
     if (json.data?.accessToken) {
-      memberAccessToken = json.data.accessToken;
+      setMemberAccessToken(json.data.accessToken);
+      if (json.data.refreshToken) {
+        setMemberRefreshToken(json.data.refreshToken);
+      }
       return true;
     }
     return false;
@@ -51,8 +87,9 @@ async function memberRequest<T>(
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
   };
-  if (!options?.skipAuth && memberAccessToken) {
-    headers.Authorization = `Bearer ${memberAccessToken}`;
+  const activeToken = getMemberAccessToken();
+  if (!options?.skipAuth && activeToken) {
+    headers.Authorization = `Bearer ${activeToken}`;
   }
 
   const res = await fetch(`${API_BASE}${path}`, {
@@ -229,6 +266,7 @@ export const memberApi = {
           requiresAccountSelection: false;
           lowSecurityAccess: boolean;
           accessToken: string;
+          refreshToken?: string;
           member: { id: string; memberCode: string; fullName: string; status: string };
         }
     >("/member-portal/auth/mobile-login", {
@@ -238,6 +276,7 @@ export const memberApi = {
     });
     if (!res.requiresAccountSelection && res.accessToken) {
       setMemberAccessToken(res.accessToken);
+      if (res.refreshToken) setMemberRefreshToken(res.refreshToken);
     }
     return res;
   },
@@ -245,11 +284,14 @@ export const memberApi = {
   restoreSession: refreshMemberSessionSilently,
 
   async logout() {
+    const storedRt = readMemberStorage(MEMBER_RT_KEY);
     await memberRequest("/member-portal/auth/logout", {
       method: "POST",
+      body: storedRt ? { refreshToken: storedRt } : {},
       skipAuth: true,
     }).catch(() => undefined);
     setMemberAccessToken(null);
+    setMemberRefreshToken(null);
   },
 
   getDashboard() {
