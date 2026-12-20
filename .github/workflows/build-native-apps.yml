@@ -54,20 +54,12 @@ jobs:
         run: |
           if [ -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then
             echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > android/app/fitboat-release.keystore
-            cat <<EOF > android/keystore.properties
-          storeFile=fitboat-release.keystore
-          storePassword=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          keyAlias=${{ secrets.ANDROID_KEY_ALIAS }}
-          keyPassword=${{ secrets.ANDROID_KEY_PASSWORD }}
-          EOF
+            printf "storeFile=fitboat-release.keystore\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n" \
+              "${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" "${{ secrets.ANDROID_KEYSTORE_ALIAS }}" "${{ secrets.ANDROID_KEY_PASSWORD }}" \
+              > android/keystore.properties
           else
             keytool -genkeypair -v -keystore android/app/fitboat-release.keystore -storetype PKCS12 -alias fitboat -keyalg RSA -keysize 2048 -validity 10000 -storepass FitBoatRelease2026! -keypass FitBoatRelease2026! -dname "CN=FitBoat, OU=Engineering, O=FitBoat, L=Bengaluru, S=KA, C=IN"
-            cat <<EOF > android/keystore.properties
-          storeFile=fitboat-release.keystore
-          storePassword=FitBoatRelease2026!
-          keyAlias=fitboat
-          keyPassword=FitBoatRelease2026!
-          EOF
+            printf "storeFile=fitboat-release.keystore\nstorePassword=FitBoatRelease2026!\nkeyAlias=fitboat\nkeyPassword=FitBoatRelease2026!\n" > android/keystore.properties
           fi
 
       - name: Build Debug, Signed Release APK & AAB
@@ -155,12 +147,7 @@ jobs:
       - name: Prepare Super Admin Release Keystore
         run: |
           keytool -genkeypair -v -keystore super-admin/android/app/fitboat-admin-release.keystore -storetype PKCS12 -alias fitboatadmin -keyalg RSA -keysize 2048 -validity 10000 -storepass FitBoatAdmin2026! -keypass FitBoatAdmin2026! -dname "CN=FitBoat Admin, OU=Engineering, O=FitBoat, L=Bengaluru, S=KA, C=IN"
-          cat <<EOF > super-admin/android/keystore.properties
-          storeFile=fitboat-admin-release.keystore
-          storePassword=FitBoatAdmin2026!
-          keyAlias=fitboatadmin
-          keyPassword=FitBoatAdmin2026!
-          EOF
+          printf "storeFile=fitboat-admin-release.keystore\nstorePassword=FitBoatAdmin2026!\nkeyAlias=fitboatadmin\nkeyPassword=FitBoatAdmin2026!\n" > super-admin/android/keystore.properties
 
       - name: Build Super Admin Debug, Signed Release APK & AAB
         working-directory: super-admin/android
