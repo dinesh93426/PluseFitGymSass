@@ -202,7 +202,7 @@ export default function SubscriptionsPage() {
       return;
     }
     const targetLabel = selectedSubscription?.organization.name ?? organizationId;
-    if (!window.confirm(`Send "${reminderSubject || "Email"}" via Resend to ${targetLabel}?`)) return;
+    if (!window.confirm(`Send "${reminderSubject || "Email"}" via Brevo to ${targetLabel}?`)) return;
     setSendingReminder(true);
     setError("");
     setNotice("");
@@ -219,11 +219,11 @@ export default function SubscriptionsPage() {
         }
       );
       setNotice(
-        `Email sent via Resend to ${res.recipientEmail}${res.attachedQr ? " (with checkout QR code)" : ""}.`,
+        `Email sent via Brevo to ${res.recipientEmail}${res.attachedQr ? " (with checkout QR code)" : ""}.`,
       );
       setReminderNote("");
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Could not send email via Resend.");
+      setError(requestError instanceof Error ? requestError.message : "Could not send email via Brevo.");
     } finally {
       setSendingReminder(false);
     }
@@ -256,7 +256,7 @@ export default function SubscriptionsPage() {
         </Panel>
 
         {canManageSubscriptions && <div className="space-y-5">
-          <Panel title="Email gym owners (Resend)" description="Select an unpaid or active gym user, pick a renewal or offer template, and send directly via Resend.">
+          <Panel title="Email gym owners (Brevo)" description="Select an unpaid or active gym user, pick a renewal or offer template, and send directly via Brevo.">
             <form onSubmit={(event) => void sendPaymentReminder(event)} className="space-y-4 p-5">
               <Field label="Select gym user">
                 <SelectInput
@@ -320,7 +320,7 @@ export default function SubscriptionsPage() {
                 />
               </Field>
               <PrimaryButton type="submit" disabled={sendingReminder || !organizationId || !reminderNote.trim()}>
-                {sendingReminder ? "Sending via Resend…" : "Send email via Resend"}
+                {sendingReminder ? "Sending via Brevo…" : "Send email via Brevo"}
               </PrimaryButton>
             </form>
           </Panel>

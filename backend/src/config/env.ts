@@ -33,6 +33,7 @@ const envSchema = z.object({
   APP_BASE_URL: z.string().default("http://localhost:3000"),
   FRONTEND_URL: z.string().optional().default(""),
   BACKEND_URL: z.string().optional().default(""),
+  BREVO_API_KEY: z.string().optional().default(""),
   RESEND_API_KEY: z.string().optional().default(""),
   EMAIL_FROM: z.string().optional().default(""),
   WHATSAPP_PROVIDER: z.enum(["meta_cloud", "sandbox"]).default("meta_cloud"),

@@ -50,6 +50,59 @@ export interface EmailService {
   }): Promise<{ delivered: boolean; messageId?: string; error?: string }>;
 }
 
+function parseSenderAddress(rawFrom: string): { name?: string; email: string } {
+  const match = rawFrom.trim().match(/^(.+?)\s*<([^>]+)>$/);
+  if (match?.[1] && match[2]) {
+    return { name: match[1].replace(/^"|"$/g, "").trim(), email: match[2].trim() };
+  }
+  return { email: rawFrom.trim() };
+}
+
+export async function sendWithBrevo(params: {
+  to: string;
+  subject: string;
+  html: string;
+  text?: string;
+  attachments?: EmailAttachment[];
+}): Promise<string> {
+  if (!env.BREVO_API_KEY || !env.EMAIL_FROM) {
+    throw new Error("Brevo is not configured");
+  }
+
+  const sender = parseSenderAddress(env.EMAIL_FROM);
+  const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+    method: "POST",
+    headers: {
+      "api-key": env.BREVO_API_KEY,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    body: JSON.stringify({
+      sender,
+      to: [{ email: params.to }],
+      subject: params.subject,
+      htmlContent: params.html,
+      ...(params.text !== undefined ? { textContent: params.text } : {}),
+      ...(params.attachments?.length
+        ? {
+            attachment: params.attachments.map((attachment) => ({
+              name: attachment.filename,
+              content: attachment.content,
+            })),
+          }
+        : {}),
+    }),
+  });
+  const result = (await response.json().catch(() => ({}))) as {
+    messageId?: string;
+    message?: string;
+  };
+  if (!response.ok || !result.messageId) {
+    throw new Error(result.message ?? `Brevo API request failed with status ${response.status}`);
+  }
+  return result.messageId;
+}
+
 export async function sendWithResend(params: {
   to: string;
   subject: string;
@@ -108,10 +161,12 @@ export function clearTestEmailOutbox() {
 }
 
 class ConfiguredEmailService implements EmailService {
+  private readonly brevoConfigured = Boolean(env.BREVO_API_KEY && env.EMAIL_FROM);
   private readonly resendConfigured = Boolean(env.RESEND_API_KEY && env.EMAIL_FROM);
+  private readonly emailConfigured = this.brevoConfigured || this.resendConfigured;
 
   isConfigured(): boolean {
-    return this.resendConfigured;
+    return this.emailConfigured;
   }
 
   async sendTransactionalEmail(params: {
@@ -134,8 +189,8 @@ class ConfiguredEmailService implements EmailService {
       return { delivered: true, messageId: "test-outbox" };
     }
 
-    if (!this.resendConfigured) {
-      logger.warn("Email skipped because Resend is not configured", { kind: params.kind });
+    if (!this.emailConfigured) {
+      logger.warn("Email skipped because Brevo/Resend is not configured", { kind: params.kind });
       await prisma.emailDeliveryLog
         .create({
           data: {
@@ -144,15 +199,17 @@ class ConfiguredEmailService implements EmailService {
             kind: params.kind,
             subject: params.subject,
             status: "FAILED",
-            errorMessage: "Resend not configured",
+            errorMessage: "Brevo not configured (set BREVO_API_KEY and EMAIL_FROM)",
           },
         })
         .catch(() => undefined);
-      return { delivered: false, error: "Resend is not configured" };
+      return { delivered: false, error: "Brevo is not configured (set BREVO_API_KEY and EMAIL_FROM)" };
     }
 
     try {
-      const messageId = await sendWithResend(params);
+      const messageId = this.brevoConfigured
+        ? await sendWithBrevo(params)
+        : await sendWithResend(params);
 
       await prisma.emailDeliveryLog
         .create({
@@ -168,13 +225,21 @@ class ConfiguredEmailService implements EmailService {
         })
         .catch(() => undefined);
 
-      logger.info("Transactional email sent", { kind: params.kind, messageId });
+      logger.info("Transactional email sent", {
+        provider: this.brevoConfigured ? "brevo" : "resend",
+        kind: params.kind,
+        messageId,
+      });
       return { delivered: true, messageId };
     } catch (err) {
-      const providerError = err instanceof Error ? err.message : "Resend send failed";
-      const errorMessage = env.RESEND_API_KEY
-        ? providerError.split(env.RESEND_API_KEY).join("[REDACTED]")
-        : providerError;
+      const providerError = err instanceof Error ? err.message : "Email send failed";
+      let errorMessage = providerError;
+      if (env.BREVO_API_KEY) {
+        errorMessage = errorMessage.split(env.BREVO_API_KEY).join("[REDACTED]");
+      }
+      if (env.RESEND_API_KEY) {
+        errorMessage = errorMessage.split(env.RESEND_API_KEY).join("[REDACTED]");
+      }
       logger.error("Transactional email failed", { kind: params.kind, error: errorMessage });
       await prisma.emailDeliveryLog
         .create({
