@@ -50,19 +50,45 @@ jobs:
           CAPACITOR_SERVER_URL: ${{ github.event.inputs.app_url || 'https://pluse-fit-gym-sass.vercel.app' }}
         run: npx cap sync android
 
-      - name: Build Debug & Release APKs
+      - name: Prepare Release Keystore
+        run: |
+          if [ -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > android/app/fitboat-release.keystore
+            cat <<EOF > android/keystore.properties
+          storeFile=fitboat-release.keystore
+          storePassword=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          keyAlias=${{ secrets.ANDROID_KEY_ALIAS }}
+          keyPassword=${{ secrets.ANDROID_KEY_PASSWORD }}
+          EOF
+          else
+            keytool -genkeypair -v -keystore android/app/fitboat-release.keystore -storetype PKCS12 -alias fitboat -keyalg RSA -keysize 2048 -validity 10000 -storepass FitBoatRelease2026! -keypass FitBoatRelease2026! -dname "CN=FitBoat, OU=Engineering, O=FitBoat, L=Bengaluru, S=KA, C=IN"
+            cat <<EOF > android/keystore.properties
+          storeFile=fitboat-release.keystore
+          storePassword=FitBoatRelease2026!
+          keyAlias=fitboat
+          keyPassword=FitBoatRelease2026!
+          EOF
+          fi
+
+      - name: Build Debug, Signed Release APK & AAB
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug assembleRelease
+          ./gradlew assembleDebug assembleRelease bundleRelease
 
-      - name: Upload Android APK Artifact
+      - name: Verify Signed Release APK
+        run: |
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name "apksigner" | sort -V | tail -n 1)
+          "$APKSIGNER" verify --verbose android/app/build/outputs/apk/release/app-release.apk
+
+      - name: Upload Android APK & AAB Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: fitboat-android-apk
           path: |
             android/app/build/outputs/apk/debug/*.apk
             android/app/build/outputs/apk/release/*.apk
+            android/app/build/outputs/bundle/release/*.aab
 
   build-windows-exe:
     name: Build Windows EXE Installer
@@ -126,19 +152,35 @@ jobs:
           CAPACITOR_SERVER_URL: "https://pluse-fit-gym-sass-c9fr.vercel.app"
         run: npx cap sync android
 
-      - name: Build Super Admin Debug & Release APKs
+      - name: Prepare Super Admin Release Keystore
+        run: |
+          keytool -genkeypair -v -keystore super-admin/android/app/fitboat-admin-release.keystore -storetype PKCS12 -alias fitboatadmin -keyalg RSA -keysize 2048 -validity 10000 -storepass FitBoatAdmin2026! -keypass FitBoatAdmin2026! -dname "CN=FitBoat Admin, OU=Engineering, O=FitBoat, L=Bengaluru, S=KA, C=IN"
+          cat <<EOF > super-admin/android/keystore.properties
+          storeFile=fitboat-admin-release.keystore
+          storePassword=FitBoatAdmin2026!
+          keyAlias=fitboatadmin
+          keyPassword=FitBoatAdmin2026!
+          EOF
+
+      - name: Build Super Admin Debug, Signed Release APK & AAB
         working-directory: super-admin/android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug assembleRelease
+          ./gradlew assembleDebug assembleRelease bundleRelease
 
-      - name: Upload Super Admin Android APK Artifact
+      - name: Verify Super Admin Signed Release APK
+        run: |
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name "apksigner" | sort -V | tail -n 1)
+          "$APKSIGNER" verify --verbose super-admin/android/app/build/outputs/apk/release/app-release.apk
+
+      - name: Upload Super Admin Android APK & AAB Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: fitboat-super-admin-apk
           path: |
             super-admin/android/app/build/outputs/apk/debug/*.apk
             super-admin/android/app/build/outputs/apk/release/*.apk
+            super-admin/android/app/build/outputs/bundle/release/*.aab
 
   build-super-admin-exe:
     name: Build Super Admin Windows EXE Installer
