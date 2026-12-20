@@ -233,17 +233,17 @@ export default function OrganizationDetailPage() {
         eligible: boolean;
       }>(`/admin/organizations/${id}/deletion-preview`);
       const dependencyText = Object.entries(preview.dependencies)
+        .filter(([, count]) => count > 0)
         .map(([key, count]) => `${key}: ${count}`)
-        .join("\n");
-      if (!preview.eligible) {
-        setActionError(`Permanent deletion is blocked.\n${dependencyText}`);
-        return;
-      }
-      const confirmation = window.prompt(`Type "${preview.organization.name}" to permanently delete this organization.`);
+        .join(", ");
+      const promptMessage = preview.eligible
+        ? `Type "${preview.organization.name}" to permanently delete this organization.`
+        : `This gym has retained records (${dependencyText}). Type "${preview.organization.name}" to permanently delete this organization and all its data.`;
+      const confirmation = window.prompt(promptMessage);
       if (confirmation !== preview.organization.name) return;
       await adminRequest(`/admin/organizations/${id}`, {
         method: "DELETE",
-        body: { confirmName: confirmation },
+        body: { confirmName: confirmation, force: !preview.eligible },
       });
       window.location.assign("/organizations");
     } catch (requestError) {

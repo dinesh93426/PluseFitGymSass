@@ -448,7 +448,7 @@ export async function getCustomerDeletionPreview(organizationId: string) {
 export async function permanentlyDeleteCustomer(
   admin: PlatformAdminContext,
   organizationId: string,
-  input: { confirmName: string },
+  input: { confirmName: string; force?: boolean },
   meta: RequestMeta
 ) {
   return prisma.$transaction(async (tx) => {
@@ -490,7 +490,7 @@ export async function permanentlyDeleteCustomer(
       creditTransactions: creditTransactionCount,
       auditLogs: auditLogCount,
     };
-    if (Object.values(dependencyCounts).some((count) => count > 0)) {
+    if (Object.values(dependencyCounts).some((count) => count > 0) && !input.force) {
       throw new AppError(
         "Permanent deletion is blocked by retained dependencies",
         409

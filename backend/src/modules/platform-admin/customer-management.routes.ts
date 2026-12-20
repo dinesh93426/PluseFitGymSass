@@ -246,7 +246,10 @@ router.delete(
   requirePlatformAdminPermission("organizations.manage"),
   validateRequest({
     params: idParams,
-    body: z.object({ confirmName: z.string().trim().min(2).max(160) }),
+    body: z.object({
+      confirmName: z.string().trim().min(2).max(160),
+      force: z.boolean().optional(),
+    }),
   }),
   async (req, res, next) => {
     try {

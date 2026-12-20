@@ -166,7 +166,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       <div className="flex min-h-screen min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-[74px] items-center justify-between border-b border-[#E4EAE5] bg-white/95 px-4 backdrop-blur md:px-8">
+        <header className="sticky top-0 z-20 flex min-h-[74px] items-center justify-between border-b border-[#E4EAE5] bg-white/95 px-4 pt-[env(safe-area-inset-top)] backdrop-blur md:px-8">
           <div className="flex items-center gap-3">
             <button
               type="button"

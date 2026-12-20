@@ -17,8 +17,9 @@ export function NativeRuntimeBridge() {
 
     (async () => {
       try {
+        await StatusBar.setOverlaysWebView({ overlay: false });
         await StatusBar.setBackgroundColor({ color: "#075B55" });
-        await StatusBar.setStyle({ style: Style.Light });
+        await StatusBar.setStyle({ style: Style.Dark });
       } catch {
         // Ignore if status bar plugin is unavailable
       }

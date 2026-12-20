@@ -89,7 +89,7 @@ export function TopNav() {
                     : { title: "Workspace", group: "PulseFit OS" });
 
   return (
-    <header className="app-top-nav sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-[#064943] bg-[#075B55] px-4 text-white lg:px-6">
+    <header className="app-top-nav sticky top-0 z-30 flex min-h-14 items-center justify-between gap-2 border-b border-[#064943] bg-[#075B55] px-3 pt-[env(safe-area-inset-top)] text-white sm:gap-3 sm:px-4 lg:px-6">
       {/* Left: Mobile Trigger + Breadcrumb */}
       <div className="flex items-center gap-3 min-w-0">
         <button
