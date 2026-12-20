@@ -19,6 +19,7 @@ on:
       - "super-admin/capacitor-shell/**"
       - "super-admin/android/**"
       - "super-admin/src-tauri/**"
+      - "backend/.env.example"
       - ".github/workflows/build-native-apps.yml"
 
 jobs:
