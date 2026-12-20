@@ -202,7 +202,7 @@ export default function SubscriptionsPage() {
       return;
     }
     const targetLabel = selectedSubscription?.organization.name ?? organizationId;
-    if (!window.confirm(`Send "${reminderSubject || "Email"}" via Brevo to ${targetLabel}?`)) return;
+    if (!window.confirm(`Send "${reminderSubject || "Email"}" to ${targetLabel}?`)) return;
     setSendingReminder(true);
     setError("");
     setNotice("");
@@ -219,11 +219,11 @@ export default function SubscriptionsPage() {
         }
       );
       setNotice(
-        `Email sent via Brevo to ${res.recipientEmail}${res.attachedQr ? " (with checkout QR code)" : ""}.`,
+        `Email sent to ${res.recipientEmail}${res.attachedQr ? " (with checkout QR code)" : ""}.`,
       );
       setReminderNote("");
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Could not send email via Brevo.");
+      setError(requestError instanceof Error ? requestError.message : "Could not send email.");
     } finally {
       setSendingReminder(false);
     }
@@ -256,7 +256,7 @@ export default function SubscriptionsPage() {
         </Panel>
 
         {canManageSubscriptions && <div className="space-y-5">
-          <Panel title="Email gym owners (Brevo)" description="Select an unpaid or active gym user, pick a renewal or offer template, and send directly via Brevo.">
+          <Panel title="Email gym owners" description="Select an unpaid or active gym user, pick a renewal or offer template, and send via Gmail SMTP.">
             <form onSubmit={(event) => void sendPaymentReminder(event)} className="space-y-4 p-5">
               <Field label="Select gym user">
                 <SelectInput
@@ -320,7 +320,7 @@ export default function SubscriptionsPage() {
                 />
               </Field>
               <PrimaryButton type="submit" disabled={sendingReminder || !organizationId || !reminderNote.trim()}>
-                {sendingReminder ? "Sending via Brevo…" : "Send email via Brevo"}
+                {sendingReminder ? "Sending email…" : "Send email"}
               </PrimaryButton>
             </form>
           </Panel>

@@ -1,77 +1,92 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import nodemailer from "nodemailer";
 import { env } from "../src/config/env";
-import { sendWithResend } from "../src/services/email.service";
+import { sendWithGmailSmtp } from "../src/services/email.service";
 
-test("Resend email requests use the configured sender and API key", async () => {
-  const originalFetch = globalThis.fetch;
-  const originalApiKey = env.RESEND_API_KEY;
+test("Gmail SMTP requests use the configured sender and credentials", async () => {
+  const originalCreateTransport = nodemailer.createTransport;
+  const originalUser = env.SMTP_USER;
+  const originalPass = env.SMTP_PASS;
   const originalFrom = env.EMAIL_FROM;
-  env.RESEND_API_KEY = "re_test_api_key";
-  env.EMAIL_FROM = "FitBoat <sender@example.com>";
+  env.SMTP_USER = "sender@gmail.com";
+  env.SMTP_PASS = "abcd efgh ijkl mnop";
+  env.EMAIL_FROM = "VYQORA <sender@gmail.com>";
 
-  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
-    assert.equal(String(input), "https://api.resend.com/emails");
-    assert.equal(init?.method, "POST");
-    assert.equal(
-      (init?.headers as Record<string, string>).Authorization,
-      "Bearer re_test_api_key"
-    );
-    assert.deepEqual(JSON.parse(String(init?.body)), {
-      from: "FitBoat <sender@example.com>",
-      to: "member@example.com",
-      subject: "Welcome",
-      text: "Welcome to FitBoat",
-      html: "<p>Welcome to FitBoat</p>",
-    });
-    return new Response(JSON.stringify({ id: "resend_message_123" }), {
-      status: 200,
-      headers: { "Content-Type": "application/json" },
-    });
-  }) as typeof fetch;
+  let capturedOptions: Record<string, unknown> | undefined;
+  let capturedMail: Record<string, unknown> | undefined;
+
+  (nodemailer as unknown as { createTransport: unknown }).createTransport = (
+    options: Record<string, unknown>
+  ) => {
+    capturedOptions = options;
+    return {
+      sendMail: async (mail: Record<string, unknown>) => {
+        capturedMail = mail;
+        return { messageId: "smtp_message_123" };
+      },
+    };
+  };
 
   try {
     assert.equal(
-      await sendWithResend({
+      await sendWithGmailSmtp({
         to: "member@example.com",
         subject: "Welcome",
-        text: "Welcome to FitBoat",
-        html: "<p>Welcome to FitBoat</p>",
+        text: "Welcome to VYQORA",
+        html: "<p>Welcome to VYQORA</p>",
       }),
-      "resend_message_123"
+      "smtp_message_123"
     );
+    assert.deepEqual(capturedOptions, {
+      host: env.SMTP_HOST,
+      port: env.SMTP_PORT,
+      secure: env.SMTP_PORT === 465,
+      auth: { user: "sender@gmail.com", pass: "abcdefghijklmnop" },
+    });
+    assert.deepEqual(capturedMail, {
+      from: "VYQORA <sender@gmail.com>",
+      to: "member@example.com",
+      subject: "Welcome",
+      text: "Welcome to VYQORA",
+      html: "<p>Welcome to VYQORA</p>",
+    });
   } finally {
-    globalThis.fetch = originalFetch;
-    env.RESEND_API_KEY = originalApiKey;
+    (nodemailer as unknown as { createTransport: unknown }).createTransport =
+      originalCreateTransport;
+    env.SMTP_USER = originalUser;
+    env.SMTP_PASS = originalPass;
     env.EMAIL_FROM = originalFrom;
   }
 });
 
-test("Resend API failures are surfaced to the caller", async () => {
-  const originalFetch = globalThis.fetch;
-  const originalApiKey = env.RESEND_API_KEY;
-  const originalFrom = env.EMAIL_FROM;
-  env.RESEND_API_KEY = "re_test_api_key";
-  env.EMAIL_FROM = "FitBoat <sender@example.com>";
-  globalThis.fetch = (async () =>
-    new Response(JSON.stringify({ message: "Invalid sender domain" }), {
-      status: 422,
-      headers: { "Content-Type": "application/json" },
-    })) as typeof fetch;
+test("Gmail SMTP failures are surfaced to the caller", async () => {
+  const originalCreateTransport = nodemailer.createTransport;
+  const originalUser = env.SMTP_USER;
+  const originalPass = env.SMTP_PASS;
+  env.SMTP_USER = "sender@gmail.com";
+  env.SMTP_PASS = "bad-pass";
+
+  (nodemailer as unknown as { createTransport: unknown }).createTransport = () => ({
+    sendMail: async () => {
+      throw new Error("Invalid login: 535-5.7.8 Username and Password not accepted");
+    },
+  });
 
   try {
     await assert.rejects(
       () =>
-        sendWithResend({
+        sendWithGmailSmtp({
           to: "member@example.com",
           subject: "Welcome",
           html: "<p>Welcome</p>",
         }),
-      /Invalid sender domain/
+      /Invalid login/
     );
   } finally {
-    globalThis.fetch = originalFetch;
-    env.RESEND_API_KEY = originalApiKey;
-    env.EMAIL_FROM = originalFrom;
+    (nodemailer as unknown as { createTransport: unknown }).createTransport =
+      originalCreateTransport;
+    env.SMTP_USER = originalUser;
+    env.SMTP_PASS = originalPass;
   }
 });

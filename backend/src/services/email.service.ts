@@ -1,3 +1,4 @@
+import nodemailer from "nodemailer";
 import { prisma } from "../config/database";
 import { env } from "../config/env";
 import { logger } from "../utils/logger";
@@ -50,102 +51,47 @@ export interface EmailService {
   }): Promise<{ delivered: boolean; messageId?: string; error?: string }>;
 }
 
-function parseSenderAddress(rawFrom: string): { name?: string; email: string } {
-  const match = rawFrom.trim().match(/^(.+?)\s*<([^>]+)>$/);
-  if (match?.[1] && match[2]) {
-    return { name: match[1].replace(/^"|"$/g, "").trim(), email: match[2].trim() };
-  }
-  return { email: rawFrom.trim() };
-}
-
-export async function sendWithBrevo(params: {
+export async function sendWithGmailSmtp(params: {
   to: string;
   subject: string;
   html: string;
   text?: string;
   attachments?: EmailAttachment[];
 }): Promise<string> {
-  if (!env.BREVO_API_KEY || !env.EMAIL_FROM) {
-    throw new Error("Brevo is not configured");
+  if (!env.SMTP_USER || !env.SMTP_PASS) {
+    throw new Error("Gmail SMTP is not configured (set SMTP_USER and SMTP_PASS)");
   }
 
-  const sender = parseSenderAddress(env.EMAIL_FROM);
-  const response = await fetch("https://api.brevo.com/v3/smtp/email", {
-    method: "POST",
-    headers: {
-      "api-key": env.BREVO_API_KEY,
-      "Content-Type": "application/json",
-      Accept: "application/json",
+  const transporter = nodemailer.createTransport({
+    host: env.SMTP_HOST || "smtp.gmail.com",
+    port: env.SMTP_PORT || 465,
+    secure: (env.SMTP_PORT || 465) === 465,
+    auth: {
+      user: env.SMTP_USER.trim(),
+      pass: env.SMTP_PASS.replace(/\s+/g, ""),
     },
-    body: JSON.stringify({
-      sender,
-      to: [{ email: params.to }],
-      subject: params.subject,
-      htmlContent: params.html,
-      ...(params.text !== undefined ? { textContent: params.text } : {}),
-      ...(params.attachments?.length
-        ? {
-            attachment: params.attachments.map((attachment) => ({
-              name: attachment.filename,
-              content: attachment.content,
-            })),
-          }
-        : {}),
-    }),
   });
-  const result = (await response.json().catch(() => ({}))) as {
-    messageId?: string;
-    message?: string;
-  };
-  if (!response.ok || !result.messageId) {
-    throw new Error(result.message ?? `Brevo API request failed with status ${response.status}`);
-  }
-  return result.messageId;
-}
 
-export async function sendWithResend(params: {
-  to: string;
-  subject: string;
-  html: string;
-  text?: string;
-  attachments?: EmailAttachment[];
-}): Promise<string> {
-  if (!env.RESEND_API_KEY || !env.EMAIL_FROM) {
-    throw new Error("Resend is not configured");
-  }
-
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${env.RESEND_API_KEY}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      from: env.EMAIL_FROM,
-      to: params.to,
-      subject: params.subject,
-      ...(params.text !== undefined ? { text: params.text } : {}),
-      html: params.html,
-      ...(params.attachments?.length
-        ? {
-            attachments: params.attachments.map((attachment) => ({
-              filename: attachment.filename,
-              content: attachment.content,
-              content_type: attachment.contentType,
-              ...(attachment.contentId ? { content_id: attachment.contentId } : {}),
-            })),
-          }
-        : {}),
-    }),
+  const fromAddress = env.EMAIL_FROM.trim() || `VYQORA <${env.SMTP_USER.trim()}>`;
+  const info = await transporter.sendMail({
+    from: fromAddress,
+    to: params.to,
+    subject: params.subject,
+    html: params.html,
+    ...(params.text !== undefined ? { text: params.text } : {}),
+    ...(params.attachments?.length
+      ? {
+          attachments: params.attachments.map((attachment) => ({
+            filename: attachment.filename,
+            content: Buffer.from(attachment.content, "base64"),
+            contentType: attachment.contentType,
+            ...(attachment.contentId ? { cid: attachment.contentId } : {}),
+          })),
+        }
+      : {}),
   });
-  const result = (await response.json().catch(() => ({}))) as {
-    id?: string;
-    message?: string;
-  };
-  if (!response.ok || !result.id) {
-    throw new Error(result.message ?? `Resend API request failed with status ${response.status}`);
-  }
-  return result.id;
+
+  return info.messageId || `smtp-${Date.now()}`;
 }
 
 const testOutbox: OutboundEmail[] = [];
@@ -161,12 +107,10 @@ export function clearTestEmailOutbox() {
 }
 
 class ConfiguredEmailService implements EmailService {
-  private readonly brevoConfigured = Boolean(env.BREVO_API_KEY && env.EMAIL_FROM);
-  private readonly resendConfigured = Boolean(env.RESEND_API_KEY && env.EMAIL_FROM);
-  private readonly emailConfigured = this.brevoConfigured || this.resendConfigured;
+  private readonly smtpConfigured = Boolean(env.SMTP_USER && env.SMTP_PASS);
 
   isConfigured(): boolean {
-    return this.emailConfigured;
+    return this.smtpConfigured;
   }
 
   async sendTransactionalEmail(params: {
@@ -189,8 +133,8 @@ class ConfiguredEmailService implements EmailService {
       return { delivered: true, messageId: "test-outbox" };
     }
 
-    if (!this.emailConfigured) {
-      logger.warn("Email skipped because Brevo/Resend is not configured", { kind: params.kind });
+    if (!this.smtpConfigured) {
+      logger.warn("Email skipped because Gmail SMTP is not configured", { kind: params.kind });
       await prisma.emailDeliveryLog
         .create({
           data: {
@@ -199,17 +143,15 @@ class ConfiguredEmailService implements EmailService {
             kind: params.kind,
             subject: params.subject,
             status: "FAILED",
-            errorMessage: "Brevo not configured (set BREVO_API_KEY and EMAIL_FROM)",
+            errorMessage: "Gmail SMTP not configured (set SMTP_USER and SMTP_PASS)",
           },
         })
         .catch(() => undefined);
-      return { delivered: false, error: "Brevo is not configured (set BREVO_API_KEY and EMAIL_FROM)" };
+      return { delivered: false, error: "Gmail SMTP is not configured (set SMTP_USER and SMTP_PASS)" };
     }
 
     try {
-      const messageId = this.brevoConfigured
-        ? await sendWithBrevo(params)
-        : await sendWithResend(params);
+      const messageId = await sendWithGmailSmtp(params);
 
       await prisma.emailDeliveryLog
         .create({
@@ -226,20 +168,16 @@ class ConfiguredEmailService implements EmailService {
         .catch(() => undefined);
 
       logger.info("Transactional email sent", {
-        provider: this.brevoConfigured ? "brevo" : "resend",
+        provider: "gmail_smtp",
         kind: params.kind,
         messageId,
       });
       return { delivered: true, messageId };
     } catch (err) {
-      const providerError = err instanceof Error ? err.message : "Email send failed";
-      let errorMessage = providerError;
-      if (env.BREVO_API_KEY) {
-        errorMessage = errorMessage.split(env.BREVO_API_KEY).join("[REDACTED]");
-      }
-      if (env.RESEND_API_KEY) {
-        errorMessage = errorMessage.split(env.RESEND_API_KEY).join("[REDACTED]");
-      }
+      const providerError = err instanceof Error ? err.message : "Gmail SMTP send failed";
+      const errorMessage = env.SMTP_PASS
+        ? providerError.split(env.SMTP_PASS).join("[REDACTED]")
+        : providerError;
       logger.error("Transactional email failed", { kind: params.kind, error: errorMessage });
       await prisma.emailDeliveryLog
         .create({

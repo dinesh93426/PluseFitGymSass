@@ -847,7 +847,7 @@ export async function sendSubscriptionPaymentReminder(
     ...(attachments.length ? { attachments } : {}),
   });
   if (!result.delivered) {
-    throw new AppError(result.error ?? "Email could not be delivered via Brevo", 502);
+    throw new AppError(result.error ?? "Email could not be delivered via Gmail SMTP", 502);
   }
 
   await prisma.$transaction((tx) =>

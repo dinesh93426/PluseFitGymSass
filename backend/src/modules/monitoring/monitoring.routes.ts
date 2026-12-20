@@ -115,8 +115,8 @@ router.get(
         },
         email: {
           configured: emailService.isConfigured(),
-          provider: env.BREVO_API_KEY ? "brevo" : "resend",
-          emailFrom: env.EMAIL_FROM,
+          provider: "gmail_smtp",
+          emailFrom: env.EMAIL_FROM || env.SMTP_USER,
           sent24h: emailSent24h,
           failed24h: emailFailed24h,
         },
