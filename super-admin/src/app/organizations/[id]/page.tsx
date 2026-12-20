@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { MessageCircle } from "lucide-react";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { adminRequest } from "@/lib/api";
 import { useAdminAuth } from "@/auth/admin-auth-provider";
@@ -253,6 +254,39 @@ export default function OrganizationDetailPage() {
     }
   };
 
+  const sendRenewalWhatsApp = () => {
+    if (!detail) return;
+    setActionError("");
+    const rawPhone =
+      detail.organization.phone ||
+      detail.organization.alternatePhone ||
+      detail.staffAccounts.find((s) => s.phone)?.phone ||
+      "";
+    const digitsOnly = rawPhone.replace(/\D/g, "");
+    const normalized = digitsOnly.length === 10 ? `91${digitsOnly}` : digitsOnly;
+    if (normalized.length < 10) {
+      setActionError("No valid phone number is configured for this gym owner.");
+      return;
+    }
+
+    const planName = detail.subscription?.subscriptionPlan.name ?? "VYQORA Plan";
+    const renewalDate = formatDate(detail.subscription?.nextBillingAt ?? detail.subscription?.trialEnd);
+    const message = [
+      `Hello ${detail.organization.name},`,
+      "",
+      `This is a renewal reminder for your VYQORA (${planName}) subscription.`,
+      detail.subscription ? `Status: ${detail.subscription.status} (${detail.subscription.cycle})` : null,
+      renewalDate !== "—" ? `Renewal / Trial End Date: ${renewalDate}` : null,
+      "",
+      "Please complete your renewal to continue using VYQORA without interruption.",
+    ]
+      .filter((line): line is string => line !== null)
+      .join("\n");
+
+    const url = `https://wa.me/${normalized}?text=${encodeURIComponent(message)}`;
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
+
   if (loading) return <div className="py-12 text-sm text-[#718587]">Loading organization details…</div>;
   if (error || !detail) return <ErrorState message={error || "Organization not found."} onRetry={() => void load()} />;
   const { organization, subscription, credits } = detail;
@@ -264,6 +298,10 @@ export default function OrganizationDetailPage() {
         description={`Organization profile · registered ${formatDate(organization.createdAt)}`}
         action={canManageOrganization ? (
           <div className="flex flex-wrap justify-end gap-2">
+            <PrimaryButton onClick={sendRenewalWhatsApp}>
+              <MessageCircle className="h-4 w-4" />
+              Send renewal message
+            </PrimaryButton>
             <SecondaryButton onClick={() => void sendPasswordReset()}>Send reset link</SecondaryButton>
             <SecondaryButton onClick={() => void setTemporaryPassword()}>Set temporary password</SecondaryButton>
             {organization.status === "SUSPENDED"
@@ -342,7 +380,17 @@ export default function OrganizationDetailPage() {
                 <div className="flex items-center justify-between"><span className="text-[#829394]">Started</span><strong>{formatDate(subscription.startedAt)}</strong></div>
                 <div className="flex items-center justify-between"><span className="text-[#829394]">Next renewal</span><strong>{formatDate(subscription.nextBillingAt)}</strong></div>
                 <div className="flex items-center justify-between"><span className="text-[#829394]">Trial end</span><strong>{formatDate(subscription.trialEnd)}</strong></div>
-                <Link href={`/subscriptions?organizationId=${organization.id}`} className="inline-flex rounded-xl border px-3 py-2 font-semibold text-[#087c78] hover:bg-[#f4faf8]">Manage subscription</Link>
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <Link href={`/subscriptions?organizationId=${organization.id}`} className="inline-flex min-h-10 items-center rounded-xl border border-[#E4EAE5] px-3 py-2 font-semibold text-[#075B55] hover:bg-[#F4F5E9]">Manage subscription</Link>
+                  <button
+                    type="button"
+                    onClick={sendRenewalWhatsApp}
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[#075B55] px-3 py-2 font-semibold text-white transition hover:bg-[#064943]"
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" />
+                    Send renewal message
+                  </button>
+                </div>
               </div>
             ) : <div className="p-5 text-xs text-[#829394]">No subscription record.</div>}
           </Panel>
