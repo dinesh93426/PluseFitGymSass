@@ -14,6 +14,7 @@ import {
   verifyMemberPortalRefreshToken,
 } from "../../utils/crypto";
 import { logger } from "../../utils/logger";
+import { decryptSecret, encryptSecret } from "../../utils/encryption";
 import { generateNextDocumentNumber } from "../billing/sequence.service";
 import { MemberPortalAuthContext } from "./member-portal.auth";
 import {
@@ -104,6 +105,7 @@ export async function getBranchPortalQr(auth: AuthenticatedContext, branchId: st
       name: true,
       code: true,
       organizationId: true,
+      organization: { select: { name: true } },
       _count: { select: { members: { where: { deletedAt: null } } } },
     },
   });
@@ -114,6 +116,7 @@ export async function getBranchPortalQr(auth: AuthenticatedContext, branchId: st
     select: {
       id: true,
       tokenHint: true,
+      encryptedToken: true,
       qrVersion: true,
       isActive: true,
       lastScannedAt: true,
@@ -123,6 +126,19 @@ export async function getBranchPortalQr(auth: AuthenticatedContext, branchId: st
       updatedAt: true,
     },
   });
+
+  let portalUrl: string | null = null;
+  let qrDataUrl: string | null = null;
+  if (qr && qr.isActive && qr.encryptedToken) {
+    try {
+      const rawToken = decryptSecret(qr.encryptedToken);
+      portalUrl = buildPortalQrUrl(rawToken);
+      qrDataUrl = await generateQrDataUrl(portalUrl);
+    } catch {
+      portalUrl = null;
+      qrDataUrl = null;
+    }
+  }
 
   const portalActiveMembers = await prisma.member.count({
     where: {
@@ -138,10 +154,25 @@ export async function getBranchPortalQr(auth: AuthenticatedContext, branchId: st
       id: branch.id,
       name: branch.name,
       code: branch.code,
+      gymName: branch.organization.name,
       totalMembers: branch._count.members,
       portalActiveMembers,
     },
-    qr,
+    qr: qr
+      ? {
+          id: qr.id,
+          tokenHint: qr.tokenHint,
+          qrVersion: qr.qrVersion,
+          isActive: qr.isActive,
+          lastScannedAt: qr.lastScannedAt,
+          scanCount: qr.scanCount,
+          revokedAt: qr.revokedAt,
+          createdAt: qr.createdAt,
+          updatedAt: qr.updatedAt,
+          portalUrl,
+          qrDataUrl,
+        }
+      : null,
   };
 }
 
@@ -172,6 +203,7 @@ export async function generateOrRegenerateBranchPortalQr(
   // Opaque 256-bit cryptographically random token — zero internal DB IDs exposed
   const rawToken = generateOpaqueToken(24);
   const tokenHash = hashToken(rawToken);
+  const encryptedToken = encryptSecret(rawToken);
   const tokenHint = rawToken.slice(-6).toUpperCase();
   const nextVersion = existing ? existing.qrVersion + 1 : 1;
 
@@ -182,6 +214,7 @@ export async function generateOrRegenerateBranchPortalQr(
         organizationId: auth.organizationId,
         branchId: branch.id,
         tokenHash,
+        encryptedToken,
         tokenHint,
         qrVersion: nextVersion,
         isActive: true,
@@ -190,6 +223,7 @@ export async function generateOrRegenerateBranchPortalQr(
       },
       update: {
         tokenHash,
+        encryptedToken,
         tokenHint,
         qrVersion: nextVersion,
         isActive: true,

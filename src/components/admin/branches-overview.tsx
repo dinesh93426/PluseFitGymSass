@@ -21,6 +21,7 @@ import {
   Pencil,
   Plus,
   Power,
+  QrCode,
   UserPlus,
   Users,
 } from "lucide-react";
@@ -409,13 +410,22 @@ export function BranchesOverview() {
                     </Button>
                   )}
                 </div>
-                <Link
-                  href={`/settings/branches/${branch.id}`}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[#202C2B] px-3 text-xs font-medium text-white hover:bg-[#064943]"
-                >
-                  Branch Details
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link
+                    href={`/settings/branches/${branch.id}?tab=portal-qr`}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#075B55] bg-[#E8F3EF] px-3 text-xs font-semibold text-[#075B55] hover:bg-[#DCECE5]"
+                  >
+                    <QrCode className="h-3.5 w-3.5" />
+                    Member Portal QR
+                  </Link>
+                  <Link
+                    href={`/settings/branches/${branch.id}`}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[#202C2B] px-3 text-xs font-medium text-white hover:bg-[#064943]"
+                  >
+                    Branch Details
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
               </div>
             </Card>
           );

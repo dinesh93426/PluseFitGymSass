@@ -2,7 +2,7 @@
 
 import React, { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import {
   Bar,
   BarChart,
@@ -40,7 +40,9 @@ import { formatDate, formatINR } from "@/lib/format";
 
 function BranchDetailInner() {
   const params = useParams<{ id: string }>();
+  const searchParams = useSearchParams();
   const branchId = params?.id ?? "";
+  const initialTab = searchParams?.get("tab") || "overview";
 
   const [branchResult, setBranchResult] = useState<{
     id: string;
@@ -203,7 +205,7 @@ function BranchDetailInner() {
         <KpiCard title="Branch Expenses" value={formatINR(branchData.expTotal)} subtitle={`${branchData.brStaff.length} assigned staff`} icon={Receipt} />
       </div>
 
-      <Tabs defaultValue="overview" className="space-y-4">
+      <Tabs defaultValue={initialTab} className="space-y-4">
         <TabsList className="flex flex-wrap h-auto gap-1 bg-white border border-[#E4EAE5] p-1">
           <TabsTrigger value="overview">Revenue & Expenses</TabsTrigger>
           <TabsTrigger value="members">Memberships ({branchData.brMembers.length})</TabsTrigger>

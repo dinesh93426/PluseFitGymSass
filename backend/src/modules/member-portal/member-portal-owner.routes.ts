@@ -3,6 +3,7 @@ import { Router } from "express";
 import { z } from "zod";
 import {
   authenticate,
+  requireAnyPermission,
   requireBranchAccess,
   requireOrganization,
   requirePermission,
@@ -40,7 +41,7 @@ router.get(
 
 router.post(
   "/branches/:branchId/qr/generate",
-  requirePermission("branches.manage"),
+  requireAnyPermission("branches.manage", "branches.view"),
   validateRequest({ params: z.object({ branchId: z.string().uuid() }) }),
   requireBranchAccess("branchId"),
   async (req, res, next) => {
@@ -59,7 +60,7 @@ router.post(
 
 router.post(
   "/branches/:branchId/qr/regenerate",
-  requirePermission("branches.manage"),
+  requireAnyPermission("branches.manage", "branches.view"),
   validateRequest({ params: z.object({ branchId: z.string().uuid() }) }),
   requireBranchAccess("branchId"),
   async (req, res, next) => {

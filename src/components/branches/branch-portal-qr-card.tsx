@@ -18,7 +18,7 @@ export function BranchPortalQrCard({
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<{
-    branch: { totalMembers: number; portalActiveMembers: number };
+    branch: { name: string; gymName?: string; totalMembers: number; portalActiveMembers: number };
     qr: {
       tokenHint: string;
       qrVersion: number;
@@ -26,6 +26,8 @@ export function BranchPortalQrCard({
       scanCount: number;
       lastScannedAt: string | null;
       updatedAt: string;
+      portalUrl?: string | null;
+      qrDataUrl?: string | null;
     } | null;
   } | null>(null);
   const [generatedQr, setGeneratedQr] = useState<{
@@ -42,6 +44,16 @@ export function BranchPortalQrCard({
     try {
       const data = await memberPortalService.getBranchQrStatus(branchId);
       setStatus(data);
+      if (data.qr?.isActive && data.qr.qrDataUrl && data.qr.portalUrl) {
+        setGeneratedQr({
+          qrDataUrl: data.qr.qrDataUrl,
+          portalUrl: data.qr.portalUrl,
+          qrVersion: data.qr.qrVersion,
+          tokenHint: data.qr.tokenHint,
+          gymName: data.branch.gymName ?? "FitBoat Gym",
+          branchName: data.branch.name,
+        });
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to load Member Portal QR status");
     } finally {

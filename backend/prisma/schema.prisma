@@ -3556,6 +3556,7 @@ model BranchPortalQr {
   organizationId    String    @db.Uuid
   branchId          String    @unique @db.Uuid
   tokenHash         String    @unique
+  encryptedToken    String?
   tokenHint         String
   qrVersion         Int       @default(1)
   isActive          Boolean   @default(true)

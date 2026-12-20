@@ -320,6 +320,7 @@ export const memberPortalService = {
         id: string;
         name: string;
         code: string;
+        gymName?: string;
         totalMembers: number;
         portalActiveMembers: number;
       };
@@ -332,6 +333,8 @@ export const memberPortalService = {
         scanCount: number;
         revokedAt: string | null;
         updatedAt: string;
+        portalUrl?: string | null;
+        qrDataUrl?: string | null;
       } | null;
     }>(API_ENDPOINTS.MEMBER_PORTAL_ADMIN.BRANCH_QR(branchId));
     return res.data;
