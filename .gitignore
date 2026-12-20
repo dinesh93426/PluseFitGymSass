@@ -40,6 +40,11 @@ yarn-error.log*
 /android/keystore.properties
 /android/*.keystore
 /src-tauri/target/
+/super-admin/android/app/build/
+/super-admin/android/.gradle/
+/super-admin/android/keystore.properties
+/super-admin/android/*.keystore
+/super-admin/src-tauri/target/
 
 # env files (can opt-in for committing if needed)
 .env*
