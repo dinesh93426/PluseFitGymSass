@@ -79,7 +79,9 @@ const subscriptionActionSchema = z.object({
   reason: z.string().trim().min(5).max(500),
 });
 const paymentReminderSchema = z.object({
-  note: z.string().trim().min(1).max(1000),
+  note: z.string().trim().min(1).max(2000),
+  subject: z.string().trim().min(2).max(160).optional(),
+  templateType: z.enum(["PAYMENT_REMINDER", "RENEWAL", "OFFER", "TRIAL_ENDING", "CUSTOM"]).optional(),
 });
 const planSchema = z.object({
   code: z.string().trim().toUpperCase().regex(/^[A-Z0-9_-]{2,40}$/),
@@ -512,7 +514,11 @@ router.post(
         await adminService.sendSubscriptionPaymentReminder(
           req.platformAdmin!,
           String(req.params.organizationId),
-          req.body.note,
+          {
+            note: req.body.note,
+            subject: req.body.subject,
+            templateType: req.body.templateType,
+          },
           requestMeta(req)
         )
       );

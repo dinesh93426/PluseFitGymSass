@@ -48,6 +48,54 @@ interface SubscriptionsResponse {
   pagination: { page: number; totalPages: number; total: number };
 }
 
+type EmailTemplateKey = "PAYMENT_REMINDER" | "RENEWAL" | "TRIAL_ENDING" | "OFFER" | "CUSTOM";
+
+const EMAIL_TEMPLATES: Array<{ key: EmailTemplateKey; label: string }> = [
+  { key: "PAYMENT_REMINDER", label: "Unpaid Bill / Payment Reminder" },
+  { key: "RENEWAL", label: "Subscription Renewal Reminder" },
+  { key: "TRIAL_ENDING", label: "Trial Ending — Upgrade Reminder" },
+  { key: "OFFER", label: "Special Offer / Annual Discount" },
+  { key: "CUSTOM", label: "Custom Email" },
+];
+
+function buildTemplateContent(
+  template: EmailTemplateKey,
+  subscription: SubscriptionRow | undefined,
+): { subject: string; note: string } {
+  const gymName = subscription?.organization.name ?? "your gym";
+  const planName = subscription?.subscriptionPlan.name ?? "Starter";
+  const cycle = subscription?.cycle.toLowerCase() ?? "monthly";
+  const nextDate = formatDate(subscription?.nextBillingAt ?? subscription?.currentPeriodEnd);
+
+  switch (template) {
+    case "PAYMENT_REMINDER":
+      return {
+        subject: `Payment reminder: ${gymName} VYQORA subscription`,
+        note: `Your ${planName} (${cycle}) subscription payment is currently pending.${nextDate !== "—" ? ` Due date: ${nextDate}.` : ""}\n\nPlease complete your payment at your earliest convenience to avoid any interruption to your gym portal, member check-ins, and WhatsApp automation.`,
+      };
+    case "RENEWAL":
+      return {
+        subject: `Renewal reminder for ${gymName} — VYQORA ${planName}`,
+        note: `Your VYQORA ${planName} (${cycle}) subscription is due for renewal${nextDate !== "—" ? ` on ${nextDate}` : ""}.\n\nRenew now to keep your gym operations, member portal QR codes, and automated reminders running smoothly.`,
+      };
+    case "TRIAL_ENDING":
+      return {
+        subject: `Your VYQORA trial is ending soon — ${gymName}`,
+        note: `We hope you're enjoying VYQORA! Your trial for ${gymName} (${planName}) is ending${nextDate !== "—" ? ` on ${nextDate}` : " soon"}.\n\nUpgrade to an active plan today so your staff and members continue with zero downtime.`,
+      };
+    case "OFFER":
+      return {
+        subject: `Exclusive VYQORA offer for ${gymName}`,
+        note: `As a valued VYQORA partner, we are offering a special discount when you upgrade or switch to our Annual ${planName} plan.\n\nReply to this email or contact our team to claim this limited-time offer for ${gymName}!`,
+      };
+    case "CUSTOM":
+      return {
+        subject: `Important update from VYQORA for ${gymName}`,
+        note: "",
+      };
+  }
+}
+
 export default function SubscriptionsPage() {
   const { user } = useAdminAuth();
   const canManageSubscriptions = ["SUPER_ADMIN", "BILLING_ADMIN"].includes(user?.role ?? "");
@@ -61,6 +109,8 @@ export default function SubscriptionsPage() {
   const [cycle, setCycle] = useState("MONTHLY");
   const [days, setDays] = useState("");
   const [reason, setReason] = useState("");
+  const [templateType, setTemplateType] = useState<EmailTemplateKey>("PAYMENT_REMINDER");
+  const [reminderSubject, setReminderSubject] = useState("");
   const [reminderNote, setReminderNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [sendingReminder, setSendingReminder] = useState(false);
@@ -123,21 +173,57 @@ export default function SubscriptionsPage() {
     }
   };
 
+  const selectedSubscription = result?.items.find((item) => item.organizationId === organizationId);
+  const unpaidOrAttentionSubs = (result?.items ?? []).filter((item) => item.status !== "ACTIVE");
+  const activeSubs = (result?.items ?? []).filter((item) => item.status === "ACTIVE");
+
+  const applyTemplate = useCallback(
+    (nextTemplate: EmailTemplateKey, targetOrgId: string) => {
+      const targetSub = result?.items.find((item) => item.organizationId === targetOrgId);
+      const content = buildTemplateContent(nextTemplate, targetSub);
+      setTemplateType(nextTemplate);
+      setReminderSubject(content.subject);
+      setReminderNote(content.note);
+    },
+    [result],
+  );
+
+  const selectOrganization = (nextOrgId: string) => {
+    setOrganizationId(nextOrgId);
+    setError("");
+    setNotice("");
+    applyTemplate(templateType, nextOrgId);
+  };
+
   const sendPaymentReminder = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!window.confirm(`Send an unpaid subscription payment reminder to ${organizationId}?`)) return;
+    if (!organizationId) {
+      setError("Please select a gym owner first.");
+      return;
+    }
+    const targetLabel = selectedSubscription?.organization.name ?? organizationId;
+    if (!window.confirm(`Send "${reminderSubject || "Email"}" via Resend to ${targetLabel}?`)) return;
     setSendingReminder(true);
     setError("");
     setNotice("");
     try {
-      const result = await adminRequest<{ recipientEmail: string }>(
+      const res = await adminRequest<{ recipientEmail: string; attachedQr?: boolean }>(
         `/admin/subscriptions/${organizationId}/payment-reminder`,
-        { method: "POST", body: { note: reminderNote.trim() } }
+        {
+          method: "POST",
+          body: {
+            note: reminderNote.trim(),
+            subject: reminderSubject.trim() || undefined,
+            templateType,
+          },
+        }
       );
-      setNotice(`Payment reminder sent to ${result.recipientEmail} with the checkout QR code.`);
+      setNotice(
+        `Email sent via Resend to ${res.recipientEmail}${res.attachedQr ? " (with checkout QR code)" : ""}.`,
+      );
       setReminderNote("");
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Could not send payment reminder.");
+      setError(requestError instanceof Error ? requestError.message : "Could not send email via Resend.");
     } finally {
       setSendingReminder(false);
     }
@@ -160,7 +246,7 @@ export default function SubscriptionsPage() {
             <DataTable>
               <thead><tr><TableHead>Gym / owner</TableHead><TableHead>Plan</TableHead><TableHead>Cycle</TableHead><TableHead>Subscription</TableHead><TableHead>Next billing</TableHead><TableHead>Account</TableHead></tr></thead>
               <tbody>{result.items.map((subscription) => <tr key={subscription.id}>
-                <TableCell><Link href={`/organizations/${subscription.organizationId}`} className="font-semibold text-[#087c78] hover:underline">{subscription.organization.name}</Link><p className="mt-1 text-[10px] text-[#91a0a0]">{subscription.billingEmail || subscription.organization.email}</p><button type="button" onClick={() => setOrganizationId(subscription.organizationId)} className="mt-1 text-[10px] font-semibold text-[#718587] hover:text-[#087c78]">Select for action</button>{subscription.status === "UNPAID" && <button type="button" onClick={() => { setOrganizationId(subscription.organizationId); setNotice(""); setError(""); }} className="mt-1 block text-[10px] font-semibold text-[#087c78] hover:underline">Select unpaid reminder</button>}</TableCell>
+                <TableCell><Link href={`/organizations/${subscription.organizationId}`} className="font-semibold text-[#075B55] hover:underline">{subscription.organization.name}</Link><p className="mt-1 text-[10px] text-[#84918D]">{subscription.billingEmail || subscription.organization.email}</p><button type="button" onClick={() => selectOrganization(subscription.organizationId)} className="mt-1 text-[10px] font-semibold text-[#075B55] hover:underline">Select for email / action</button></TableCell>
                 <TableCell><p className="font-medium">{subscription.subscriptionPlan.name}</p><p className="mt-1 text-[10px] text-[#91a0a0]">{subscription.cycle === "ANNUAL" ? formatNumber(subscription.subscriptionPlan.annualPriceInr) : formatNumber(subscription.subscriptionPlan.monthlyPriceInr)} INR / {subscription.cycle.toLowerCase()}</p></TableCell>
                 <TableCell>{subscription.cycle}</TableCell><TableCell><StatusBadge value={subscription.status} /></TableCell><TableCell>{formatDate(subscription.nextBillingAt)}</TableCell><TableCell><StatusBadge value={subscription.organization.status} /></TableCell>
               </tr>)}</tbody>
@@ -170,16 +256,91 @@ export default function SubscriptionsPage() {
         </Panel>
 
         {canManageSubscriptions && <div className="space-y-5">
-          <Panel title="Unpaid bill reminder" description="Send a note and QR code linking to the existing secure checkout.">
+          <Panel title="Email gym owners (Resend)" description="Select an unpaid or active gym user, pick a renewal or offer template, and send directly via Resend.">
             <form onSubmit={(event) => void sendPaymentReminder(event)} className="space-y-4 p-5">
-              <Field label="Unpaid organization ID"><TextInput required value={organizationId} onChange={(event) => setOrganizationId(event.target.value)} placeholder="Select an unpaid row above" /></Field>
-              <Field label="Email note"><textarea required minLength={1} maxLength={1000} rows={4} value={reminderNote} onChange={(event) => setReminderNote(event.target.value)} className="w-full rounded-lg border border-[#dce4e3] bg-white px-3 py-2 text-sm text-[#203333] outline-none focus:border-[#087c78] focus:ring-2 focus:ring-[#087c78]/10" placeholder="Write the payment reminder note for the gym owner." /></Field>
-              <PrimaryButton type="submit" disabled={sendingReminder || !reminderNote.trim()}>{sendingReminder ? "Sending…" : "Send payment reminder"}</PrimaryButton>
+              <Field label="Select gym user">
+                <SelectInput
+                  required
+                  className="w-full"
+                  value={organizationId}
+                  onChange={(event) => selectOrganization(event.target.value)}
+                >
+                  <option value="">Choose a gym owner…</option>
+                  {unpaidOrAttentionSubs.length > 0 && (
+                    <optgroup label="Unpaid / Trial / Attention Needed">
+                      {unpaidOrAttentionSubs.map((sub) => (
+                        <option key={sub.id} value={sub.organizationId}>
+                          {sub.organization.name} — {sub.billingEmail || sub.organization.email} ({sub.status})
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  {activeSubs.length > 0 && (
+                    <optgroup label="Active Gyms">
+                      {activeSubs.map((sub) => (
+                        <option key={sub.id} value={sub.organizationId}>
+                          {sub.organization.name} — {sub.billingEmail || sub.organization.email} (ACTIVE)
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                </SelectInput>
+              </Field>
+              <Field label="Email template">
+                <SelectInput
+                  className="w-full"
+                  value={templateType}
+                  onChange={(event) => applyTemplate(event.target.value as EmailTemplateKey, organizationId)}
+                >
+                  {EMAIL_TEMPLATES.map((tpl) => (
+                    <option key={tpl.key} value={tpl.key}>{tpl.label}</option>
+                  ))}
+                </SelectInput>
+              </Field>
+              <Field label="Email subject">
+                <TextInput
+                  required
+                  minLength={2}
+                  maxLength={160}
+                  value={reminderSubject}
+                  onChange={(event) => setReminderSubject(event.target.value)}
+                  placeholder="Enter email subject"
+                />
+              </Field>
+              <Field label="Email message">
+                <textarea
+                  required
+                  minLength={1}
+                  maxLength={2000}
+                  rows={5}
+                  value={reminderNote}
+                  onChange={(event) => setReminderNote(event.target.value)}
+                  className="w-full rounded-xl border border-[#E4EAE5] bg-white px-3.5 py-2.5 text-sm text-[#202C2B] outline-none focus:border-[#075B55] focus:ring-4 focus:ring-[#E8F3EF]"
+                  placeholder="Select a template above or write your renewal/offer message."
+                />
+              </Field>
+              <PrimaryButton type="submit" disabled={sendingReminder || !organizationId || !reminderNote.trim()}>
+                {sendingReminder ? "Sending via Resend…" : "Send email via Resend"}
+              </PrimaryButton>
             </form>
           </Panel>
           <Panel title="Administrative subscription action" description="Only subscription metadata is changed; payments are never marked paid from this panel.">
             <form onSubmit={(event) => void submitAction(event)} className="space-y-4 p-5">
-            <Field label="Organization ID"><TextInput required value={organizationId} onChange={(event) => setOrganizationId(event.target.value)} placeholder="Select a row or paste organization UUID" /></Field>
+            <Field label="Select gym organization">
+              <SelectInput
+                required
+                className="w-full"
+                value={organizationId}
+                onChange={(event) => setOrganizationId(event.target.value)}
+              >
+                <option value="">Choose a gym organization…</option>
+                {(result?.items ?? []).map((sub) => (
+                  <option key={sub.id} value={sub.organizationId}>
+                    {sub.organization.name} ({sub.subscriptionPlan.name} · {sub.status})
+                  </option>
+                ))}
+              </SelectInput>
+            </Field>
             <Field label="Action"><SelectInput className="w-full" value={action} onChange={(event) => setAction(event.target.value)}>
               <option value="CHANGE_PLAN">Change plan / billing cycle</option><option value="EXTEND">Extend subscription period</option><option value="GRANT_TRIAL">Grant trial access</option><option value="SUSPEND">Suspend subscription</option><option value="REACTIVATE">Reactivate subscription</option>
             </SelectInput></Field>

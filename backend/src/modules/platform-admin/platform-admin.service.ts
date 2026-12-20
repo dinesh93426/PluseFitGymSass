@@ -723,9 +723,14 @@ function escapeHtml(value: string) {
 export async function sendSubscriptionPaymentReminder(
   admin: PlatformAdminContext,
   organizationId: string,
-  note: string,
+  input: {
+    note: string;
+    subject?: string;
+    templateType?: "PAYMENT_REMINDER" | "RENEWAL" | "OFFER" | "TRIAL_ENDING" | "CUSTOM";
+  },
   meta: AdminMeta
 ) {
+  const { note, subject, templateType = "PAYMENT_REMINDER" } = input;
   const subscription = await prisma.organizationSubscription.findFirst({
     where: { organizationId },
     orderBy: { createdAt: "desc" },
@@ -740,9 +745,6 @@ export async function sendSubscriptionPaymentReminder(
     },
   });
   if (!subscription) throw new AppError("Organization subscription not found", 404);
-  if (subscription.status !== "UNPAID") {
-    throw new AppError("A payment reminder can only be sent for an unpaid subscription", 409);
-  }
 
   const recipientEmail = subscription.billingEmail?.trim() || subscription.organization.email?.trim();
   if (!recipientEmail) {
@@ -756,66 +758,96 @@ export async function sendSubscriptionPaymentReminder(
       ? (subscription.metadata as Record<string, Prisma.JsonValue>)
       : {};
   const checkoutUrlValue = metadata.checkoutUrl;
-  if (typeof checkoutUrlValue !== "string") {
-    throw new AppError("The unpaid subscription does not have a checkout link", 409);
+
+  let trustedPaymentUrl: string | null = null;
+  if (typeof checkoutUrlValue === "string") {
+    try {
+      const checkoutUrl = new URL(checkoutUrlValue);
+      const hostname = checkoutUrl.hostname.toLowerCase();
+      if (
+        checkoutUrl.protocol === "https:" &&
+        !checkoutUrl.username &&
+        !checkoutUrl.password &&
+        !checkoutUrl.port &&
+        (hostname === "rzp.io" || hostname === "razorpay.com" || hostname.endsWith(".razorpay.com"))
+      ) {
+        trustedPaymentUrl = checkoutUrl.toString();
+      }
+    } catch {
+      trustedPaymentUrl = null;
+    }
   }
 
-  let checkoutUrl: URL;
-  try {
-    checkoutUrl = new URL(checkoutUrlValue);
-  } catch {
-    throw new AppError("The unpaid subscription checkout link is invalid", 409);
-  }
-  const hostname = checkoutUrl.hostname.toLowerCase();
-  if (
-    checkoutUrl.protocol !== "https:" ||
-    checkoutUrl.username ||
-    checkoutUrl.password ||
-    checkoutUrl.port ||
-    (hostname !== "rzp.io" &&
-      hostname !== "razorpay.com" &&
-      !hostname.endsWith(".razorpay.com"))
-  ) {
-    throw new AppError("The unpaid subscription checkout link is not a trusted Razorpay URL", 409);
+  const attachments: Array<{
+    filename: string;
+    content: string;
+    contentType: string;
+    contentId?: string;
+  }> = [];
+
+  if (trustedPaymentUrl && subscription.status === "UNPAID") {
+    const qrCode = await QRCode.toBuffer(trustedPaymentUrl, { type: "png", width: 320, margin: 1 });
+    attachments.push({
+      filename: "subscription-payment-qr.png",
+      content: qrCode.toString("base64"),
+      contentType: "image/png",
+      contentId: "payment-reminder-qr",
+    });
   }
 
-  const paymentUrl = checkoutUrl.toString();
-  const qrCode = await QRCode.toBuffer(paymentUrl, { type: "png", width: 320, margin: 1 });
+  const defaultSubject =
+    templateType === "OFFER"
+      ? `Special VYQORA offer for ${subscription.organization.name}`
+      : templateType === "RENEWAL"
+        ? `VYQORA subscription renewal reminder: ${subscription.organization.name}`
+        : templateType === "TRIAL_ENDING"
+          ? `Your VYQORA trial is ending soon — ${subscription.organization.name}`
+          : `Payment reminder: ${subscription.organization.name} subscription`;
+
+  const resolvedSubject = subject?.trim() || defaultSubject;
   const safeOrganizationName = escapeHtml(subscription.organization.name);
   const safePlanName = escapeHtml(subscription.subscriptionPlan.name);
-  const safeNote = escapeHtml(note);
+  const safeNoteHtml = escapeHtml(note).replace(/\n/g, "<br/>");
+
   const result = await emailService.sendTransactionalEmail({
     to: recipientEmail,
-    subject: `Payment reminder: ${subscription.organization.name} subscription`,
+    subject: resolvedSubject,
     kind: "PAYMENT_REMINDER",
     organizationId,
     text: [
       `Hello ${subscription.organization.name},`,
-      `Your ${subscription.subscriptionPlan.name} ${subscription.cycle.toLowerCase()} subscription payment is pending.`,
+      `Plan: ${subscription.subscriptionPlan.name} (${subscription.cycle.toLowerCase()})`,
       "",
       note,
+      ...(trustedPaymentUrl ? ["", `Pay securely: ${trustedPaymentUrl}`] : []),
       "",
-      `Pay securely: ${paymentUrl}`,
+      "— VYQORA Team",
     ].join("\n"),
     html: [
-      `<p>Hello ${safeOrganizationName},</p>`,
-      `<p>Your ${safePlanName} ${subscription.cycle.toLowerCase()} subscription payment is pending.</p>`,
-      `<p>${safeNote}</p>`,
-      `<p><a href="${escapeHtml(paymentUrl)}">Open secure checkout</a></p>`,
-      `<p>Or scan this QR code to pay:</p>`,
-      `<p><img src="cid:payment-reminder-qr" alt="QR code for secure subscription checkout" width="240" height="240"></p>`,
+      `<div style="font-family:Inter,Arial,sans-serif;max-width:600px;margin:0 auto;padding:24px;background:#F4F5E9;color:#202C2B;">`,
+      `<div style="background:#14161A;color:#F6F4EF;padding:16px 20px;border-radius:12px 12px 0 0;font-weight:700;font-size:18px;">VY<span style="color:#12A05C;">QORA</span></div>`,
+      `<div style="background:#FFFFFF;padding:24px;border:1px solid #E4EAE5;border-top:0;border-radius:0 0 12px 12px;">`,
+      `<p style="margin:0 0 12px;">Hello <strong>${safeOrganizationName}</strong>,</p>`,
+      `<p style="margin:0 0 16px;font-size:13px;color:#84918D;">Plan: ${safePlanName} · ${escapeHtml(subscription.cycle)} · Status: ${escapeHtml(subscription.status)}</p>`,
+      `<div style="margin:0 0 18px;line-height:1.6;">${safeNoteHtml}</div>`,
+      ...(trustedPaymentUrl
+        ? [
+            `<p style="margin:0 0 12px;"><a href="${escapeHtml(trustedPaymentUrl)}" style="display:inline-block;background:#075B55;color:#FFFFFF;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600;">Open secure checkout</a></p>`,
+            ...(attachments.length
+              ? [
+                  `<p style="margin:12px 0 6px;font-size:12px;color:#84918D;">Or scan this QR code to pay:</p>`,
+                  `<p><img src="cid:payment-reminder-qr" alt="QR code for secure subscription checkout" width="220" height="220"></p>`,
+                ]
+              : []),
+          ]
+        : []),
+      `<p style="margin:20px 0 0;font-size:12px;color:#84918D;">— VYQORA Platform Team</p>`,
+      `</div></div>`,
     ].join(""),
-    attachments: [
-      {
-        filename: "subscription-payment-qr.png",
-        content: qrCode.toString("base64"),
-        contentType: "image/png",
-        contentId: "payment-reminder-qr",
-      },
-    ],
+    ...(attachments.length ? { attachments } : {}),
   });
   if (!result.delivered) {
-    throw new AppError(result.error ?? "Payment reminder email could not be delivered", 502);
+    throw new AppError(result.error ?? "Email could not be delivered via Resend", 502);
   }
 
   await prisma.$transaction((tx) =>
@@ -823,12 +855,18 @@ export async function sendSubscriptionPaymentReminder(
       action: "SUBSCRIPTION_PAYMENT_REMINDER_SENT",
       targetType: "OrganizationSubscription",
       targetId: subscription.id,
-      metadata: { recipientEmail, note },
+      metadata: { recipientEmail, templateType, subject: resolvedSubject, note },
       ipAddress: meta.ipAddress,
     })
   );
 
-  return { subscriptionId: subscription.id, recipientEmail, delivered: true };
+  return {
+    subscriptionId: subscription.id,
+    recipientEmail,
+    delivered: true,
+    messageId: result.messageId ?? null,
+    attachedQr: attachments.length > 0,
+  };
 }
 
 export async function adjustSubscription(
