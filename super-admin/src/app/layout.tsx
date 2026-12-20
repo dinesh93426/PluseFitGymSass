@@ -18,9 +18,9 @@ const jetbrains = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "FitBoat Admin",
-  applicationName: "FitBoat Admin",
-  description: "Internal FitBoat platform administration portal",
+  title: "VYQORA Admin",
+  applicationName: "VYQORA Admin",
+  description: "Internal VYQORA platform administration portal",
   icons: {
     icon: [
       { url: "/icons/fitboat-admin-192.png", sizes: "192x192", type: "image/png" },
@@ -30,7 +30,7 @@ export const metadata: Metadata = {
   },
   appleWebApp: {
     capable: true,
-    title: "FitBoat Admin",
+    title: "VYQORA Admin",
     statusBarStyle: "default",
   },
 };
@@ -48,7 +48,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="en" className={`${jakarta.variable} ${jetbrains.variable} h-full light`}>
       <body className="min-h-full bg-[#F4F5E9] font-sans text-[#202C2B] antialiased">
         <AdminAuthProvider>
-          <PwaRuntime appName="FitBoat Admin" />
+          <PwaRuntime appName="VYQORA Admin" />
           <AdminFrame>{children}</AdminFrame>
         </AdminAuthProvider>
       </body>

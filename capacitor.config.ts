@@ -4,7 +4,7 @@ const serverUrl = process.env.CAPACITOR_SERVER_URL?.trim() || "https://pluse-fit
 
 const config: CapacitorConfig = {
   appId: "com.fitboat.gym",
-  appName: "FitBoat",
+  appName: "VYQORA",
   webDir: "capacitor-shell",
   server: {
     url: serverUrl,

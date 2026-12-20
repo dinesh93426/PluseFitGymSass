@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { WifiOff } from "lucide-react";
 import { usePathname } from "next/navigation";
 
-export function PwaRuntime({ appName = "FitBoat Admin" }: { appName?: string }) {
+export function PwaRuntime({ appName = "VYQORA Admin" }: { appName?: string }) {
   const [online, setOnline] = useState(true);
   const pathname = usePathname();
 

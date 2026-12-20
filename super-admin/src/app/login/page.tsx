@@ -46,9 +46,9 @@ export default function AdminLoginPage() {
           <div className="absolute -right-20 -top-20 h-72 w-72 rounded-full border-[42px] border-white/5" />
           <div className="absolute -bottom-28 -left-20 h-80 w-80 rounded-full bg-[#A8D5C8]/20 blur-2xl" />
           <div className="relative flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-lg font-bold text-[#075B55] shadow-sm">F</div>
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-lg font-bold text-[#075B55] shadow-sm">V</div>
             <div>
-              <p className="font-bold tracking-tight">FitBoat</p>
+              <p className="font-bold tracking-tight">VYQORA</p>
               <p className="text-xs text-[#A8D5C8]">Platform administration</p>
             </div>
           </div>
@@ -56,12 +56,12 @@ export default function AdminLoginPage() {
             <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-white/10 ring-1 ring-white/15">
               <ShieldCheck size={24} className="text-[#A8D5C8]" />
             </div>
-            <h1 className="text-3xl font-semibold leading-tight tracking-tight">A separate control plane for the FitBoat platform.</h1>
+            <h1 className="text-3xl font-semibold leading-tight tracking-tight">A separate control plane for the VYQORA platform.</h1>
             <p className="mt-4 text-sm leading-6 text-[#D8EDE6]">
               Manage gym organizations, plans, subscriptions, credits, and internal administrator access.
             </p>
           </div>
-          <p className="relative text-[11px] text-[#A8D5C8]/80">Authorized FitBoat personnel only</p>
+          <p className="relative text-[11px] text-[#A8D5C8]/80">Authorized VYQORA personnel only</p>
         </div>
 
         <div className="p-6 sm:p-10 md:p-12">
@@ -71,7 +71,7 @@ export default function AdminLoginPage() {
             </div>
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#075B55]">Secure admin sign-in</p>
             <h2 className="mt-2 text-2xl font-bold tracking-tight text-[#202C2B]">Welcome back</h2>
-            <p className="mt-1 text-sm text-[#84918D]">Use your provisioned FitBoat admin account.</p>
+            <p className="mt-1 text-sm text-[#84918D]">Use your provisioned VYQORA admin account.</p>
           </div>
 
           <form onSubmit={(event) => void submit(event)} className="space-y-5">
@@ -100,7 +100,7 @@ export default function AdminLoginPage() {
             {notice && <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs text-emerald-800">{notice}</p>}
             {error && <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs text-rose-800">{error}</p>}
             <PrimaryButton type="submit" disabled={submitting}>
-              {submitting ? "Signing in…" : "Sign in to FitBoat Admin"}
+              {submitting ? "Signing in…" : "Sign in to VYQORA Admin"}
             </PrimaryButton>
           </form>
 

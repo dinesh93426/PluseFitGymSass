@@ -10,7 +10,7 @@ export default function TermsOfServicePage() {
       <Card className="border-[#E4EAE5]">
         <CardHeader>
           <CardTitle className="text-2xl text-[#202C2B]">
-            FitBoat Terms of Service (Pilot Draft)
+            VYQORA Terms of Service (Pilot Draft)
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4 text-sm text-[#202C2B]">
@@ -18,7 +18,7 @@ export default function TermsOfServicePage() {
             <strong>Legal Review Notice:</strong> These Terms of Service are a pilot-stage draft and require review by legal counsel before commercial general availability.
           </div>
           <p>
-            By creating a FitBoat organization account, you confirm you are authorized to represent your fitness business and will obtain member consent before sending automated WhatsApp or email communications.
+            By creating a VYQORA organization account, you confirm you are authorized to represent your fitness business and will obtain member consent before sending automated WhatsApp or email communications.
           </p>
           <h3 className="font-semibold">Acceptable Use & Messaging Compliance</h3>
           <p className="text-xs text-[#84918D]">

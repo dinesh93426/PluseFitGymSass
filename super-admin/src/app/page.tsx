@@ -54,7 +54,7 @@ export default function PlatformOverviewPage() {
     <>
       <PageHeader
         title="Platform overview"
-        description="Live operational, subscription, and credit metrics across registered FitBoat gyms."
+        description="Live operational, subscription, and credit metrics across registered VYQORA gyms."
       />
       {error && <ErrorState message={error} onRetry={() => void reload()} />}
       {loading || !data ? (

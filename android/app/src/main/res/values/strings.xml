@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">FitBoat</string>
-    <string name="title_activity_main">FitBoat</string>
+    <string name="app_name">VYQORA</string>
+    <string name="title_activity_main">VYQORA</string>
     <string name="package_name">com.fitboat.gym</string>
     <string name="custom_url_scheme">com.fitboat.gym</string>
 </resources>

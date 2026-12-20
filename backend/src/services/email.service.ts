@@ -202,7 +202,7 @@ class ConfiguredEmailService implements EmailService {
     if (env.NODE_ENV === "test") {
       testOutbox.push({
         to: params.to,
-        subject: "Verify your FitBoat / PulseFit OS email",
+        subject: "Verify your VYQORA / PulseFit OS email",
         actionUrl,
         token: params.rawToken,
         kind: "EMAIL_VERIFICATION",
@@ -213,11 +213,11 @@ class ConfiguredEmailService implements EmailService {
 
     const result = await this.sendTransactionalEmail({
       to: params.to,
-      subject: "Verify your FitBoat / PulseFit OS email",
+      subject: "Verify your VYQORA / PulseFit OS email",
       kind: "EMAIL_VERIFICATION",
       organizationId: params.organizationId,
       text: `Hi ${params.fullName}, verify your email by visiting: ${actionUrl}`,
-      html: `<p>Hi ${params.fullName},</p><p>Welcome to FitBoat! Please verify your email address:</p><p><a href="${actionUrl}">Verify Email</a></p>`,
+      html: `<p>Hi ${params.fullName},</p><p>Welcome to VYQORA! Please verify your email address:</p><p><a href="${actionUrl}">Verify Email</a></p>`,
     });
     return { delivered: result.delivered, error: result.error };
   }
@@ -234,7 +234,7 @@ class ConfiguredEmailService implements EmailService {
     if (env.NODE_ENV === "test") {
       testOutbox.push({
         to: params.to,
-        subject: "Reset your FitBoat / PulseFit OS password",
+        subject: "Reset your VYQORA / PulseFit OS password",
         actionUrl,
         token: params.rawToken,
         kind: "PASSWORD_RESET",
@@ -245,7 +245,7 @@ class ConfiguredEmailService implements EmailService {
 
     const result = await this.sendTransactionalEmail({
       to: params.to,
-      subject: "Reset your FitBoat / PulseFit OS password",
+      subject: "Reset your VYQORA / PulseFit OS password",
       kind: "PASSWORD_RESET",
       organizationId: params.organizationId,
       text: `Hi ${params.fullName}, reset your password using this link: ${actionUrl}`,

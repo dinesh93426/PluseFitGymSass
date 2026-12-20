@@ -522,7 +522,7 @@ export default function OnboardingPage() {
                 <div className="rounded-xl bg-[#E8F3EF] p-4 text-sm text-[#075B55]">
                   <p className="font-semibold flex items-center gap-2">
                     <Rocket className="h-4 w-4" />
-                    Ready to Launch Your Gym on FitBoat
+                    Ready to Launch Your Gym on VYQORA
                   </p>
                   <p className="mt-1 text-xs">
                     Branches: {data.metrics.branchesCount} · Plans: {data.metrics.plansCount} · Staff:{" "}

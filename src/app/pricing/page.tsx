@@ -11,16 +11,16 @@ import { toast } from "sonner";
 
 const FAQS = [
   {
-    question: "Can I try FitBoat before paying?",
-    answer: "Eligible gym organizations can receive a trial configured by the FitBoat team during account setup.",
+    question: "Can I try VYQORA before paying?",
+    answer: "Eligible gym organizations can receive a trial configured by the VYQORA team during account setup.",
   },
   {
     question: "How is my gym's member billing handled?",
-    answer: "FitBoat's subscription is billed to the gym owner. Member dues, payment collection, and gym invoices remain separate in the gym's own Payments and Invoices modules.",
+    answer: "VYQORA's subscription is billed to the gym owner. Member dues, payment collection, and gym invoices remain separate in the gym's own Payments and Invoices modules.",
   },
   {
     question: "Can I change plans later?",
-    answer: "You can choose an available plan from Subscription & Billing. The payment provider must be configured by FitBoat before recurring checkout is available.",
+    answer: "You can choose an available plan from Subscription & Billing. The payment provider must be configured by VYQORA before recurring checkout is available.",
   },
   {
     question: "Do you support multi-branch gyms?",
@@ -59,7 +59,7 @@ export default function PricingPage() {
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#075B55] text-white">
               <Dumbbell className="h-4 w-4" />
             </span>
-            FitBoat
+            VYQORA
           </Link>
           <nav className="flex items-center gap-3">
             <Link href="/login" className="text-sm font-medium hover:text-[#075B55]">Sign in</Link>
@@ -74,7 +74,7 @@ export default function PricingPage() {
           Spend less time managing operations. More time growing your gym.
         </h1>
         <p className="mx-auto mt-5 max-w-2xl text-base leading-7 text-[#65736F]">
-          Manage members, memberships, collections, attendance, leads, WhatsApp engagement, and business intelligence in FitBoat.
+          Manage members, memberships, collections, attendance, leads, WhatsApp engagement, and business intelligence in VYQORA.
         </p>
         <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
           <a href="mailto:sales@fitboat.in"><Button>Contact sales</Button></a>
@@ -140,7 +140,7 @@ export default function PricingPage() {
           <Card className="mt-8 overflow-x-auto">
             <CardHeader>
               <CardTitle className="text-lg">Compare plan features</CardTitle>
-              <CardDescription>Plan features and limits are maintained by FitBoat administrators.</CardDescription>
+              <CardDescription>Plan features and limits are maintained by VYQORA administrators.</CardDescription>
             </CardHeader>
             <CardContent>
               <table className="w-full min-w-[640px] text-left text-sm">
@@ -195,7 +195,7 @@ export default function PricingPage() {
           ))}
         </div>
         <p className="mt-6 text-center text-sm text-[#65736F]">
-          Need a custom configuration? <a className="font-semibold text-[#075B55] underline" href="mailto:sales@fitboat.in">Talk to the FitBoat sales team</a>.
+          Need a custom configuration? <a className="font-semibold text-[#075B55] underline" href="mailto:sales@fitboat.in">Talk to the VYQORA sales team</a>.
         </p>
       </section>
     </main>

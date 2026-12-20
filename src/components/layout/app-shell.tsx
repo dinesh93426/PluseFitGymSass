@@ -69,7 +69,7 @@ function AppShellContent({ children }: { children: React.ReactNode }) {
   if (isPublicRoute) {
     return (
       <>
-        <PwaRuntime appName="FitBoat" />
+        <PwaRuntime appName="VYQORA" />
         <NativeRuntimeBridge />
         {children}
       </>
@@ -122,7 +122,7 @@ function AppShellContent({ children }: { children: React.ReactNode }) {
         <Suspense fallback={<div className="h-14 border-b border-[#064943] bg-[#075B55]" />}>
           <TopNav />
         </Suspense>
-        <PwaRuntime appName="FitBoat" />
+        <PwaRuntime appName="VYQORA" />
         <NativeRuntimeBridge />
         <main className="app-main flex-1 p-4 lg:p-6">
           <div className="app-page-content mx-auto max-w-[1440px] space-y-6">

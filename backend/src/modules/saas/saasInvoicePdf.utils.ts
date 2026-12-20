@@ -29,7 +29,7 @@ export function buildSaasInvoicePdfBuffer(input: {
   const money = (paise: number) => `${input.currency} ${(paise / 100).toFixed(2)}`;
   const lines = [
     { text: "FITBOAT SAAS INVOICE", bold: true, size: 16 },
-    { text: "FitBoat Platform Subscription", bold: true, size: 12 },
+    { text: "VYQORA Platform Subscription", bold: true, size: 12 },
     { text: `Invoice: ${input.invoiceNumber}  |  Status: ${input.status}`, bold: true },
     { text: `Issued: ${date(input.createdAt)}  |  Paid: ${input.paidAt ? date(input.paidAt) : "Not paid"}` },
     { text: "--------------------------------------------------------------------------------" },
@@ -43,7 +43,7 @@ export function buildSaasInvoicePdfBuffer(input: {
     { text: `Tax: ${money(input.taxPaise)}` },
     { text: `Total: ${money(input.totalPaise)}`, bold: true, size: 12 },
     { text: "--------------------------------------------------------------------------------" },
-    { text: "This invoice is for the FitBoat SaaS platform subscription." },
+    { text: "This invoice is for the VYQORA SaaS platform subscription." },
     { text: "It is separate from invoices issued by the gym to its members." },
   ];
 

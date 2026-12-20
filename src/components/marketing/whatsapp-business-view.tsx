@@ -337,7 +337,7 @@ export function WhatsAppBusinessView() {
             </p>
             <p className="mt-1 max-w-2xl text-xs text-[#84918D]">
               Messages are sent through this organization&apos;s own Meta WABA and phone number. Meta charges remain
-              on that WABA; FitBoat subscription billing is separate.
+              on that WABA; VYQORA subscription billing is separate.
             </p>
           </div>
         </div>
@@ -423,7 +423,7 @@ export function WhatsAppBusinessView() {
                   <div>
                     <p className="text-sm font-semibold text-[#202C2B]">Official Meta Embedded Signup</p>
                     <p className="mt-1 text-xs leading-relaxed text-[#84918D]">
-                      Authorize your business in Meta. FitBoat exchanges the one-time authorization code on the
+                      Authorize your business in Meta. VYQORA exchanges the one-time authorization code on the
                       server, verifies the selected WABA and phone, then encrypts the access token.
                     </p>
                   </div>
@@ -441,7 +441,7 @@ export function WhatsAppBusinessView() {
                       onChange={(event) => setRegistrationPin(event.target.value.replace(/\D/g, "").slice(0, 6))}
                     />
                     <p className="text-[11px] text-[#84918D]">
-                      Used once to register the number with Meta. FitBoat does not store this PIN.
+                      Used once to register the number with Meta. VYQORA does not store this PIN.
                     </p>
                     <Button
                       onClick={() => void handleEmbeddedSignup()}
@@ -527,7 +527,7 @@ export function WhatsAppBusinessView() {
             ))}
             <div className="rounded-lg bg-[#EEF2EA] p-3 text-xs text-[#84918D]">
               Campaign pricing estimates are not shown because Meta pricing and category rates are not yet available
-              as reliable account-level data. FitBoat does not charge WhatsApp usage through subscription credits.
+              as reliable account-level data. VYQORA does not charge WhatsApp usage through subscription credits.
             </div>
             <Button variant="ghost" className="w-full" onClick={() => void refresh()} disabled={loading}>
               <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />

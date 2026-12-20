@@ -75,7 +75,7 @@ router.get(
           subscription: { select: { cycle: true } },
         },
       });
-      if (!invoice) throw new AppError("FitBoat invoice not found", 404);
+      if (!invoice) throw new AppError("VYQORA invoice not found", 404);
       const pdf = buildSaasInvoicePdfBuffer({
         invoiceNumber: invoice.invoiceNumber,
         status: invoice.status,

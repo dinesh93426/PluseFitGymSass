@@ -101,7 +101,7 @@ export default function AdminUsersPage() {
 
   return (
     <>
-      <PageHeader title="Platform admin users" description="Provision internal FitBoat accounts and control platform-level roles. Gym users cannot be granted access through tenant roles." />
+      <PageHeader title="Platform admin users" description="Provision internal VYQORA accounts and control platform-level roles. Gym users cannot be granted access through tenant roles." />
       {error && <div className="mb-4"><ErrorState message={error} onRetry={() => void load()} /></div>}
       {notice && <p className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-800">{notice}</p>}
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.3fr)_minmax(320px,0.7fr)]">

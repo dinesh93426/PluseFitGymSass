@@ -290,7 +290,7 @@ export function MemberPortalDashboard({
             </div>
           )}
 
-          {/* FitBoat SaaS Hero Banner */}
+          {/* VYQORA SaaS Hero Banner */}
           <div className="rounded-2xl bg-gradient-to-br from-[#075B55] to-[#043D38] p-5 text-white shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>

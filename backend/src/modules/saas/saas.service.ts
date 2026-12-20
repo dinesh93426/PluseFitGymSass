@@ -100,7 +100,7 @@ export async function createSubscriptionCheckout(params: {
 }) {
   if (!env.isRazorpayConfigured) {
     throw new AppError(
-      "Razorpay is not configured. Billing checkout is unavailable until FitBoat configures a payment provider.",
+      "Razorpay is not configured. Billing checkout is unavailable until VYQORA configures a payment provider.",
       503,
       [],
       "PAYMENT_PROVIDER_NOT_CONFIGURED"
@@ -143,7 +143,7 @@ export async function createSubscriptionCheckout(params: {
       };
     }
     throw new AppError(
-      "A checkout is already pending for this organization. Complete it or contact FitBoat support before selecting another plan.",
+      "A checkout is already pending for this organization. Complete it or contact VYQORA support before selecting another plan.",
       409,
       [],
       "SUBSCRIPTION_CHECKOUT_PENDING"
@@ -167,7 +167,7 @@ export async function createSubscriptionCheckout(params: {
     }
     if (existing.provider !== "RAZORPAY" || !existing.providerSubscriptionId) {
       throw new AppError(
-        "This subscription cannot be changed online. Contact FitBoat support for assistance.",
+        "This subscription cannot be changed online. Contact VYQORA support for assistance.",
         409
       );
     }
@@ -328,7 +328,7 @@ export async function reactivateOrganizationSubscription(params: {
   if (subscription.provider === "RAZORPAY" && subscription.providerSubscriptionId) {
     if (subscription.providerStatus !== "paused") {
       throw new AppError(
-        "Razorpay does not support reversing a scheduled cancellation. Contact FitBoat support before the period ends.",
+        "Razorpay does not support reversing a scheduled cancellation. Contact VYQORA support before the period ends.",
         409,
         [],
         "PROVIDER_REACTIVATION_UNAVAILABLE"

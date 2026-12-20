@@ -44,7 +44,7 @@ export default function ChangePasswordPage() {
         <p className="mt-2 text-sm text-[#718587]">
           {user?.mustChangePassword
             ? "This administrator account requires a password change before you can continue."
-            : "Change the password for your FitBoat admin account."}
+            : "Change the password for your VYQORA admin account."}
         </p>
         <form onSubmit={(event) => void submit(event)} className="mt-6 space-y-4">
           <TextInput

@@ -121,10 +121,10 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         <div className="flex h-[74px] items-center justify-between gap-3 border-b border-white/10 px-5">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-lg font-bold text-[#075B55] shadow-sm">
-              F
+              V
             </div>
             <div>
-              <p className="text-sm font-bold tracking-tight text-white">FitBoat</p>
+              <p className="text-sm font-bold tracking-tight text-white">VYQORA</p>
               <p className="text-[11px] font-medium text-[#A8D5C8]">Platform control center</p>
             </div>
           </div>
@@ -176,7 +176,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               <Menu size={18} />
             </button>
             <div>
-              <p className="text-[11px] font-medium text-[#84918D]">FitBoat / Platform</p>
+              <p className="text-[11px] font-medium text-[#84918D]">VYQORA / Platform</p>
               <p className="text-sm font-semibold text-[#202C2B]">
                 {navigation.find((item) => item.href === pathname)?.label ?? "Organization details"}
               </p>

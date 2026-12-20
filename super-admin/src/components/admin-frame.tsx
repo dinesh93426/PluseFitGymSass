@@ -41,7 +41,7 @@ export function AdminFrame({ children }: { children: React.ReactNode }) {
   }, [isPasswordChange, isPublicRoute, loading, pathname, router, user]);
 
   if (isPublicRoute) return <>{children}</>;
-  if (loading || !user) return centeredMessage("Loading secure FitBoat admin session");
+  if (loading || !user) return centeredMessage("Loading secure VYQORA admin session");
   if (user.mustChangePassword && !isPasswordChange) {
     return centeredMessage("Redirecting to password setup");
   }

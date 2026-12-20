@@ -16,7 +16,7 @@ pub fn run() {
                 "main",
                 tauri::WebviewUrl::External(target_url),
             )
-            .title("FitBoat Admin — Platform Control")
+            .title("VYQORA Admin — Platform Control")
             .inner_size(1360.0, 860.0)
             .min_inner_size(1024.0, 680.0)
             .resizable(true)
@@ -41,5 +41,5 @@ pub fn run() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("error while running FitBoat Admin desktop application");
+        .expect("error while running VYQORA Admin desktop application");
 }

@@ -3,9 +3,9 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: "FitBoat Admin",
-    short_name: "FitBoat Admin",
-    description: "Secure administration for the FitBoat platform.",
+    name: "VYQORA Admin",
+    short_name: "VYQORA Admin",
+    description: "Secure administration for the VYQORA platform.",
     start_url: "/",
     scope: "/",
     display: "standalone",

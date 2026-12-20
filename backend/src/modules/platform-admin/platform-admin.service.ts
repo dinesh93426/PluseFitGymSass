@@ -149,7 +149,7 @@ export async function getMaintenanceSettings() {
     message:
       typeof value.message === "string"
         ? value.message
-        : "FitBoat is undergoing scheduled maintenance. Please check back shortly.",
+        : "VYQORA is undergoing scheduled maintenance. Please check back shortly.",
   };
 }
 

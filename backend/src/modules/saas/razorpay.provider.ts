@@ -15,7 +15,7 @@ export interface RazorpaySubscription {
 
 function assertConfigured() {
   if (!env.isRazorpayConfigured) {
-    throw new AppError("Razorpay is not configured. Contact the FitBoat administrator.", 503);
+    throw new AppError("Razorpay is not configured. Contact the VYQORA administrator.", 503);
   }
 }
 

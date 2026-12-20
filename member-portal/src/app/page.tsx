@@ -47,7 +47,7 @@ function MemberPortalContent() {
   if (checkingSession) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#F4F5E9] text-sm text-[#84918D]">
-        Loading FitBoat Member Portal...
+        Loading VYQORA Member Portal...
       </div>
     );
   }
@@ -77,7 +77,7 @@ export default function MemberPortalRootPage() {
     <Suspense
       fallback={
         <div className="flex min-h-screen items-center justify-center bg-[#F4F5E9] text-sm text-[#84918D]">
-          Loading FitBoat Member Portal...
+          Loading VYQORA Member Portal...
         </div>
       }
     >

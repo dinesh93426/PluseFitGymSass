@@ -3,8 +3,8 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: "FitBoat",
-    short_name: "FitBoat",
+    name: "VYQORA",
+    short_name: "VYQORA",
     description: "Gym operations, memberships, attendance, and member management.",
     start_url: "/",
     scope: "/",

@@ -33,35 +33,35 @@ function noticeContent(kind: NoticeKind, planName: string, date?: Date) {
     : "";
   const messages: Record<NoticeKind, { subject: string; body: string }> = {
     TRIAL_ENDING: {
-      subject: "Your FitBoat trial is ending soon",
-      body: `Your ${planName} trial ends on ${dateText}. Review your plan and billing details in FitBoat Subscription & Billing.`,
+      subject: "Your VYQORA trial is ending soon",
+      body: `Your ${planName} trial ends on ${dateText}. Review your plan and billing details in VYQORA Subscription & Billing.`,
     },
     TRIAL_EXPIRED: {
-      subject: "Your FitBoat trial has ended",
-      body: `Your ${planName} trial has ended. Choose a subscription plan in FitBoat to restore access.`,
+      subject: "Your VYQORA trial has ended",
+      body: `Your ${planName} trial has ended. Choose a subscription plan in VYQORA to restore access.`,
     },
     RENEWAL_UPCOMING: {
-      subject: "Your FitBoat subscription renews soon",
+      subject: "Your VYQORA subscription renews soon",
       body: `Your ${planName} subscription is scheduled to renew on ${dateText}.`,
     },
     PAYMENT_SUCCEEDED: {
-      subject: "FitBoat subscription payment received",
-      body: `We verified your recurring payment for the ${planName} plan. Your FitBoat invoice is available in Subscription & Billing.`,
+      subject: "VYQORA subscription payment received",
+      body: `We verified your recurring payment for the ${planName} plan. Your VYQORA invoice is available in Subscription & Billing.`,
     },
     PAYMENT_FAILED: {
-      subject: "FitBoat subscription payment failed",
+      subject: "VYQORA subscription payment failed",
       body: `We could not confirm your recurring payment for the ${planName} plan. Update your payment method with the provider to avoid interruption.`,
     },
     GRACE_PERIOD: {
-      subject: "Your FitBoat grace period is ending",
+      subject: "Your VYQORA grace period is ending",
       body: `Your ${planName} subscription is in its payment grace period through ${dateText}. Resolve the payment issue to avoid account suspension.`,
     },
     SUBSCRIPTION_CANCELLED: {
-      subject: "Your FitBoat subscription was cancelled",
+      subject: "Your VYQORA subscription was cancelled",
       body: `Your ${planName} subscription has been cancelled.`,
     },
     SUBSCRIPTION_REACTIVATED: {
-      subject: "Your FitBoat subscription is active again",
+      subject: "Your VYQORA subscription is active again",
       body: `Your ${planName} subscription has been reactivated.`,
     },
   };
@@ -114,8 +114,8 @@ export async function sendSubscriptionNotice(params: {
     subject: notice.subject,
     kind: "SYSTEM_NOTIFICATION",
     organizationId: subscription.organizationId,
-    text: `Hello ${subscription.organization.name},\n\n${notice.body}\n\nSign in to FitBoat to manage your subscription.`,
-    html: `<p>Hello ${organizationName},</p><p>${body}</p><p>Sign in to FitBoat to manage your subscription.</p>`,
+    text: `Hello ${subscription.organization.name},\n\n${notice.body}\n\nSign in to VYQORA to manage your subscription.`,
+    html: `<p>Hello ${organizationName},</p><p>${body}</p><p>Sign in to VYQORA to manage your subscription.</p>`,
   });
   if (!result.delivered) {
     logger.warn("Subscription lifecycle email was not delivered", {

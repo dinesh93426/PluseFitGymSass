@@ -17,8 +17,8 @@ const jetbrains = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "FitBoat — Gym Management",
-  applicationName: "FitBoat",
+  title: "VYQORA — Gym Management",
+  applicationName: "VYQORA",
   description:
     "All-in-one commercial gym operating system for multi-branch operations, memberships, CRM, WhatsApp automation, fitness programming, and AI business intelligence.",
   icons: {
@@ -30,7 +30,7 @@ export const metadata: Metadata = {
   },
   appleWebApp: {
     capable: true,
-    title: "FitBoat",
+    title: "VYQORA",
     statusBarStyle: "default",
   },
 };

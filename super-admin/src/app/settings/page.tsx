@@ -56,7 +56,7 @@ function GlobalMaintenanceSettings() {
   };
 
   return (
-    <Panel title="Platform maintenance mode" description="This platform-wide switch is managed only from the separate FitBoat admin application.">
+    <Panel title="Platform maintenance mode" description="This platform-wide switch is managed only from the separate VYQORA admin application.">
       {loading ? <div className="p-5 text-sm text-[#718587]">Loading maintenance settings…</div> : (
         <form onSubmit={(event) => void save(event)} className="space-y-4 p-5">
           {error && <ErrorState message={error} onRetry={() => void reload()} />}
@@ -118,7 +118,7 @@ export default function SettingsPage() {
 
   return (
     <>
-      <PageHeader title="Account & security" description="Review your FitBoat platform-admin identity and revoke active sessions." />
+      <PageHeader title="Account & security" description="Review your VYQORA platform-admin identity and revoke active sessions." />
       {error && <div className="mb-4"><ErrorState message={error} onRetry={() => void load()} /></div>}
       <div className="grid gap-5 lg:grid-cols-[0.8fr_1.2fr]">
         <Panel title="Signed-in administrator" description="Platform-only identity; separate from gym organization accounts.">

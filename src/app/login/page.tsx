@@ -58,7 +58,7 @@ export default function LoginPage() {
             <Building2 className="h-6 w-6" />
           </div>
           <h1 className="mt-3 text-2xl font-bold tracking-tight text-[#202C2B]">
-            FitBoat · PulseFit OS
+            VYQORA · PulseFit OS
           </h1>
           <p className="mt-1 text-sm text-[#84918D]">
             Sign in to your gym management workspace

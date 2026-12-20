@@ -5,7 +5,7 @@ const serverUrl =
 
 const config: CapacitorConfig = {
   appId: "com.fitboat.superadmin",
-  appName: "FitBoat Admin",
+  appName: "VYQORA Admin",
   webDir: "capacitor-shell",
   server: {
     url: serverUrl,

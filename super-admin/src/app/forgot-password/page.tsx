@@ -33,7 +33,7 @@ export default function ForgotPasswordPage() {
   return (
     <main className="flex min-h-screen items-center justify-center p-5">
       <div className="w-full max-w-md rounded-3xl border bg-white p-8 shadow-[0_20px_70px_rgba(27,74,73,0.10)]">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#087c78]">FitBoat Admin</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#087c78]">VYQORA Admin</p>
         <h1 className="mt-2 text-2xl font-bold text-[#173f40]">Reset your password</h1>
         <p className="mt-2 text-sm text-[#718587]">
           We’ll send a reset link if this email belongs to an active platform admin.

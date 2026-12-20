@@ -13,7 +13,7 @@ export function PageHeader({
     <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
       <div>
         <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#075B55]">
-          FitBoat control plane
+          VYQORA control plane
         </p>
         <h1 className="text-2xl font-bold tracking-tight text-[#202C2B]">{title}</h1>
         <p className="mt-1 max-w-3xl text-sm text-[#84918D]">{description}</p>

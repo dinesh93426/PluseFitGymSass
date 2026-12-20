@@ -96,7 +96,7 @@ export default function SubscriptionBillingPage() {
     const price = asPrice(annual ? plan.annualPriceInr : plan.monthlyPriceInr);
     const billingPeriod = annual ? "annual" : "monthly";
     if (!window.confirm(
-      `Continue to ${plan.name} ${billingPeriod} billing${price > 0 ? ` at ${formatINR(price)}${annual ? " per year" : " per month"}` : ""}? Payment will be handled by FitBoat's configured payment provider.`
+      `Continue to ${plan.name} ${billingPeriod} billing${price > 0 ? ` at ${formatINR(price)}${annual ? " per year" : " per month"}` : ""}? Payment will be handled by VYQORA's configured payment provider.`
     )) return;
 
     setWorking(true);
@@ -169,7 +169,7 @@ export default function SubscriptionBillingPage() {
     <div className="space-y-6">
       <PageHeader
         title="Subscription & Platform Billing"
-        description="Manage your FitBoat SaaS plan and invoices. Gym-member collections remain in Payments."
+        description="Manage your VYQORA SaaS plan and invoices. Gym-member collections remain in Payments."
       />
 
       <Card className="border-[#E4EAE5] p-5">
@@ -228,7 +228,7 @@ export default function SubscriptionBillingPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold text-[#202C2B]">Available plans</h2>
-          <p className="text-sm text-[#84918D]">Plan prices and limits are configured by FitBoat administrators.</p>
+          <p className="text-sm text-[#84918D]">Plan prices and limits are configured by VYQORA administrators.</p>
         </div>
         <div className="flex items-center gap-1 rounded-lg border border-[#E4EAE5] bg-white p-1">
           <Button size="sm" variant={!annual ? "default" : "ghost"} onClick={() => setAnnual(false)}>Monthly</Button>
@@ -294,7 +294,7 @@ export default function SubscriptionBillingPage() {
       <Card className="space-y-3 border-[#E4EAE5] p-5">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <h3 className="text-sm font-semibold text-[#202C2B]">FitBoat invoices & payment history</h3>
+            <h3 className="text-sm font-semibold text-[#202C2B]">VYQORA invoices & payment history</h3>
             <p className="text-xs text-[#84918D]">Separate from invoices and payments collected from your gym members.</p>
           </div>
           <FileText className="h-4 w-4 text-[#075B55]" />
@@ -325,7 +325,7 @@ export default function SubscriptionBillingPage() {
             ))}
           </div>
         ) : (
-          <p className="text-xs text-[#84918D]">No FitBoat invoices have been issued yet.</p>
+          <p className="text-xs text-[#84918D]">No VYQORA invoices have been issued yet.</p>
         )}
         {overview?.payments.length ? (
           <div className="border-t border-[#EEF2EA] pt-3">

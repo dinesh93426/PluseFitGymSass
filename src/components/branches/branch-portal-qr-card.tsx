@@ -50,7 +50,7 @@ export function BranchPortalQrCard({
           portalUrl: data.qr.portalUrl,
           qrVersion: data.qr.qrVersion,
           tokenHint: data.qr.tokenHint,
-          gymName: data.branch.gymName ?? "FitBoat Gym",
+          gymName: data.branch.gymName ?? "VYQORA Gym",
           branchName: data.branch.name,
         });
       }

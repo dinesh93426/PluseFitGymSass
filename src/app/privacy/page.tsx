@@ -10,7 +10,7 @@ export default function PrivacyPolicyPage() {
       <Card className="border-[#E4EAE5]">
         <CardHeader>
           <CardTitle className="text-2xl text-[#202C2B]">
-            FitBoat Privacy & Data Retention Policy (Pilot Draft)
+            VYQORA Privacy & Data Retention Policy (Pilot Draft)
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4 text-sm text-[#202C2B]">
@@ -18,7 +18,7 @@ export default function PrivacyPolicyPage() {
             <strong>Legal Review Notice:</strong> This policy is a pilot-stage operational template. It must be reviewed and approved by qualified legal counsel for DPDP Act / GDPR / regional compliance prior to general public launch.
           </div>
           <p>
-            FitBoat processes gym organization, staff, and member records solely on behalf of the subscribing gym organization (Data Fiduciary / Controller).
+            VYQORA processes gym organization, staff, and member records solely on behalf of the subscribing gym organization (Data Fiduciary / Controller).
           </p>
           <h3 className="font-semibold">Data Isolation & Security</h3>
           <p className="text-xs text-[#84918D]">

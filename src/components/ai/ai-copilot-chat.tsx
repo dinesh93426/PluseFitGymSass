@@ -268,7 +268,7 @@ export function AiCopilotChat() {
               </CardTitle>
             </CardHeader>
             <CardContent className="text-xs text-[#84918D] space-y-1.5">
-              <p>AI requests are sent through the authenticated FitBoat API. Provider credentials remain server-side.</p>
+              <p>AI requests are sent through the authenticated VYQORA API. Provider credentials remain server-side.</p>
               <p>Responses are unavailable until an AI provider is configured and the organization is entitled to use the assistant.</p>
             </CardContent>
           </Card>

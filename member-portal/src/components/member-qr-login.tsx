@@ -94,7 +94,7 @@ export function MemberQrLogin({
             </div>
             <div>
               <p className="text-base font-bold tracking-tight text-[#202C2B] leading-tight">
-                {branchInfo?.gymName || "FitBoat Member Portal"}
+                {branchInfo?.gymName || "VYQORA Member Portal"}
               </p>
               <p className="text-xs text-[#84918D]">
                 {branchInfo ? `${branchInfo.branchName} · Self-Service` : "Branch QR Member Access"}
@@ -103,7 +103,7 @@ export function MemberQrLogin({
           </div>
           <span className="inline-flex items-center gap-1 rounded-full border border-[#A8D5C8] bg-[#E8F3EF] px-2.5 py-1 text-[11px] font-semibold text-[#075B55]">
             <Sparkles className="h-3 w-3" />
-            FitBoat
+            VYQORA
           </span>
         </div>
 

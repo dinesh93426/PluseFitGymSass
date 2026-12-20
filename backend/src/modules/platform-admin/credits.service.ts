@@ -113,7 +113,7 @@ async function debitLots(
     remainingToDebit -= debit;
   }
   if (remainingToDebit > 0) {
-    throw new AppError("Insufficient available FitBoat credits", 409);
+    throw new AppError("Insufficient available VYQORA credits", 409);
   }
 }
 
@@ -594,7 +594,7 @@ export async function reserveCredits(params: {
     }
 
     const balance = await expireCreditLots(tx, account, null);
-    if (balance < amount) throw new AppError("Insufficient available FitBoat credits", 409);
+    if (balance < amount) throw new AppError("Insufficient available VYQORA credits", 409);
 
     const reservationId = crypto.randomUUID();
     const reservation = await tx.creditReservation.create({

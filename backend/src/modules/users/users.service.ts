@@ -118,7 +118,7 @@ export async function createUser(
     throw new AppError("One or more specified roles do not exist in your organization", 400);
   }
   if (roles.some((role) => role.slug === SYSTEM_ROLE_SLUGS.SUPER_ADMIN)) {
-    throw new AppError("Platform administrator access can only be provisioned from the FitBoat Admin Portal", 403);
+    throw new AppError("Platform administrator access can only be provisioned from the VYQORA Admin Portal", 403);
   }
 
   const callerRank = getHighestRoleRank(caller.roles);
@@ -253,7 +253,7 @@ export async function updateUser(
       throw new AppError("Invalid role slug(s) for organization", 400);
     }
     if (found.some((role) => role.slug === SYSTEM_ROLE_SLUGS.SUPER_ADMIN)) {
-      throw new AppError("Platform administrator access can only be provisioned from the FitBoat Admin Portal", 403);
+      throw new AppError("Platform administrator access can only be provisioned from the VYQORA Admin Portal", 403);
     }
     for (const r of found) {
       const rank = ROLE_RANK[r.slug] ?? 40;

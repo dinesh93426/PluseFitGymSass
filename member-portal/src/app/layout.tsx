@@ -15,8 +15,8 @@ const jetbrains = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "FitBoat Member Portal",
-  description: "Standalone branch QR member portal for FitBoat gyms.",
+  title: "VYQORA Member Portal",
+  description: "Standalone branch QR member portal for VYQORA gyms.",
 };
 
 export const viewport: Viewport = {

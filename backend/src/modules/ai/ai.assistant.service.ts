@@ -330,7 +330,7 @@ export async function chatWithAiAssistant(
         await releaseCreditReservation(caller.organizationId, creditReservation.idempotencyKey);
       } catch {
         throw new AppError(
-          "AI request failed and its reserved credits could not be released. Contact FitBoat support.",
+          "AI request failed and its reserved credits could not be released. Contact VYQORA support.",
           500
         );
       }

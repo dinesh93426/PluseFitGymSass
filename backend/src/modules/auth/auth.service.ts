@@ -170,7 +170,7 @@ export async function registerOrganization(input: RegisterOrgInput, meta: Reques
       orderBy: { sortOrder: "asc" },
     });
     if (!starterPlan) {
-      throw new AppError("FitBoat subscription plans are not configured. Please contact support.", 503);
+      throw new AppError("VYQORA subscription plans are not configured. Please contact support.", 503);
     }
 
     const trialStart = new Date();
@@ -255,7 +255,7 @@ export async function registerUserInOrganization(
   }
 
   if (targetRole.slug === SYSTEM_ROLE_SLUGS.SUPER_ADMIN) {
-    throw new AppError("Platform administrator access can only be provisioned from the FitBoat Admin Portal", 403);
+    throw new AppError("Platform administrator access can only be provisioned from the VYQORA Admin Portal", 403);
   }
 
   const callerRank = getHighestRoleRank(caller.roles);

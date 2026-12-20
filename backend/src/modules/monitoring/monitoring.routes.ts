@@ -157,11 +157,11 @@ router.post(
       const { to } = req.body as z.infer<typeof testEmailSchema>;
       const result = await emailService.sendTransactionalEmail({
         to,
-        subject: "FitBoat / PulseFit OS — Resend Test Email",
+        subject: "VYQORA / PulseFit OS — Resend Test Email",
         kind: "TEST_EMAIL",
         organizationId: req.auth!.organizationId,
-        text: "This is a test email from FitBoat confirming Resend delivery is working.",
-        html: "<p>This is a test email from <strong>FitBoat</strong> confirming Resend delivery is working.</p>",
+        text: "This is a test email from VYQORA confirming Resend delivery is working.",
+        html: "<p>This is a test email from <strong>VYQORA</strong> confirming Resend delivery is working.</p>",
       });
       return sendSuccess(res, result.delivered ? "Test email sent" : "Test email failed", result);
     } catch (err) {

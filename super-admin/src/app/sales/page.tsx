@@ -151,7 +151,7 @@ export default function SalesPage() {
         },
       });
       setForm(emptyForm);
-      setNotice("Prospect created in the FitBoat sales pipeline.");
+      setNotice("Prospect created in the VYQORA sales pipeline.");
       await load();
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Could not create prospect.");
@@ -239,7 +239,7 @@ export default function SalesPage() {
 
   return (
     <>
-      <PageHeader title="Customer acquisition" description="FitBoat’s internal prospect pipeline. This data is available only through the separate platform admin application." />
+      <PageHeader title="Customer acquisition" description="VYQORA’s internal prospect pipeline. This data is available only through the separate platform admin application." />
       {error && <div className="mb-4"><ErrorState message={error} onRetry={() => void load()} /></div>}
       {notice && <p className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-800">{notice}</p>}
       <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">

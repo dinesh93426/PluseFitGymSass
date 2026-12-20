@@ -187,12 +187,12 @@ export function SidebarNav() {
         <div className="app-sidebar-brand flex h-14 items-center justify-between border-b border-[#064943] bg-[#075B55] px-3 text-white">
           <Link href="/" className="flex items-center gap-2.5 min-w-0">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#0B7168] border border-white/15 text-white font-bold text-sm shadow-xs">
-              P
+              V
             </div>
             {!sidebarCollapsed && (
               <div className="min-w-0">
                 <p className="truncate text-sm font-bold tracking-tight text-white">
-                  FitBoat
+                  VYQORA
                 </p>
                 <p className="truncate text-[10px] text-[#A8D5C8]">{activeGym?.name}</p>
               </div>
@@ -242,11 +242,11 @@ export function SidebarNav() {
             <div className="app-sidebar-brand flex h-14 items-center justify-between border-b border-[#064943] bg-[#075B55] px-4 text-white">
               <div className="flex items-center gap-2.5">
                 <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#0B7168] border border-white/15 text-white font-bold text-sm">
-                  P
+                  V
                 </div>
                 <div>
                   <p className="text-sm font-bold text-white">
-                    FitBoat
+                    VYQORA
                   </p>
                   <p className="text-[10px] text-[#A8D5C8]">{activeGym?.name}</p>
                 </div>

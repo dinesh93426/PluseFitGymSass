@@ -10,7 +10,7 @@ export default function OfflinePage() {
         </div>
         <h1 className="mt-5 text-xl font-bold text-[#202C2B]">You&apos;re offline</h1>
         <p className="mt-2 text-sm leading-6 text-[#65736F]">
-          FitBoat needs an internet connection to load live gym data or save changes. Nothing is
+          VYQORA needs an internet connection to load live gym data or save changes. Nothing is
           queued while offline.
         </p>
         <Link

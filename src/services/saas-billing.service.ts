@@ -112,7 +112,7 @@ export const saasBillingService = {
     );
     if (!response.ok) {
       const payload = (await response.json().catch(() => null)) as { message?: string } | null;
-      throw new Error(payload?.message ?? "Could not download FitBoat invoice.");
+      throw new Error(payload?.message ?? "Could not download VYQORA invoice.");
     }
 
     const blob = await response.blob();
