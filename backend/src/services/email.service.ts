@@ -1,3 +1,4 @@
+import dns from "node:dns";
 import nodemailer from "nodemailer";
 import { prisma } from "../config/database";
 import { env } from "../config/env";
@@ -62,10 +63,15 @@ export async function sendWithGmailSmtp(params: {
     throw new Error("Gmail SMTP is not configured (set SMTP_USER and SMTP_PASS)");
   }
 
+  dns.setDefaultResultOrder("ipv4first");
+
   const transporter = nodemailer.createTransport({
     host: env.SMTP_HOST || "smtp.gmail.com",
     port: env.SMTP_PORT || 465,
     secure: (env.SMTP_PORT || 465) === 465,
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 15_000,
     auth: {
       user: env.SMTP_USER.trim(),
       pass: env.SMTP_PASS.replace(/\s+/g, ""),
