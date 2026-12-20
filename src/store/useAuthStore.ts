@@ -259,7 +259,10 @@ export const useAuthStore = create<AuthState>((set, get) => {
       if (!user) return false;
       const roles = user.roles ?? [];
       const perms = user.permissions ?? [];
-      if (roles.includes("GYM_OWNER")) return true;
+      if (roles.includes("GYM_OWNER") || roles.includes("SUPER_ADMIN")) return true;
+      if (href === "/settings/users" || href.startsWith("/settings/users/")) {
+        return false;
+      }
       const required = ROUTE_PERMISSION_MAP[href];
       if (!required || required.length === 0) return true;
       return required.some((p) => perms.includes(p));

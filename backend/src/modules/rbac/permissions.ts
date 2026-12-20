@@ -148,7 +148,12 @@ export const ROLE_DEFINITIONS: Array<{
     slug: "GYM_ADMIN",
     name: "Gym Admin",
     description: "Administrative operations across assigned/all branches except owner billing overrides",
-    permissions: ALL_CODES.filter((c) => c !== "roles.manage" && c !== "organizations.manage"),
+    permissions: ALL_CODES.filter(
+      (c) =>
+        c !== "roles.manage" &&
+        c !== "organizations.manage" &&
+        !c.startsWith("users.")
+    ),
   },
   {
     slug: "BRANCH_MANAGER",
@@ -157,7 +162,6 @@ export const ROLE_DEFINITIONS: Array<{
     permissions: [
       "organizations.view",
       "branches.view",
-      "users.view",
       "members.view",
       "members.create",
       "members.edit",

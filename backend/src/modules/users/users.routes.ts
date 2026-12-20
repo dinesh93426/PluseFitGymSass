@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
-import { authenticate, requireOrganization, requirePermission } from "../../middleware/auth";
+import { authenticate, authorize, requireOrganization, requirePermission } from "../../middleware/auth";
+import { SYSTEM_ROLE_SLUGS } from "../rbac/permissions";
 import { validateRequest } from "../../middleware/validateRequest";
 import { sendSuccess } from "../../utils/apiResponse";
 import * as usersService from "./users.service";
@@ -15,6 +16,7 @@ const router = Router();
 const idParamSchema = z.object({ id: z.string().uuid() });
 
 router.use(authenticate, requireOrganization);
+router.use(authorize(SYSTEM_ROLE_SLUGS.GYM_OWNER, SYSTEM_ROLE_SLUGS.SUPER_ADMIN));
 
 router.get("/roles/catalog", requirePermission("users.view"), async (req, res, next) => {
   try {
