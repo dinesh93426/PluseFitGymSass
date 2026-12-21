@@ -52,6 +52,60 @@ export interface EmailService {
   }): Promise<{ delivered: boolean; messageId?: string; error?: string }>;
 }
 
+export async function sendWithGmailWebhook(params: {
+  to: string;
+  subject: string;
+  html: string;
+  text?: string;
+  attachments?: EmailAttachment[];
+}): Promise<string> {
+  const webhookUrl = env.GMAIL_WEBHOOK_URL.trim();
+  if (!webhookUrl) {
+    throw new Error("Gmail webhook is not configured (set GMAIL_WEBHOOK_URL)");
+  }
+
+  const response = await fetch(webhookUrl, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    redirect: "follow",
+    body: JSON.stringify({
+      ...(env.GMAIL_WEBHOOK_SECRET ? { secret: env.GMAIL_WEBHOOK_SECRET } : {}),
+      to: params.to,
+      subject: params.subject,
+      html: params.html,
+      ...(params.text !== undefined ? { text: params.text } : {}),
+      fromName: "VYQORA",
+      ...(params.attachments?.length
+        ? {
+            attachments: params.attachments.map((attachment) => ({
+              filename: attachment.filename,
+              content: attachment.content,
+              contentType: attachment.contentType,
+            })),
+          }
+        : {}),
+    }),
+  });
+
+  const rawText = await response.text();
+  let parsed: { ok?: boolean; messageId?: string; error?: string } = {};
+  try {
+    parsed = JSON.parse(rawText) as { ok?: boolean; messageId?: string; error?: string };
+  } catch {
+    // Non-JSON response (e.g. HTML error page from Apps Script)
+  }
+
+  if (!response.ok || parsed.ok === false) {
+    throw new Error(
+      parsed.error ?? `Gmail webhook failed with status ${response.status}`,
+    );
+  }
+
+  return parsed.messageId || `gmail-webhook-${Date.now()}`;
+}
+
 export async function sendWithGmailSmtp(params: {
   to: string;
   subject: string;
@@ -113,10 +167,12 @@ export function clearTestEmailOutbox() {
 }
 
 class ConfiguredEmailService implements EmailService {
+  private readonly webhookConfigured = Boolean(env.GMAIL_WEBHOOK_URL.trim());
   private readonly smtpConfigured = Boolean(env.SMTP_USER && env.SMTP_PASS);
+  private readonly emailConfigured = this.webhookConfigured || this.smtpConfigured;
 
   isConfigured(): boolean {
-    return this.smtpConfigured;
+    return this.emailConfigured;
   }
 
   async sendTransactionalEmail(params: {
@@ -139,8 +195,8 @@ class ConfiguredEmailService implements EmailService {
       return { delivered: true, messageId: "test-outbox" };
     }
 
-    if (!this.smtpConfigured) {
-      logger.warn("Email skipped because Gmail SMTP is not configured", { kind: params.kind });
+    if (!this.emailConfigured) {
+      logger.warn("Email skipped because Gmail email delivery is not configured", { kind: params.kind });
       await prisma.emailDeliveryLog
         .create({
           data: {
@@ -149,15 +205,17 @@ class ConfiguredEmailService implements EmailService {
             kind: params.kind,
             subject: params.subject,
             status: "FAILED",
-            errorMessage: "Gmail SMTP not configured (set SMTP_USER and SMTP_PASS)",
+            errorMessage: "Email not configured (set GMAIL_WEBHOOK_URL)",
           },
         })
         .catch(() => undefined);
-      return { delivered: false, error: "Gmail SMTP is not configured (set SMTP_USER and SMTP_PASS)" };
+      return { delivered: false, error: "Email is not configured (set GMAIL_WEBHOOK_URL)" };
     }
 
     try {
-      const messageId = await sendWithGmailSmtp(params);
+      const messageId = this.webhookConfigured
+        ? await sendWithGmailWebhook(params)
+        : await sendWithGmailSmtp(params);
 
       await prisma.emailDeliveryLog
         .create({
@@ -174,16 +232,20 @@ class ConfiguredEmailService implements EmailService {
         .catch(() => undefined);
 
       logger.info("Transactional email sent", {
-        provider: "gmail_smtp",
+        provider: this.webhookConfigured ? "gmail_webhook" : "gmail_smtp",
         kind: params.kind,
         messageId,
       });
       return { delivered: true, messageId };
     } catch (err) {
-      const providerError = err instanceof Error ? err.message : "Gmail SMTP send failed";
-      const errorMessage = env.SMTP_PASS
-        ? providerError.split(env.SMTP_PASS).join("[REDACTED]")
-        : providerError;
+      const providerError = err instanceof Error ? err.message : "Gmail send failed";
+      let errorMessage = providerError;
+      if (env.SMTP_PASS) {
+        errorMessage = errorMessage.split(env.SMTP_PASS).join("[REDACTED]");
+      }
+      if (env.GMAIL_WEBHOOK_SECRET) {
+        errorMessage = errorMessage.split(env.GMAIL_WEBHOOK_SECRET).join("[REDACTED]");
+      }
       logger.error("Transactional email failed", { kind: params.kind, error: errorMessage });
       await prisma.emailDeliveryLog
         .create({

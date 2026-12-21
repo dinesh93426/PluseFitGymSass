@@ -33,6 +33,8 @@ const envSchema = z.object({
   APP_BASE_URL: z.string().default("http://localhost:3000"),
   FRONTEND_URL: z.string().optional().default(""),
   BACKEND_URL: z.string().optional().default(""),
+  GMAIL_WEBHOOK_URL: z.string().optional().default(""),
+  GMAIL_WEBHOOK_SECRET: z.string().optional().default(""),
   SMTP_HOST: z.string().optional().default("smtp.gmail.com"),
   SMTP_PORT: z.coerce.number().int().positive().default(465),
   SMTP_USER: z.string().optional().default(""),

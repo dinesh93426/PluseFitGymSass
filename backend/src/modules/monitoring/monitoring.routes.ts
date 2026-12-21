@@ -115,7 +115,7 @@ router.get(
         },
         email: {
           configured: emailService.isConfigured(),
-          provider: "gmail_smtp",
+          provider: env.GMAIL_WEBHOOK_URL ? "gmail_webhook" : "gmail_smtp",
           emailFrom: env.EMAIL_FROM || env.SMTP_USER,
           sent24h: emailSent24h,
           failed24h: emailFailed24h,
