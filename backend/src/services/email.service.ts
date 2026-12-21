@@ -1,3 +1,5 @@
+import dns from "node:dns";
+import nodemailer from "nodemailer";
 import { Resend } from "resend";
 import { prisma } from "../config/database";
 import { env } from "../config/env";
@@ -64,6 +66,18 @@ export interface EmailService {
   }>;
 }
 
+export type ActiveEmailProvider = "gmail" | "resend";
+
+export function resolveEmailProvider(): ActiveEmailProvider {
+  if (env.EMAIL_PROVIDER === "gmail" || env.EMAIL_PROVIDER === "resend") {
+    return env.EMAIL_PROVIDER;
+  }
+  if (env.GMAIL_USER.trim() && env.GMAIL_APP_PASSWORD.trim()) {
+    return "gmail";
+  }
+  return "resend";
+}
+
 export function resolveResendFromEmail(): string {
   const configured = (env.RESEND_FROM_EMAIL || env.EMAIL_FROM).trim();
   if (configured) return configured;
@@ -71,6 +85,56 @@ export function resolveResendFromEmail(): string {
     return "FitBoat <onboarding@resend.dev>";
   }
   return "";
+}
+
+export async function sendWithGmailSmtp(params: {
+  to: string;
+  subject: string;
+  html: string;
+  text?: string;
+  attachments?: EmailAttachment[];
+}): Promise<string> {
+  const gmailUser = env.GMAIL_USER.trim();
+  const gmailPass = env.GMAIL_APP_PASSWORD.replace(/\s+/g, "");
+  if (!gmailUser || !gmailPass) {
+    throw new Error("Gmail SMTP is not configured (set GMAIL_USER and GMAIL_APP_PASSWORD)");
+  }
+
+  dns.setDefaultResultOrder("ipv4first");
+
+  const transporter = nodemailer.createTransport({
+    host: "smtp.gmail.com",
+    port: 465,
+    secure: true,
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 15_000,
+    auth: {
+      user: gmailUser,
+      pass: gmailPass,
+    },
+  });
+
+  const fromAddress = `VYQORA <${gmailUser}>`;
+  const info = await transporter.sendMail({
+    from: fromAddress,
+    to: params.to,
+    subject: params.subject,
+    html: params.html,
+    ...(params.text !== undefined ? { text: params.text } : {}),
+    ...(params.attachments?.length
+      ? {
+          attachments: params.attachments.map((attachment) => ({
+            filename: attachment.filename,
+            content: Buffer.from(attachment.content, "base64"),
+            contentType: attachment.contentType,
+            ...(attachment.contentId ? { cid: attachment.contentId } : {}),
+          })),
+        }
+      : {}),
+  });
+
+  return info.messageId || `gmail-smtp-${Date.now()}`;
 }
 
 function isRetryableResendError(statusCode: number | null | undefined, message: string): boolean {
@@ -171,10 +235,18 @@ export function clearTestEmailOutbox() {
 
 class ConfiguredEmailService implements EmailService {
   isConfigured(): boolean {
+    const provider = resolveEmailProvider();
+    if (provider === "gmail") {
+      return Boolean(env.GMAIL_USER.trim() && env.GMAIL_APP_PASSWORD.trim());
+    }
     return Boolean(env.RESEND_API_KEY.trim() && resolveResendFromEmail());
   }
 
   getFromAddress(): string {
+    const provider = resolveEmailProvider();
+    if (provider === "gmail") {
+      return env.GMAIL_USER.trim() ? `VYQORA <${env.GMAIL_USER.trim()}>` : "";
+    }
     return resolveResendFromEmail();
   }
 
@@ -222,9 +294,17 @@ class ConfiguredEmailService implements EmailService {
       return { delivered: true, messageId: "test-outbox" };
     }
 
+    const provider = resolveEmailProvider();
+
     if (!this.isConfigured()) {
-      const errorMsg = "Resend is not configured (set RESEND_API_KEY and RESEND_FROM_EMAIL)";
-      logger.warn("Email skipped because Resend is not configured", { kind: params.kind });
+      const errorMsg =
+        provider === "gmail"
+          ? "Gmail SMTP is not configured (set GMAIL_USER and GMAIL_APP_PASSWORD)"
+          : "Resend is not configured (set RESEND_API_KEY and RESEND_FROM_EMAIL)";
+      logger.warn("Email skipped because provider is not configured", {
+        provider,
+        kind: params.kind,
+      });
       await this.recordLog({
         ...params,
         status: "FAILED",
@@ -234,7 +314,10 @@ class ConfiguredEmailService implements EmailService {
     }
 
     try {
-      const messageId = await sendWithResend(params);
+      const messageId =
+        provider === "gmail"
+          ? await sendWithGmailSmtp(params)
+          : await sendWithResend(params);
 
       await this.recordLog({
         ...params,
@@ -244,17 +327,21 @@ class ConfiguredEmailService implements EmailService {
       });
 
       logger.info("Transactional email sent", {
-        provider: "resend",
+        provider,
         kind: params.kind,
         messageId,
       });
       return { delivered: true, messageId };
     } catch (err) {
-      const providerError = err instanceof Error ? err.message : "Resend send failed";
-      const errorMessage = env.RESEND_API_KEY
-        ? providerError.split(env.RESEND_API_KEY).join("[REDACTED]")
-        : providerError;
-      logger.error("Transactional email failed", { kind: params.kind, error: errorMessage });
+      const providerError = err instanceof Error ? err.message : "Email send failed";
+      let errorMessage = providerError;
+      if (env.RESEND_API_KEY) {
+        errorMessage = errorMessage.split(env.RESEND_API_KEY).join("[REDACTED]");
+      }
+      if (env.GMAIL_APP_PASSWORD) {
+        errorMessage = errorMessage.split(env.GMAIL_APP_PASSWORD).join("[REDACTED]");
+      }
+      logger.error("Transactional email failed", { provider, kind: params.kind, error: errorMessage });
       await this.recordLog({
         ...params,
         status: "FAILED",

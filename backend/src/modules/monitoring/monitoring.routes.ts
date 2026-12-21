@@ -4,7 +4,7 @@ import { prisma } from "../../config/database";
 import { env } from "../../config/env";
 import { authenticate, requireAnyPermission, requireOrganization, requirePermission } from "../../middleware/auth";
 import { validateRequest } from "../../middleware/validateRequest";
-import { emailService } from "../../services/email.service";
+import { emailService, resolveEmailProvider } from "../../services/email.service";
 import { runMembershipRenewalEmailSweep } from "../../services/renewal-email.service";
 import { getMonitoringSummary, recordMonitoringError } from "../../services/monitoring.service";
 import { sendSuccess } from "../../utils/apiResponse";
@@ -116,7 +116,7 @@ router.get(
         },
         email: {
           configured: emailService.isConfigured(),
-          provider: "resend",
+          provider: resolveEmailProvider(),
           emailFrom: emailService.getFromAddress(),
           sent24h: emailSent24h,
           failed24h: emailFailed24h,

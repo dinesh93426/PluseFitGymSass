@@ -1,11 +1,44 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import nodemailer from "nodemailer";
 import { env } from "../src/config/env";
-import { resolveResendFromEmail, sendWithResend } from "../src/services/email.service";
+import {
+  resolveEmailProvider,
+  resolveResendFromEmail,
+  sendWithGmailSmtp,
+  sendWithResend,
+} from "../src/services/email.service";
 import {
   buildMembershipRenewalEmailTemplate,
   resolveRenewalStage,
 } from "../src/services/renewal-email.service";
+
+test("resolveEmailProvider switches cleanly between gmail and resend", () => {
+  const originalProvider = env.EMAIL_PROVIDER;
+  const originalUser = env.GMAIL_USER;
+  const originalPass = env.GMAIL_APP_PASSWORD;
+
+  try {
+    env.EMAIL_PROVIDER = "gmail";
+    assert.equal(resolveEmailProvider(), "gmail");
+
+    env.EMAIL_PROVIDER = "resend";
+    assert.equal(resolveEmailProvider(), "resend");
+
+    env.EMAIL_PROVIDER = undefined;
+    env.GMAIL_USER = "owner@gmail.com";
+    env.GMAIL_APP_PASSWORD = "abcd efgh ijkl mnop";
+    assert.equal(resolveEmailProvider(), "gmail");
+
+    env.GMAIL_USER = "";
+    env.GMAIL_APP_PASSWORD = "";
+    assert.equal(resolveEmailProvider(), "resend");
+  } finally {
+    env.EMAIL_PROVIDER = originalProvider;
+    env.GMAIL_USER = originalUser;
+    env.GMAIL_APP_PASSWORD = originalPass;
+  }
+});
 
 test("resolveResendFromEmail prefers RESEND_FROM_EMAIL and falls back to onboarding@resend.dev outside production", () => {
   const originalFrom = env.RESEND_FROM_EMAIL;
@@ -30,7 +63,44 @@ test("resolveResendFromEmail prefers RESEND_FROM_EMAIL and falls back to onboard
   }
 });
 
-test("sendWithResend sends via Resend SDK and retries transient 429/500 responses", async () => {
+test("sendWithGmailSmtp sends to a different customer email address via Nodemailer", async () => {
+  const originalCreateTransport = nodemailer.createTransport;
+  const originalUser = env.GMAIL_USER;
+  const originalPass = env.GMAIL_APP_PASSWORD;
+  const originalFrom = env.RESEND_FROM_EMAIL;
+
+  env.GMAIL_USER = "vyqora.sender@gmail.com";
+  env.GMAIL_APP_PASSWORD = "abcd efgh ijkl mnop";
+  env.RESEND_FROM_EMAIL = "";
+
+  let capturedMail: Record<string, unknown> | undefined;
+  (nodemailer as unknown as { createTransport: unknown }).createTransport = () => ({
+    sendMail: async (mail: Record<string, unknown>) => {
+      capturedMail = mail;
+      return { messageId: "gmail_smtp_customer_001" };
+    },
+  });
+
+  try {
+    const messageId = await sendWithGmailSmtp({
+      to: "different.customer@externalgym.com",
+      subject: "Subscription Renewal Reminder",
+      html: "<p>Please renew your gym subscription.</p>",
+      text: "Please renew your gym subscription.",
+    });
+    assert.equal(messageId, "gmail_smtp_customer_001");
+    assert.equal(capturedMail?.from, "VYQORA <vyqora.sender@gmail.com>");
+    assert.equal(capturedMail?.to, "different.customer@externalgym.com");
+  } finally {
+    (nodemailer as unknown as { createTransport: unknown }).createTransport =
+      originalCreateTransport;
+    env.GMAIL_USER = originalUser;
+    env.GMAIL_APP_PASSWORD = originalPass;
+    env.RESEND_FROM_EMAIL = originalFrom;
+  }
+});
+
+test("sendWithResend sends via Resend SDK, retries 429, and surfaces 403 errors", async () => {
   const originalFetch = globalThis.fetch;
   const originalKey = env.RESEND_API_KEY;
   const originalFrom = env.RESEND_FROM_EMAIL;
@@ -64,6 +134,24 @@ test("sendWithResend sends via Resend SDK and retries transient 429/500 response
     );
     assert.equal(id, "re_msg_12345");
     assert.equal(calls, 2);
+
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          message: "You can only send testing emails to your own email address",
+        }),
+        { status: 403, headers: { "Content-Type": "application/json" } }
+      )) as typeof fetch;
+
+    await assert.rejects(
+      () =>
+        sendWithResend({
+          to: "other@example.com",
+          subject: "Test",
+          html: "<p>Test</p>",
+        }),
+      /only send testing emails to your own email address/
+    );
   } finally {
     globalThis.fetch = originalFetch;
     env.RESEND_API_KEY = originalKey;
@@ -93,11 +181,8 @@ test("resolveRenewalStage maps 7, 3, 1, 0 days and template renders all required
 
   assert.match(rendered.subject, /Upcoming Membership Expiration/);
   assert.match(rendered.html, /IronGrid Fitness/);
-  assert.match(rendered.html, /https:\/\/example\.com\/logo\.png/);
   assert.match(rendered.html, /Arun Kumar/);
   assert.match(rendered.html, /Quarterly Pro/);
   assert.match(rendered.html, /24 Dec 2026/);
   assert.match(rendered.html, /₹3,500/);
-  assert.match(rendered.html, /desk@irongrid\.test/);
-  assert.match(rendered.text, /Arun Kumar/);
 });

@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import {
   OrganizationStatus,
   PlatformAdminRole,
@@ -809,11 +810,20 @@ export async function sendSubscriptionPaymentReminder(
   const safePlanName = escapeHtml(subscription.subscriptionPlan.name);
   const safeNoteHtml = escapeHtml(note).replace(/\n/g, "<br/>");
 
+  const hourBucket = new Date().toISOString().slice(0, 13);
+  const contentHash = crypto
+    .createHash("sha256")
+    .update(`${resolvedSubject}|${note}`)
+    .digest("hex")
+    .slice(0, 12);
+  const dedupeKey = `admin-reminder:${organizationId}:${templateType}:${contentHash}:${hourBucket}`;
+
   const result = await emailService.sendTransactionalEmail({
     to: recipientEmail,
     subject: resolvedSubject,
     kind: "PAYMENT_REMINDER",
     organizationId,
+    dedupeKey,
     text: [
       `Hello ${subscription.organization.name},`,
       `Plan: ${subscription.subscriptionPlan.name} (${subscription.cycle.toLowerCase()})`,
