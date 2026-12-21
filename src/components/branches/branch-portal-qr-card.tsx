@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { useInAppDialog } from "@/components/shared/in-app-dialog";
 import { Download, Printer, QrCode, RefreshCw, ShieldCheck, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -38,6 +39,8 @@ export function BranchPortalQrCard({
     gymName: string;
     branchName: string;
   } | null>(null);
+
+  const dialog = useInAppDialog();
 
   async function loadStatus() {
     setLoading(true);
@@ -87,11 +90,13 @@ export function BranchPortalQrCard({
   }
 
   async function handleRegenerate() {
-    if (
-      !window.confirm(
-        "Regenerating this QR code will immediately invalidate the previous QR code printed at reception. Continue?"
-      )
-    ) {
+    const confirmed = await dialog.confirm({
+      title: "Regenerate Member Portal QR",
+      message: "Regenerating this QR code will immediately invalidate the previous QR code printed at reception. Continue?",
+      confirmText: "Regenerate QR",
+      variant: "danger",
+    });
+    if (!confirmed) {
       return;
     }
     setBusy(true);

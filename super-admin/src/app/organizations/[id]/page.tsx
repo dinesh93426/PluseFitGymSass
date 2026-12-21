@@ -6,6 +6,7 @@ import { MessageCircle } from "lucide-react";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { adminRequest } from "@/lib/api";
 import { useAdminAuth } from "@/auth/admin-auth-provider";
+import { useInAppDialog } from "@/components/in-app-dialog";
 import {
   DataTable,
   ErrorState,
@@ -67,6 +68,7 @@ interface OrganizationDetail {
 }
 
 export default function OrganizationDetailPage() {
+  const dialog = useInAppDialog();
   const { id } = useParams<{ id: string }>();
   const { user } = useAdminAuth();
   const canManageOrganization = ["SUPER_ADMIN", "OPERATIONS_ADMIN", "SUPPORT_ADMIN"].includes(user?.role ?? "");
@@ -107,9 +109,21 @@ export default function OrganizationDetailPage() {
   const updateStatus = async (status: "ACTIVE" | "SUSPENDED") => {
     if (!detail) return;
     const action = status === "SUSPENDED" ? "Suspend" : "Reactivate";
-    if (!window.confirm(`${action} ${detail.organization.name}? This changes organization account access only, not its billing status.`)) return;
-    const why = window.prompt(`Enter the reason to ${action.toLowerCase()} this gym account (at least 5 characters):`);
-    if (!why || why.trim().length < 5) return;
+    const confirmed = await dialog.confirm({
+      title: `${action} gym`,
+      message: `${action} ${detail.organization.name}? This changes organization account access only, not its billing status.`,
+      confirmText: action,
+      variant: status === "SUSPENDED" ? "danger" : "default",
+    });
+    if (!confirmed) return;
+    const why = await dialog.prompt({
+      title: `${action} reason`,
+      message: `Enter the reason to ${action.toLowerCase()} this gym account (at least 5 characters):`,
+      placeholder: "Enter reason…",
+      confirmText: action,
+      minLength: 5,
+    });
+    if (!why) return;
     setSaving(true);
     setActionError("");
     try {
@@ -175,7 +189,13 @@ export default function OrganizationDetailPage() {
   };
 
   const sendPasswordReset = async () => {
-    if (!detail || !window.confirm(`Send a secure password reset link to ${detail.organization.name}'s owner?`)) return;
+    if (!detail) return;
+    const confirmed = await dialog.confirm({
+      title: "Send password reset",
+      message: `Send a secure password reset link to ${detail.organization.name}'s owner?`,
+      confirmText: "Send reset link",
+    });
+    if (!confirmed) return;
     setSaving(true);
     setActionError("");
     try {
@@ -192,14 +212,23 @@ export default function OrganizationDetailPage() {
     if (!detail) return;
     setActionError("");
     setActionNotice("");
-    const password = window.prompt("Enter a temporary password (minimum 8 characters):");
+    const password = await dialog.prompt({
+      title: "Set temporary password",
+      message: "Enter a temporary password (minimum 8 characters):",
+      placeholder: "Minimum 8 characters",
+      inputType: "password",
+      minLength: 8,
+      confirmText: "Continue",
+    });
     if (password === null) return;
     const trimmed = password.trim();
-    if (trimmed.length < 8) {
-      setActionError("Temporary password must be at least 8 characters.");
-      return;
-    }
-    if (!window.confirm("Set this temporary password, force a password change, and revoke all owner sessions?")) return;
+    const confirmed = await dialog.confirm({
+      title: "Confirm temporary password",
+      message: "Set this temporary password, force a password change, and revoke all owner sessions?",
+      confirmText: "Set password",
+      variant: "danger",
+    });
+    if (!confirmed) return;
     setSaving(true);
     try {
       const result = await adminRequest<{ email?: string; fullName?: string }>(
@@ -222,9 +251,21 @@ export default function OrganizationDetailPage() {
 
   const archiveOrganization = async () => {
     if (!detail) return;
-    const why = window.prompt("Enter an archive reason (at least 5 characters):");
-    if (!why || why.trim().length < 5) return;
-    if (!window.confirm(`Archive ${detail.organization.name}? Access will be disabled while records are retained.`)) return;
+    const why = await dialog.prompt({
+      title: "Archive gym",
+      message: "Enter an archive reason (at least 5 characters):",
+      placeholder: "Archive reason…",
+      minLength: 5,
+      confirmText: "Continue",
+    });
+    if (!why) return;
+    const confirmed = await dialog.confirm({
+      title: "Confirm archive",
+      message: `Archive ${detail.organization.name}? Access will be disabled while records are retained.`,
+      confirmText: "Archive gym",
+      variant: "danger",
+    });
+    if (!confirmed) return;
     setSaving(true);
     setActionError("");
     try {
@@ -254,7 +295,12 @@ export default function OrganizationDetailPage() {
       const promptMessage = preview.eligible
         ? `Type "${preview.organization.name}" to permanently delete this organization.`
         : `This gym has retained records (${dependencyText}). Type "${preview.organization.name}" to permanently delete this organization and all its data.`;
-      const confirmation = window.prompt(promptMessage);
+      const confirmation = await dialog.prompt({
+        title: "Permanently delete organization",
+        message: promptMessage,
+        placeholder: preview.organization.name,
+        confirmText: "Permanently delete",
+      });
       if (confirmation !== preview.organization.name) return;
       await adminRequest(`/admin/organizations/${id}`, {
         method: "DELETE",

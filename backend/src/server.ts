@@ -5,7 +5,11 @@ import { closeAllQueues } from "./jobs/queue.manager";
 import { assertRedisConfiguredForProduction, closeSharedRedisConnection } from "./jobs/redis";
 import { logger } from "./utils/logger";
 
-assertRedisConfiguredForProduction();
+if (env.NODE_ENV === "production" && !env.isRedisConfigured) {
+  logger.warn(
+    "REDIS_URL not configured — running in API-only mode (use /api/v1/monitoring/cron/sweeps for scheduled jobs)."
+  );
+}
 
 const app = createApp();
 

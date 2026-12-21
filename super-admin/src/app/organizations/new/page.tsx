@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import { useAdminAuth } from "@/auth/admin-auth-provider";
+import { useInAppDialog } from "@/components/in-app-dialog";
 import { adminRequest } from "@/lib/api";
 import {
   ErrorState,
@@ -44,6 +45,7 @@ const localDate = (date: Date) => {
 };
 
 export default function NewOrganizationPage() {
+  const dialog = useInAppDialog();
   const { user, loading: authLoading } = useAdminAuth();
   const [plans, setPlans] = useState<PlanOption[]>([]);
   const [loadingPlans, setLoadingPlans] = useState(true);
@@ -87,7 +89,12 @@ export default function NewOrganizationPage() {
       `Initial credits: ${value("initialCredits")}`,
       "A secure password-setup email will be requested after creation.",
     ].join("\n");
-    if (!window.confirm(`Review customer setup:\n\n${summary}\n\nCreate this gym customer?`)) return;
+    const confirmed = await dialog.confirm({
+      title: "Create gym customer",
+      message: `Review customer setup:\n\n${summary}\n\nCreate this gym customer?`,
+      confirmText: "Create customer",
+    });
+    if (!confirmed) return;
 
     const optional = (key: string) => value(key) || undefined;
     const numeric = (key: string) => Number(value(key));

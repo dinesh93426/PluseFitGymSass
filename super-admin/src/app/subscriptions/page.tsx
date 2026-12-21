@@ -5,6 +5,7 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import { adminRequest } from "@/lib/api";
 import { useAdminResource } from "@/hooks/use-admin-resource";
 import { useAdminAuth } from "@/auth/admin-auth-provider";
+import { useInAppDialog } from "@/components/in-app-dialog";
 import {
   DataTable,
   EmptyState,
@@ -97,6 +98,7 @@ function buildTemplateContent(
 }
 
 export default function SubscriptionsPage() {
+  const dialog = useInAppDialog();
   const { user } = useAdminAuth();
   const canManageSubscriptions = ["SUPER_ADMIN", "BILLING_ADMIN"].includes(user?.role ?? "");
   const [result, setResult] = useState<SubscriptionsResponse | null>(null);
@@ -148,7 +150,12 @@ export default function SubscriptionsPage() {
 
   const submitAction = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!window.confirm(`Confirm ${action.replaceAll("_", " ").toLowerCase()} for organization ${organizationId}? This does not mark any unpaid invoice as paid.`)) return;
+    const confirmed = await dialog.confirm({
+      title: "Confirm subscription action",
+      message: `Confirm ${action.replaceAll("_", " ").toLowerCase()} for organization ${organizationId}? This does not mark any unpaid invoice as paid.`,
+      confirmText: "Apply action",
+    });
+    if (!confirmed) return;
     setSaving(true);
     setError("");
     setNotice("");
@@ -202,7 +209,12 @@ export default function SubscriptionsPage() {
       return;
     }
     const targetLabel = selectedSubscription?.organization.name ?? organizationId;
-    if (!window.confirm(`Send "${reminderSubject || "Email"}" to ${targetLabel}?`)) return;
+    const confirmed = await dialog.confirm({
+      title: "Send email",
+      message: `Send "${reminderSubject || "Email"}" to ${targetLabel}?`,
+      confirmText: "Send email",
+    });
+    if (!confirmed) return;
     setSendingReminder(true);
     setError("");
     setNotice("");

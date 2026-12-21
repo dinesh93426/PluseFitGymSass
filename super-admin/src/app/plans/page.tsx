@@ -4,6 +4,7 @@ import { FormEvent, useState } from "react";
 import { adminRequest } from "@/lib/api";
 import { useAdminResource } from "@/hooks/use-admin-resource";
 import { useAdminAuth } from "@/auth/admin-auth-provider";
+import { useInAppDialog } from "@/components/in-app-dialog";
 import {
   EmptyState,
   ErrorState,
@@ -98,6 +99,7 @@ function toForm(plan: Plan): PlanForm {
 }
 
 export default function PlansPage() {
+  const dialog = useInAppDialog();
   const { user } = useAdminAuth();
   const canManagePlans = ["SUPER_ADMIN", "BILLING_ADMIN"].includes(user?.role ?? "");
   const { data: plans, loading, error: loadError, reload } = useAdminResource<Plan[]>("/admin/plans");
@@ -159,7 +161,12 @@ export default function PlansPage() {
   };
 
   const duplicate = async (plan: Plan) => {
-    if (!window.confirm(`Duplicate "${plan.name}" as an inactive draft?`)) return;
+    const confirmed = await dialog.confirm({
+      title: "Duplicate plan",
+      message: `Duplicate "${plan.name}" as an inactive draft?`,
+      confirmText: "Duplicate",
+    });
+    if (!confirmed) return;
     setError("");
     setNotice("");
     try {
@@ -172,7 +179,13 @@ export default function PlansPage() {
   };
 
   const archiveOrDelete = async (plan: Plan) => {
-    if (!window.confirm(`Delete "${plan.name}" if unused, or archive it if customers/history depend on it?`)) return;
+    const confirmed = await dialog.confirm({
+      title: "Delete or archive plan",
+      message: `Delete "${plan.name}" if unused, or archive it if customers/history depend on it?`,
+      confirmText: "Delete / Archive",
+      variant: "danger",
+    });
+    if (!confirmed) return;
     setError("");
     setNotice("");
     try {

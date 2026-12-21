@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Check, Crown, Download, FileText, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/shared/page-header";
+import { useInAppDialog } from "@/components/shared/in-app-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -35,6 +36,7 @@ function getLimit(plan: SaasPlan, field: "maxMembers" | "maxBranches" | "maxStaf
 }
 
 export default function SubscriptionBillingPage() {
+  const dialog = useInAppDialog();
   const user = useAuthStore((state) => state.user);
   const [overview, setOverview] = useState<SaasBillingOverview | null>(null);
   const [plans, setPlans] = useState<SaasPlan[]>([]);
@@ -95,9 +97,12 @@ export default function SubscriptionBillingPage() {
   const startCheckout = async (plan: SaasPlan) => {
     const price = asPrice(annual ? plan.annualPriceInr : plan.monthlyPriceInr);
     const billingPeriod = annual ? "annual" : "monthly";
-    if (!window.confirm(
-      `Continue to ${plan.name} ${billingPeriod} billing${price > 0 ? ` at ${formatINR(price)}${annual ? " per year" : " per month"}` : ""}? Payment will be handled by VYQORA's configured payment provider.`
-    )) return;
+    const confirmed = await dialog.confirm({
+      title: `Switch to ${plan.name}`,
+      message: `Continue to ${plan.name} ${billingPeriod} billing${price > 0 ? ` at ${formatINR(price)}${annual ? " per year" : " per month"}` : ""}? Payment will be handled by VYQORA's configured payment provider.`,
+      confirmText: "Continue",
+    });
+    if (!confirmed) return;
 
     setWorking(true);
     try {
@@ -127,9 +132,13 @@ export default function SubscriptionBillingPage() {
 
   const cancelSubscription = async () => {
     const endDate = formatDate(current?.currentPeriodEnd);
-    if (!window.confirm(
-      `Cancel the ${current?.subscriptionPlan.name ?? "current"} plan at the end of this billing period (${endDate})? Access continues until then.`
-    )) return;
+    const confirmed = await dialog.confirm({
+      title: "Cancel subscription",
+      message: `Cancel the ${current?.subscriptionPlan.name ?? "current"} plan at the end of this billing period (${endDate})? Access continues until then.`,
+      confirmText: "Cancel subscription",
+      variant: "danger",
+    });
+    if (!confirmed) return;
 
     setWorking(true);
     try {
@@ -144,7 +153,12 @@ export default function SubscriptionBillingPage() {
   };
 
   const reactivateSubscription = async () => {
-    if (!window.confirm("Reactivate recurring billing for the current plan?")) return;
+    const confirmed = await dialog.confirm({
+      title: "Reactivate subscription",
+      message: "Reactivate recurring billing for the current plan?",
+      confirmText: "Reactivate",
+    });
+    if (!confirmed) return;
     setWorking(true);
     try {
       await saasBillingService.reactivate();

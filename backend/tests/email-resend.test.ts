@@ -5,6 +5,7 @@ import { env } from "../src/config/env";
 import {
   resolveEmailProvider,
   resolveResendFromEmail,
+  sendWithBrevo,
   sendWithGmailSmtp,
   sendWithResend,
 } from "../src/services/email.service";
@@ -185,4 +186,39 @@ test("resolveRenewalStage maps 7, 3, 1, 0 days and template renders all required
   assert.match(rendered.html, /Quarterly Pro/);
   assert.match(rendered.html, /24 Dec 2026/);
   assert.match(rendered.html, /₹3,500/);
+});
+
+test("sendWithBrevo posts over HTTPS to Brevo API with xkeysib API key", async () => {
+  const originalFetch = globalThis.fetch;
+  const originalKey = env.BREVO_API_KEY;
+  const originalFrom = env.RESEND_FROM_EMAIL;
+  env.BREVO_API_KEY = "xkeysib-test-brevo-key";
+  env.RESEND_FROM_EMAIL = "VYQORA <owner@gmail.com>";
+
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    assert.equal(String(input), "https://api.brevo.com/v3/smtp/email");
+    assert.equal(init?.method, "POST");
+    assert.equal((init?.headers as Record<string, string>)["api-key"], "xkeysib-test-brevo-key");
+    const parsed = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    assert.deepEqual(parsed.sender, { name: "VYQORA", email: "owner@gmail.com" });
+    assert.deepEqual(parsed.to, [{ email: "customer@externalgym.com" }]);
+    return new Response(JSON.stringify({ messageId: "<brevo-msg-1@brevo.com>" }), {
+      status: 201,
+      headers: { "Content-Type": "application/json" },
+    });
+  }) as typeof fetch;
+
+  try {
+    const id = await sendWithBrevo({
+      to: "customer@externalgym.com",
+      subject: "Renewal",
+      html: "<p>Renew</p>",
+      text: "Renew",
+    });
+    assert.equal(id, "<brevo-msg-1@brevo.com>");
+  } finally {
+    globalThis.fetch = originalFetch;
+    env.BREVO_API_KEY = originalKey;
+    env.RESEND_FROM_EMAIL = originalFrom;
+  }
 });

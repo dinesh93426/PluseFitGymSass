@@ -18,6 +18,9 @@ function normalizeCloudPgUrl(rawUrl: string): string | undefined {
     if (!parsed.searchParams.has("pool_timeout")) {
       parsed.searchParams.set("pool_timeout", "30");
     }
+    if (!parsed.searchParams.has("connection_limit")) {
+      parsed.searchParams.set("connection_limit", "5");
+    }
     if (parsed.hostname.includes("-pooler") && !parsed.searchParams.has("pgbouncer")) {
       parsed.searchParams.set("pgbouncer", "true");
     }
@@ -40,9 +43,7 @@ export const prisma =
     log: env.NODE_ENV === "development" ? ["warn", "error"] : ["error"],
   });
 
-if (env.NODE_ENV !== "production") {
-  globalForPrisma.prisma = prisma;
-}
+globalForPrisma.prisma = prisma;
 
 /**
  * Verifies Cloud PostgreSQL connectivity without exposing connection strings or credentials.

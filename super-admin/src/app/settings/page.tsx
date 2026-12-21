@@ -4,6 +4,7 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { adminRequest } from "@/lib/api";
 import { useAdminAuth } from "@/auth/admin-auth-provider";
+import { useInAppDialog } from "@/components/in-app-dialog";
 import { useAdminResource } from "@/hooks/use-admin-resource";
 import {
   DataTable,
@@ -133,6 +134,7 @@ function GlobalMaintenanceSettings() {
 }
 
 export default function SettingsPage() {
+  const dialog = useInAppDialog();
   const router = useRouter();
   const { user, logout } = useAdminAuth();
   const [sessions, setSessions] = useState<AdminSession[]>([]);
@@ -158,7 +160,13 @@ export default function SettingsPage() {
   }, [load]);
 
   const revoke = async (session: AdminSession) => {
-    if (!window.confirm("Revoke this admin session? The device will need to sign in again.")) return;
+    const confirmed = await dialog.confirm({
+      title: "Revoke admin session",
+      message: "Revoke this admin session? The device will need to sign in again.",
+      confirmText: "Revoke session",
+      variant: "danger",
+    });
+    if (!confirmed) return;
     try {
       await adminRequest(`/admin/auth/sessions/${session.id}`, { method: "DELETE" });
       if (session.id === user?.sessionId) {

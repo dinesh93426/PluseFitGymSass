@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import { AdminAuthProvider } from "@/auth/admin-auth-provider";
 import { AdminFrame } from "@/components/admin-frame";
+import { InAppDialogProvider } from "@/components/in-app-dialog";
 import { PwaRuntime } from "@/components/pwa/pwa-controls";
 import "./globals.css";
 
@@ -48,8 +49,10 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="en" className={`${jakarta.variable} ${jetbrains.variable} h-full light`}>
       <body className="min-h-full bg-[#F4F5E9] font-sans text-[#202C2B] antialiased">
         <AdminAuthProvider>
-          <PwaRuntime appName="VYQORA Admin" />
-          <AdminFrame>{children}</AdminFrame>
+          <InAppDialogProvider>
+            <PwaRuntime appName="VYQORA Admin" />
+            <AdminFrame>{children}</AdminFrame>
+          </InAppDialogProvider>
         </AdminAuthProvider>
       </body>
     </html>

@@ -3,6 +3,7 @@ import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "sonner";
 import { AppShell } from "@/components/layout/app-shell";
+import { InAppDialogProvider } from "@/components/shared/in-app-dialog";
 
 const jakarta = Plus_Jakarta_Sans({
   variable: "--font-jakarta",
@@ -50,7 +51,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${jakarta.variable} ${jetbrains.variable} h-full light`}
     >
       <body className="min-h-full bg-[#F4F5E9] font-sans text-[#202C2B] antialiased">
-        <AppShell>{children}</AppShell>
+        <InAppDialogProvider>
+          <AppShell>{children}</AppShell>
+        </InAppDialogProvider>
         <Toaster
           position="bottom-right"
           richColors

@@ -67,7 +67,6 @@ export const SIDEBAR_NAV: NavGroup[] = [
       { label: "AI Business Assistant", href: "/ai/assistant", iconName: "Sparkles", badge: "AI" },
       { label: "Member Retention", href: "/ai/retention", iconName: "ShieldAlert" },
       { label: "Revenue Forecasting", href: "/ai/forecasting", iconName: "LineChart" },
-      { label: "Revenue Leakage", href: "/ai/leakage", iconName: "AlertTriangle" },
     ],
   },
   {
@@ -78,7 +77,6 @@ export const SIDEBAR_NAV: NavGroup[] = [
       { label: "Branch Management", href: "/settings/branches", iconName: "MapPin" },
       { label: "Users & Permissions", href: "/settings/users", iconName: "ShieldCheck" },
       { label: "Integrations", href: "/settings/integrations", iconName: "Plug" },
-      { label: "System & Monitoring", href: "/settings/system-status", iconName: "Activity" },
       { label: "Subscription & Billing", href: "/settings/billing", iconName: "Crown" },
       { label: "Support & Help", href: "/support", iconName: "LifeBuoy" },
     ],

@@ -3,11 +3,11 @@
   "version": "1.0.0",
   "private": true,
   "description": "Multi-tenant Express + TypeScript + Prisma + Cloud PostgreSQL backend for PulseFit OS Gym Management SaaS",
-  "main": "dist/server.js",
+  "main": "dist/src/server.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "build": "npx prisma generate && tsc -p tsconfig.json",
-    "start": "npx prisma migrate deploy && node dist/server.js",
+    "start": "npx prisma migrate deploy && node dist/src/server.js",
     "worker:whatsapp": "tsx src/workers/whatsapp.worker.ts",
     "worker:automation": "tsx src/workers/automation.worker.ts",
     "typecheck": "tsc --noEmit",

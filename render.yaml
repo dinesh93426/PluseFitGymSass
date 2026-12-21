@@ -3,11 +3,10 @@ services:
     name: fitboat-pulsefit-api
     runtime: node
     rootDir: backend
-    plan: starter
+    plan: free
     buildCommand: npm ci && npx prisma generate && npm run build
-    preDeployCommand: npm run prisma:deploy && npx prisma migrate status
     startCommand: npm run start
-    healthCheckPath: /ready
+    healthCheckPath: /health
     envVars:
       - key: NODE_ENV
         value: production
@@ -22,6 +21,8 @@ services:
       - key: DIRECT_URL
         sync: false
       - key: REDIS_URL
+        sync: false
+      - key: CRON_SECRET
         sync: false
       - key: JWT_ACCESS_SECRET
         sync: false
@@ -43,57 +44,13 @@ services:
         sync: false
       - key: META_WEBHOOK_VERIFY_TOKEN
         sync: false
-      - key: RESEND_API_KEY
-        sync: false
-      - key: EMAIL_FROM
-        sync: false
-
-  - type: worker
-    name: fitboat-pulsefit-automation-worker
-    runtime: node
-    rootDir: backend
-    plan: starter
-    buildCommand: npm ci && npx prisma generate && npm run build
-    startCommand: node dist/src/workers/automation.worker.js
-    envVars:
-      - key: NODE_ENV
-        value: production
-      - key: DATABASE_URL
-        sync: false
-      - key: DIRECT_URL
-        sync: false
-      - key: REDIS_URL
-        sync: false
-      - key: ENCRYPTION_KEY
-        sync: false
-      - key: META_APP_SECRET
+      - key: EMAIL_PROVIDER
+        value: brevo
+      - key: BREVO_API_KEY
         sync: false
       - key: RESEND_API_KEY
         sync: false
+      - key: RESEND_FROM_EMAIL
+        sync: false
       - key: EMAIL_FROM
         sync: false
-      - key: WORKER_CONCURRENCY
-        value: "5"
-
-  - type: worker
-    name: fitboat-pulsefit-whatsapp-worker
-    runtime: node
-    rootDir: backend
-    plan: starter
-    buildCommand: npm ci && npx prisma generate && npm run build
-    startCommand: node dist/src/workers/whatsapp.worker.js
-    envVars:
-      - key: NODE_ENV
-        value: production
-      - key: DATABASE_URL
-        sync: false
-      - key: DIRECT_URL
-        sync: false
-      - key: REDIS_URL
-        sync: false
-      - key: ENCRYPTION_KEY
-        sync: false
-      - key: META_APP_SECRET
-        sync: false
-      - key: WORKER_CONCURRENCY
-        value: "5"

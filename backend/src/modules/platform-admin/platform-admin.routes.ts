@@ -4,6 +4,8 @@ import {
   PlatformAdminRole,
   SubscriptionCycle,
   SubscriptionStatus,
+  SupportTicketCategory,
+  SupportTicketStatus,
   UserStatus,
 } from "@prisma/client";
 import { Router } from "express";
@@ -708,6 +710,152 @@ router.get(
         },
         items,
       });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+const complaintsQuerySchema = z.object({
+  status: z.nativeEnum(SupportTicketStatus).optional(),
+  category: z.nativeEnum(SupportTicketCategory).optional(),
+  search: z.string().trim().max(120).optional(),
+});
+
+const updateComplaintSchema = z.object({
+  status: z.nativeEnum(SupportTicketStatus),
+  resolutionNotes: z.string().trim().max(2000).optional(),
+});
+
+router.get(
+  "/complaints",
+  requirePlatformAdminPermission("organizations.read"),
+  validateRequest({ query: complaintsQuerySchema }),
+  async (req, res, next) => {
+    try {
+      const query = complaintsQuerySchema.parse(req.query);
+      const where = {
+        ...(query.status ? { status: query.status } : {}),
+        ...(query.category ? { category: query.category } : {}),
+        ...(query.search
+          ? {
+              OR: [
+                { ticketNumber: { contains: query.search, mode: "insensitive" as const } },
+                { subject: { contains: query.search, mode: "insensitive" as const } },
+                { description: { contains: query.search, mode: "insensitive" as const } },
+                { organization: { name: { contains: query.search, mode: "insensitive" as const } } },
+              ],
+            }
+          : {}),
+      };
+
+      const [tickets, openCount, inProgressCount, resolvedCount, closedCount] = await Promise.all([
+        prisma.supportTicket.findMany({
+          where,
+          orderBy: { createdAt: "desc" },
+          take: 100,
+          include: {
+            organization: {
+              select: {
+                id: true,
+                name: true,
+                email: true,
+                phone: true,
+                city: true,
+                state: true,
+                status: true,
+              },
+            },
+          },
+        }),
+        prisma.supportTicket.count({ where: { status: "OPEN" } }),
+        prisma.supportTicket.count({ where: { status: "IN_PROGRESS" } }),
+        prisma.supportTicket.count({ where: { status: "RESOLVED" } }),
+        prisma.supportTicket.count({ where: { status: "CLOSED" } }),
+      ]);
+
+      const userIds = Array.from(new Set(tickets.map((t) => t.userId)));
+      const users = userIds.length
+        ? await prisma.user.findMany({
+            where: { id: { in: userIds } },
+            select: { id: true, fullName: true, email: true, phone: true },
+          })
+        : [];
+      const userMap = new Map(users.map((u) => [u.id, u]));
+
+      return sendSuccess(res, "Gym complaints and support tickets retrieved", {
+        summary: {
+          total: openCount + inProgressCount + resolvedCount + closedCount,
+          open: openCount,
+          inProgress: inProgressCount,
+          resolved: resolvedCount,
+          closed: closedCount,
+        },
+        items: tickets.map((t) => ({
+          id: t.id,
+          ticketNumber: t.ticketNumber,
+          category: t.category,
+          priority: t.priority,
+          status: t.status,
+          subject: t.subject,
+          description: t.description,
+          pageUrl: t.pageUrl,
+          resolutionNotes: t.resolutionNotes,
+          createdAt: t.createdAt,
+          updatedAt: t.updatedAt,
+          organization: t.organization,
+          submittedBy: userMap.get(t.userId) ?? null,
+        })),
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.patch(
+  "/complaints/:id",
+  requirePlatformAdminPermission("organizations.manage"),
+  validateRequest({ params: idParamsSchema, body: updateComplaintSchema }),
+  async (req, res, next) => {
+    try {
+      const id = String(req.params.id);
+      const body = updateComplaintSchema.parse(req.body);
+
+      const existing = await prisma.supportTicket.findUnique({ where: { id } });
+      if (!existing) {
+        return res.status(404).json({
+          success: false,
+          message: "Support ticket not found",
+        });
+      }
+
+      const updated = await prisma.supportTicket.update({
+        where: { id },
+        data: {
+          status: body.status,
+          ...(body.resolutionNotes !== undefined
+            ? { resolutionNotes: body.resolutionNotes || null }
+            : {}),
+        },
+      });
+
+      await prisma.platformAuditLog.create({
+        data: {
+          actorUserId: req.platformAdmin!.userId,
+          action: "SUPPORT_TICKET_UPDATED",
+          targetType: "SupportTicket",
+          targetId: id,
+          metadata: {
+            ticketNumber: existing.ticketNumber,
+            previousStatus: existing.status,
+            newStatus: body.status,
+          },
+          ipAddress: req.ip?.slice(0, 64),
+        },
+      });
+
+      return sendSuccess(res, "Complaint status updated", updated);
     } catch (err) {
       next(err);
     }

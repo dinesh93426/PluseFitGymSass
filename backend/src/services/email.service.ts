@@ -66,16 +66,78 @@ export interface EmailService {
   }>;
 }
 
-export type ActiveEmailProvider = "gmail" | "resend";
+export type ActiveEmailProvider = "gmail" | "resend" | "brevo";
 
 export function resolveEmailProvider(): ActiveEmailProvider {
-  if (env.EMAIL_PROVIDER === "gmail" || env.EMAIL_PROVIDER === "resend") {
+  if (
+    env.EMAIL_PROVIDER === "gmail" ||
+    env.EMAIL_PROVIDER === "resend" ||
+    env.EMAIL_PROVIDER === "brevo"
+  ) {
     return env.EMAIL_PROVIDER;
+  }
+  if (env.BREVO_API_KEY.trim()) {
+    return "brevo";
   }
   if (env.GMAIL_USER.trim() && env.GMAIL_APP_PASSWORD.trim()) {
     return "gmail";
   }
   return "resend";
+}
+
+function parseSenderAddress(rawFrom: string): { name?: string; email: string } {
+  const match = rawFrom.trim().match(/^(.+?)\s*<([^>]+)>$/);
+  if (match?.[1] && match[2]) {
+    return { name: match[1].replace(/^"|"$/g, "").trim(), email: match[2].trim() };
+  }
+  return { email: rawFrom.trim() };
+}
+
+export async function sendWithBrevo(params: {
+  to: string;
+  subject: string;
+  html: string;
+  text?: string;
+  attachments?: EmailAttachment[];
+}): Promise<string> {
+  const apiKey = env.BREVO_API_KEY.trim();
+  const from = (env.RESEND_FROM_EMAIL || env.EMAIL_FROM).trim();
+  if (!apiKey || !from) {
+    throw new Error("Brevo is not configured (set BREVO_API_KEY and RESEND_FROM_EMAIL)");
+  }
+
+  const sender = parseSenderAddress(from);
+  const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+    method: "POST",
+    headers: {
+      "api-key": apiKey,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    body: JSON.stringify({
+      sender,
+      to: [{ email: params.to }],
+      subject: params.subject,
+      htmlContent: params.html,
+      ...(params.text !== undefined ? { textContent: params.text } : {}),
+      ...(params.attachments?.length
+        ? {
+            attachment: params.attachments.map((attachment) => ({
+              name: attachment.filename,
+              content: attachment.content,
+            })),
+          }
+        : {}),
+    }),
+  });
+  const result = (await response.json().catch(() => ({}))) as {
+    messageId?: string;
+    message?: string;
+  };
+  if (!response.ok || !result.messageId) {
+    throw new Error(result.message ?? `Brevo API request failed with status ${response.status}`);
+  }
+  return result.messageId;
 }
 
 export function resolveResendFromEmail(): string {
@@ -236,6 +298,9 @@ export function clearTestEmailOutbox() {
 class ConfiguredEmailService implements EmailService {
   isConfigured(): boolean {
     const provider = resolveEmailProvider();
+    if (provider === "brevo") {
+      return Boolean(env.BREVO_API_KEY.trim() && (env.RESEND_FROM_EMAIL || env.EMAIL_FROM).trim());
+    }
     if (provider === "gmail") {
       return Boolean(env.GMAIL_USER.trim() && env.GMAIL_APP_PASSWORD.trim());
     }
@@ -244,6 +309,9 @@ class ConfiguredEmailService implements EmailService {
 
   getFromAddress(): string {
     const provider = resolveEmailProvider();
+    if (provider === "brevo") {
+      return (env.RESEND_FROM_EMAIL || env.EMAIL_FROM).trim();
+    }
     if (provider === "gmail") {
       return env.GMAIL_USER.trim() ? `VYQORA <${env.GMAIL_USER.trim()}>` : "";
     }
@@ -298,9 +366,11 @@ class ConfiguredEmailService implements EmailService {
 
     if (!this.isConfigured()) {
       const errorMsg =
-        provider === "gmail"
-          ? "Gmail SMTP is not configured (set GMAIL_USER and GMAIL_APP_PASSWORD)"
-          : "Resend is not configured (set RESEND_API_KEY and RESEND_FROM_EMAIL)";
+        provider === "brevo"
+          ? "Brevo is not configured (set BREVO_API_KEY and RESEND_FROM_EMAIL)"
+          : provider === "gmail"
+            ? "Gmail SMTP is not configured (set GMAIL_USER and GMAIL_APP_PASSWORD)"
+            : "Resend is not configured (set RESEND_API_KEY and RESEND_FROM_EMAIL)";
       logger.warn("Email skipped because provider is not configured", {
         provider,
         kind: params.kind,
@@ -315,9 +385,11 @@ class ConfiguredEmailService implements EmailService {
 
     try {
       const messageId =
-        provider === "gmail"
-          ? await sendWithGmailSmtp(params)
-          : await sendWithResend(params);
+        provider === "brevo"
+          ? await sendWithBrevo(params)
+          : provider === "gmail"
+            ? await sendWithGmailSmtp(params)
+            : await sendWithResend(params);
 
       await this.recordLog({
         ...params,
@@ -335,6 +407,9 @@ class ConfiguredEmailService implements EmailService {
     } catch (err) {
       const providerError = err instanceof Error ? err.message : "Email send failed";
       let errorMessage = providerError;
+      if (env.BREVO_API_KEY) {
+        errorMessage = errorMessage.split(env.BREVO_API_KEY).join("[REDACTED]");
+      }
       if (env.RESEND_API_KEY) {
         errorMessage = errorMessage.split(env.RESEND_API_KEY).join("[REDACTED]");
       }

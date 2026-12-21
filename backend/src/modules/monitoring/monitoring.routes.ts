@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../../config/database";
@@ -5,6 +6,7 @@ import { env } from "../../config/env";
 import { authenticate, requireAnyPermission, requireOrganization, requirePermission } from "../../middleware/auth";
 import { validateRequest } from "../../middleware/validateRequest";
 import { emailService, resolveEmailProvider } from "../../services/email.service";
+import { executeCronSweeps } from "../../services/cron-sweeps.service";
 import { runMembershipRenewalEmailSweep } from "../../services/renewal-email.service";
 import { getMonitoringSummary, recordMonitoringError } from "../../services/monitoring.service";
 import { sendSuccess } from "../../utils/apiResponse";
@@ -226,6 +228,47 @@ router.post(
     try {
       const result = await runMembershipRenewalEmailSweep(req.auth!.organizationId);
       return sendSuccess(res, "Membership renewal email sweep completed", result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.post(
+  "/cron/sweeps",
+  async (req, res, next) => {
+    try {
+      const configuredSecret = env.CRON_SECRET.trim();
+      if (!configuredSecret) {
+        return res.status(503).json({
+          success: false,
+          message: "CRON_SECRET is not configured on this server",
+        });
+      }
+      const providedHeader = req.headers["x-cron-secret"];
+      const providedSecret = typeof providedHeader === "string" ? providedHeader.trim() : "";
+      const expectedBuf = Buffer.from(configuredSecret);
+      const providedBuf = Buffer.from(providedSecret);
+      if (
+        expectedBuf.length !== providedBuf.length ||
+        !crypto.timingSafeEqual(expectedBuf, providedBuf)
+      ) {
+        return res.status(401).json({
+          success: false,
+          message: "Invalid cron secret",
+        });
+      }
+
+      const result = await executeCronSweeps();
+      if (result.skipped) {
+        return res.status(409).json({
+          success: false,
+          message: result.reason ?? "Cron sweep already running",
+          data: result,
+        });
+      }
+
+      return sendSuccess(res, "Scheduled sweeps completed", result);
     } catch (err) {
       next(err);
     }

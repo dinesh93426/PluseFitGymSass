@@ -1,6 +1,7 @@
 "use client";
 
 import React, { FormEvent, useCallback, useEffect, useState } from "react";
+import { useInAppDialog } from "@/components/shared/in-app-dialog";
 import {
   AlertTriangle,
   Building2,
@@ -187,6 +188,7 @@ function startEmbeddedSignup(fb: MetaFacebook): Promise<{
 }
 
 export function WhatsAppBusinessView() {
+  const dialog = useInAppDialog();
   const [connectionState, setConnectionState] = useState<WhatsAppConnectionState | null>(null);
   const [stats, setStats] = useState<WhatsAppMessageStats | null>(null);
   const [approvedTemplates, setApprovedTemplates] = useState(0);
@@ -307,7 +309,13 @@ export function WhatsAppBusinessView() {
   };
 
   const handleDisconnect = async () => {
-    if (!window.confirm("Disconnect this gym's WhatsApp Business account? Queued messages will not be sent.")) {
+    const confirmed = await dialog.confirm({
+      title: "Disconnect WhatsApp Business",
+      message: "Disconnect this gym's WhatsApp Business account? Queued messages will not be sent.",
+      confirmText: "Disconnect",
+      variant: "danger",
+    });
+    if (!confirmed) {
       return;
     }
     setBusy(true);
