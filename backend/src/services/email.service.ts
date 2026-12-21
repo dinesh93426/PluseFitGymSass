@@ -64,12 +64,12 @@ export async function sendWithGmailWebhook(params: {
     throw new Error("Gmail webhook is not configured (set GMAIL_WEBHOOK_URL)");
   }
 
-  const response = await fetch(webhookUrl, {
+  let response = await fetch(webhookUrl, {
     method: "POST",
     headers: {
-      "Content-Type": "application/json",
+      "Content-Type": "text/plain;charset=utf-8",
     },
-    redirect: "follow",
+    redirect: "manual",
     body: JSON.stringify({
       ...(env.GMAIL_WEBHOOK_SECRET ? { secret: env.GMAIL_WEBHOOK_SECRET } : {}),
       to: params.to,
@@ -88,6 +88,18 @@ export async function sendWithGmailWebhook(params: {
         : {}),
     }),
   });
+
+  if (response.status >= 300 && response.status < 400) {
+    const location = response.headers.get("location");
+    if (location) {
+      if (location.includes("accounts.google.com")) {
+        throw new Error(
+          "Gmail webhook redirected to Google login. Ensure Apps Script 'Who has access' is set to 'Anyone' and URL ends with /exec.",
+        );
+      }
+      response = await fetch(location, { method: "GET" });
+    }
+  }
 
   const rawText = await response.text();
   let parsed: { ok?: boolean; messageId?: string; error?: string } = {};
