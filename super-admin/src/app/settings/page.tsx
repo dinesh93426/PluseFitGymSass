@@ -6,14 +6,19 @@ import { adminRequest } from "@/lib/api";
 import { useAdminAuth } from "@/auth/admin-auth-provider";
 import { useAdminResource } from "@/hooks/use-admin-resource";
 import {
+  DataTable,
   ErrorState,
   EmptyState,
   Field,
   PageHeader,
   Panel,
   PrimaryButton,
+  StatusBadge,
+  TableCell,
+  TableHead,
   TextInput,
   formatDate,
+  formatNumber,
 } from "@/components/admin-ui";
 
 interface AdminSession {
@@ -22,6 +27,57 @@ interface AdminSession {
   ipAddress: string | null;
   createdAt: string;
   expiresAt: string;
+}
+
+interface PlatformEmailStats {
+  summary: { total: number; sent: number; failed: number; queued: number; sent24h: number; failed24h: number };
+  items: Array<{
+    id: string;
+    toEmail: string;
+    kind: string;
+    subject: string;
+    status: string;
+    errorMessage: string | null;
+    sentAt: string | null;
+    createdAt: string;
+    organization: { id: string; name: string } | null;
+  }>;
+}
+
+function PlatformEmailDeliveryPanel() {
+  const { data, loading, error, reload } = useAdminResource<PlatformEmailStats>("/admin/email-logs");
+  return (
+    <Panel title="Resend email delivery statistics" description="Cross-gym transactional and renewal reminder email delivery metrics.">
+      {loading ? <div className="p-5 text-sm text-[#84918D]">Loading email statistics…</div> : error ? (
+        <div className="p-5"><ErrorState message={error} onRetry={() => void reload()} /></div>
+      ) : data ? (
+        <div className="space-y-4">
+          <div className="grid gap-3 px-5 pt-4 sm:grid-cols-4 text-xs">
+            <div className="rounded-xl border border-[#E4EAE5] p-3"><p className="text-[#84918D]">Total sent</p><p className="mt-1 text-lg font-bold text-[#202C2B]">{formatNumber(data.summary.sent)}</p></div>
+            <div className="rounded-xl border border-[#E4EAE5] p-3"><p className="text-[#84918D]">Total failed</p><p className="mt-1 text-lg font-bold text-rose-700">{formatNumber(data.summary.failed)}</p></div>
+            <div className="rounded-xl border border-[#E4EAE5] p-3"><p className="text-[#84918D]">Sent (24h)</p><p className="mt-1 text-lg font-bold text-emerald-700">{formatNumber(data.summary.sent24h)}</p></div>
+            <div className="rounded-xl border border-[#E4EAE5] p-3"><p className="text-[#84918D]">Failed (24h)</p><p className="mt-1 text-lg font-bold text-amber-700">{formatNumber(data.summary.failed24h)}</p></div>
+          </div>
+          {data.items.length === 0 ? <EmptyState>No email deliveries logged yet.</EmptyState> : (
+            <DataTable>
+              <thead><tr><TableHead>Gym</TableHead><TableHead>Recipient</TableHead><TableHead>Type</TableHead><TableHead>Status</TableHead><TableHead>Date</TableHead></tr></thead>
+              <tbody>
+                {data.items.slice(0, 15).map((item) => (
+                  <tr key={item.id}>
+                    <TableCell className="font-medium">{item.organization?.name ?? "Platform"}</TableCell>
+                    <TableCell>{item.toEmail}</TableCell>
+                    <TableCell>{item.kind.replaceAll("_", " ")}</TableCell>
+                    <TableCell><StatusBadge value={item.status} /></TableCell>
+                    <TableCell>{formatDate(item.sentAt || item.createdAt)}</TableCell>
+                  </tr>
+                ))}
+              </tbody>
+            </DataTable>
+          )}
+        </div>
+      ) : null}
+    </Panel>
+  );
 }
 
 function GlobalMaintenanceSettings() {
@@ -146,6 +202,7 @@ export default function SettingsPage() {
           )}
         </Panel>
       </div>
+      <div className="mt-5"><PlatformEmailDeliveryPanel /></div>
       {user?.role === "SUPER_ADMIN" && <div className="mt-5"><GlobalMaintenanceSettings /></div>}
     </>
   );

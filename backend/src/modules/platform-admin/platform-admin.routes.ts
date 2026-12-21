@@ -8,6 +8,7 @@ import {
 } from "@prisma/client";
 import { Router } from "express";
 import { z } from "zod";
+import { prisma } from "../../config/database";
 import { validateRequest } from "../../middleware/validateRequest";
 import {
   authenticatePlatformAdmin,
@@ -660,6 +661,53 @@ router.get(
         "Platform audit logs retrieved",
         await adminService.listPlatformAuditLogs(auditQuerySchema.parse(req.query))
       );
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.get(
+  "/email-logs",
+  requirePlatformAdminPermission("dashboard.read"),
+  async (_req, res, next) => {
+    try {
+      const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      const [sent, failed, queued, sent24h, failed24h, items] = await Promise.all([
+        prisma.emailDeliveryLog.count({ where: { status: "SENT" } }),
+        prisma.emailDeliveryLog.count({ where: { status: "FAILED" } }),
+        prisma.emailDeliveryLog.count({ where: { status: "QUEUED" } }),
+        prisma.emailDeliveryLog.count({ where: { status: "SENT", createdAt: { gte: since24h } } }),
+        prisma.emailDeliveryLog.count({ where: { status: "FAILED", createdAt: { gte: since24h } } }),
+        prisma.emailDeliveryLog.findMany({
+          orderBy: { createdAt: "desc" },
+          take: 40,
+          select: {
+            id: true,
+            organizationId: true,
+            toEmail: true,
+            kind: true,
+            subject: true,
+            status: true,
+            providerMessageId: true,
+            errorMessage: true,
+            sentAt: true,
+            createdAt: true,
+            organization: { select: { id: true, name: true } },
+          },
+        }),
+      ]);
+      return sendSuccess(res, "Platform email delivery statistics retrieved", {
+        summary: {
+          total: sent + failed + queued,
+          sent,
+          failed,
+          queued,
+          sent24h,
+          failed24h,
+        },
+        items,
+      });
     } catch (err) {
       next(err);
     }

@@ -1429,11 +1429,14 @@ model SubscriptionWebhookEvent {
 model EmailDeliveryLog {
   id                String              @id @default(uuid()) @db.Uuid
   organizationId    String?             @db.Uuid
+  memberId          String?             @db.Uuid
+  membershipId      String?             @db.Uuid
   toEmail           String
   kind              String
   subject           String
   status            EmailDeliveryStatus @default(QUEUED)
   providerMessageId String?
+  dedupeKey         String?             @unique
   errorMessage      String?
   sentAt            DateTime?
   createdAt         DateTime            @default(now())
@@ -1441,6 +1444,7 @@ model EmailDeliveryLog {
   organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@index([organizationId, status, createdAt])
+  @@index([organizationId, memberId, kind, createdAt])
   @@index([status, createdAt])
   @@map("email_delivery_logs")
 }

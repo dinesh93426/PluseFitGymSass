@@ -8,11 +8,30 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { apiClient } from "@/api/client";
 import { platformService } from "@/services/platform.service";
+
+interface EmailLogItem {
+  id: string;
+  toEmail: string;
+  kind: string;
+  subject: string;
+  status: string;
+  providerMessageId: string | null;
+  errorMessage: string | null;
+  sentAt: string | null;
+  createdAt: string;
+}
+
+interface EmailLogsResponse {
+  summary: { total: number; sent: number; failed: number; queued: number };
+  items: EmailLogItem[];
+}
 
 export default function SystemStatusPage() {
   const [summary, setSummary] = useState<Awaited<ReturnType<typeof platformService.getMonitoringSummary>> | null>(null);
   const [integrations, setIntegrations] = useState<Awaited<ReturnType<typeof platformService.getIntegrationsStatus>> | null>(null);
+  const [emailLogs, setEmailLogs] = useState<EmailLogsResponse | null>(null);
   const [testEmail, setTestEmail] = useState("");
   const [sendingEmail, setSendingEmail] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -20,12 +39,14 @@ export default function SystemStatusPage() {
   async function loadStatus() {
     setLoading(true);
     try {
-      const [s, i] = await Promise.all([
+      const [s, i, logs] = await Promise.all([
         platformService.getMonitoringSummary(),
         platformService.getIntegrationsStatus(),
+        apiClient.get<EmailLogsResponse>("/monitoring/email-logs").catch(() => null),
       ]);
       setSummary(s);
       setIntegrations(i);
+      setEmailLogs(logs?.data ?? null);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to load system status");
     } finally {
@@ -219,6 +240,59 @@ export default function SystemStatusPage() {
             </CardContent>
           </Card>
         </div>
+      )}
+
+      {emailLogs && (
+        <Card className="border-[#E4EAE5]">
+          <CardHeader>
+            <CardTitle className="flex items-center justify-between text-base">
+              <span className="flex items-center gap-2">
+                <Mail className="h-4 w-4 text-[#075B55]" />
+                Email Notification History
+              </span>
+              <span className="text-xs font-normal text-[#84918D]">
+                Sent: {emailLogs.summary.sent} · Failed: {emailLogs.summary.failed} · Total: {emailLogs.summary.total}
+              </span>
+            </CardTitle>
+            <CardDescription>
+              Recent automated renewal reminders, verification, and test emails for your gym.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {emailLogs.items.length === 0 ? (
+              <p className="text-xs text-[#84918D]">No email notifications recorded yet.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-[#E4EAE5] text-[#84918D]">
+                      <th className="py-2 pr-3 font-medium">Recipient</th>
+                      <th className="py-2 pr-3 font-medium">Type</th>
+                      <th className="py-2 pr-3 font-medium">Subject</th>
+                      <th className="py-2 pr-3 font-medium">Status</th>
+                      <th className="py-2 font-medium">Date</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E4EAE5]">
+                    {emailLogs.items.slice(0, 15).map((item) => (
+                      <tr key={item.id}>
+                        <td className="py-2.5 pr-3 font-medium text-[#202C2B]">{item.toEmail}</td>
+                        <td className="py-2.5 pr-3 text-[#84918D]">{item.kind.replaceAll("_", " ")}</td>
+                        <td className="py-2.5 pr-3 text-[#202C2B]">{item.subject}</td>
+                        <td className="py-2.5 pr-3">
+                          <Badge variant={item.status === "SENT" ? "success" : item.status === "FAILED" ? "danger" : "warning"}>
+                            {item.status}
+                          </Badge>
+                        </td>
+                        <td className="py-2.5 text-[#84918D]">{new Date(item.sentAt || item.createdAt).toLocaleString()}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
       )}
     </div>
   );

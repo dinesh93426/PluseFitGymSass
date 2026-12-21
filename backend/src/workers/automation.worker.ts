@@ -21,6 +21,7 @@ import {
   processAutomationExecutionJob,
   runAutomationSweeps,
 } from "../modules/automations/automations.service";
+import { runMembershipRenewalEmailSweep } from "../services/renewal-email.service";
 
 assertRedisConfiguredForWorker();
 
@@ -58,7 +59,11 @@ const scheduledRemindersWorker = new Worker(
 
 const expiryWorker = new Worker(
   QUEUE_NAMES.MEMBERSHIP_EXPIRY_CHECKS,
-  async () => runAutomationSweeps({ sweepType: "MEMBERSHIP_EXPIRY" }),
+  async () => {
+    const automationResult = await runAutomationSweeps({ sweepType: "MEMBERSHIP_EXPIRY" });
+    const emailResult = await runMembershipRenewalEmailSweep();
+    return { automationResult, emailResult };
+  },
   { connection, prefix: env.QUEUE_PREFIX, concurrency: 2 }
 );
 

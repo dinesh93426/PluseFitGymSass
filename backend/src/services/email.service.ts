@@ -1,5 +1,4 @@
-import dns from "node:dns";
-import nodemailer from "nodemailer";
+import { Resend } from "resend";
 import { prisma } from "../config/database";
 import { env } from "../config/env";
 import { logger } from "../utils/logger";
@@ -14,6 +13,10 @@ export interface OutboundEmail {
     | "PASSWORD_RESET"
     | "INVOICE_NOTIFICATION"
     | "PAYMENT_REMINDER"
+    | "RENEWAL_REMINDER_7D"
+    | "RENEWAL_REMINDER_3D"
+    | "RENEWAL_REMINDER_1D"
+    | "EXPIRY_NOTICE_0D"
     | "TEST_EMAIL"
     | "SYSTEM_NOTIFICATION";
   sentAt: Date;
@@ -28,6 +31,7 @@ export interface EmailAttachment {
 
 export interface EmailService {
   isConfigured(): boolean;
+  getFromAddress(): string;
   sendVerificationEmail(params: {
     to: string;
     fullName: string;
@@ -48,122 +52,109 @@ export interface EmailService {
     text?: string;
     kind: OutboundEmail["kind"];
     organizationId?: string;
+    memberId?: string;
+    membershipId?: string;
+    dedupeKey?: string;
     attachments?: EmailAttachment[];
-  }): Promise<{ delivered: boolean; messageId?: string; error?: string }>;
+  }): Promise<{
+    delivered: boolean;
+    messageId?: string;
+    skippedDuplicate?: boolean;
+    error?: string;
+  }>;
 }
 
-export async function sendWithGmailWebhook(params: {
-  to: string;
-  subject: string;
-  html: string;
-  text?: string;
-  attachments?: EmailAttachment[];
-}): Promise<string> {
-  const webhookUrl = env.GMAIL_WEBHOOK_URL.trim();
-  if (!webhookUrl) {
-    throw new Error("Gmail webhook is not configured (set GMAIL_WEBHOOK_URL)");
+export function resolveResendFromEmail(): string {
+  const configured = (env.RESEND_FROM_EMAIL || env.EMAIL_FROM).trim();
+  if (configured) return configured;
+  if (env.NODE_ENV !== "production") {
+    return "FitBoat <onboarding@resend.dev>";
   }
+  return "";
+}
 
-  let response = await fetch(webhookUrl, {
-    method: "POST",
-    headers: {
-      "Content-Type": "text/plain;charset=utf-8",
-    },
-    redirect: "manual",
-    body: JSON.stringify({
-      ...(env.GMAIL_WEBHOOK_SECRET ? { secret: env.GMAIL_WEBHOOK_SECRET } : {}),
-      to: params.to,
-      subject: params.subject,
-      html: params.html,
-      ...(params.text !== undefined ? { text: params.text } : {}),
-      fromName: "VYQORA",
-      ...(params.attachments?.length
-        ? {
-            attachments: params.attachments.map((attachment) => ({
-              filename: attachment.filename,
-              content: attachment.content,
-              contentType: attachment.contentType,
-            })),
-          }
-        : {}),
-    }),
-  });
-
-  if (response.status >= 300 && response.status < 400) {
-    const location = response.headers.get("location");
-    if (location) {
-      if (location.includes("accounts.google.com")) {
-        throw new Error(
-          "Gmail webhook redirected to Google login. Ensure Apps Script 'Who has access' is set to 'Anyone' and URL ends with /exec.",
-        );
-      }
-      response = await fetch(location, { method: "GET" });
-    }
+function isRetryableResendError(statusCode: number | null | undefined, message: string): boolean {
+  if (statusCode === 429 || (statusCode !== null && statusCode !== undefined && statusCode >= 500)) {
+    return true;
   }
+  const lower = message.toLowerCase();
+  return (
+    lower.includes("rate limit") ||
+    lower.includes("timeout") ||
+    lower.includes("network") ||
+    lower.includes("temporarily unavailable") ||
+    lower.includes("econnreset")
+  );
+}
 
-  const rawText = await response.text();
-  let parsed: { ok?: boolean; messageId?: string; error?: string } = {};
-  try {
-    parsed = JSON.parse(rawText) as { ok?: boolean; messageId?: string; error?: string };
-  } catch {
-    // Non-JSON response (e.g. HTML error page from Apps Script)
-  }
-
-  if (!response.ok || parsed.ok === false) {
+export async function sendWithResend(
+  params: {
+    to: string;
+    subject: string;
+    html: string;
+    text?: string;
+    attachments?: EmailAttachment[];
+  },
+  options?: { maxAttempts?: number; retryDelayMs?: number }
+): Promise<string> {
+  const apiKey = env.RESEND_API_KEY.trim();
+  const from = resolveResendFromEmail();
+  if (!apiKey || !from) {
     throw new Error(
-      parsed.error ?? `Gmail webhook failed with status ${response.status}`,
+      "Resend is not configured (set RESEND_API_KEY and RESEND_FROM_EMAIL)"
     );
   }
 
-  return parsed.messageId || `gmail-webhook-${Date.now()}`;
-}
+  const resend = new Resend(apiKey);
+  const maxAttempts = Math.max(1, options?.maxAttempts ?? 3);
+  const baseDelayMs = Math.max(0, options?.retryDelayMs ?? 500);
 
-export async function sendWithGmailSmtp(params: {
-  to: string;
-  subject: string;
-  html: string;
-  text?: string;
-  attachments?: EmailAttachment[];
-}): Promise<string> {
-  if (!env.SMTP_USER || !env.SMTP_PASS) {
-    throw new Error("Gmail SMTP is not configured (set SMTP_USER and SMTP_PASS)");
+  let lastError: Error | null = null;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const { data, error } = await resend.emails.send({
+        from,
+        to: params.to,
+        subject: params.subject,
+        html: params.html,
+        ...(params.text !== undefined ? { text: params.text } : {}),
+        ...(params.attachments?.length
+          ? {
+              attachments: params.attachments.map((attachment) => ({
+                filename: attachment.filename,
+                content: Buffer.from(attachment.content, "base64"),
+                contentType: attachment.contentType,
+                ...(attachment.contentId ? { contentId: attachment.contentId } : {}),
+              })),
+            }
+          : {}),
+      });
+
+      if (error || !data?.id) {
+        const errObj = error as { message?: string; statusCode?: number | null } | null;
+        const msg = errObj?.message || "Resend email delivery failed";
+        const err = new Error(msg);
+        if (attempt < maxAttempts && isRetryableResendError(errObj?.statusCode, msg)) {
+          lastError = err;
+          await new Promise((resolve) => setTimeout(resolve, baseDelayMs * attempt));
+          continue;
+        }
+        throw err;
+      }
+
+      return data.id;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Resend email delivery failed";
+      lastError = err instanceof Error ? err : new Error(msg);
+      if (attempt < maxAttempts && isRetryableResendError(null, msg)) {
+        await new Promise((resolve) => setTimeout(resolve, baseDelayMs * attempt));
+        continue;
+      }
+      throw lastError;
+    }
   }
 
-  dns.setDefaultResultOrder("ipv4first");
-
-  const transporter = nodemailer.createTransport({
-    host: env.SMTP_HOST || "smtp.gmail.com",
-    port: env.SMTP_PORT || 465,
-    secure: (env.SMTP_PORT || 465) === 465,
-    connectionTimeout: 10_000,
-    greetingTimeout: 10_000,
-    socketTimeout: 15_000,
-    auth: {
-      user: env.SMTP_USER.trim(),
-      pass: env.SMTP_PASS.replace(/\s+/g, ""),
-    },
-  });
-
-  const fromAddress = env.EMAIL_FROM.trim() || `VYQORA <${env.SMTP_USER.trim()}>`;
-  const info = await transporter.sendMail({
-    from: fromAddress,
-    to: params.to,
-    subject: params.subject,
-    html: params.html,
-    ...(params.text !== undefined ? { text: params.text } : {}),
-    ...(params.attachments?.length
-      ? {
-          attachments: params.attachments.map((attachment) => ({
-            filename: attachment.filename,
-            content: Buffer.from(attachment.content, "base64"),
-            contentType: attachment.contentType,
-            ...(attachment.contentId ? { cid: attachment.contentId } : {}),
-          })),
-        }
-      : {}),
-  });
-
-  return info.messageId || `smtp-${Date.now()}`;
+  throw lastError ?? new Error("Resend email delivery failed");
 }
 
 const testOutbox: OutboundEmail[] = [];
@@ -179,12 +170,12 @@ export function clearTestEmailOutbox() {
 }
 
 class ConfiguredEmailService implements EmailService {
-  private readonly webhookConfigured = Boolean(env.GMAIL_WEBHOOK_URL.trim());
-  private readonly smtpConfigured = Boolean(env.SMTP_USER && env.SMTP_PASS);
-  private readonly emailConfigured = this.webhookConfigured || this.smtpConfigured;
-
   isConfigured(): boolean {
-    return this.emailConfigured;
+    return Boolean(env.RESEND_API_KEY.trim() && resolveResendFromEmail());
+  }
+
+  getFromAddress(): string {
+    return resolveResendFromEmail();
   }
 
   async sendTransactionalEmail(params: {
@@ -194,8 +185,32 @@ class ConfiguredEmailService implements EmailService {
     text?: string;
     kind: OutboundEmail["kind"];
     organizationId?: string;
+    memberId?: string;
+    membershipId?: string;
+    dedupeKey?: string;
     attachments?: EmailAttachment[];
-  }): Promise<{ delivered: boolean; messageId?: string; error?: string }> {
+  }): Promise<{
+    delivered: boolean;
+    messageId?: string;
+    skippedDuplicate?: boolean;
+    error?: string;
+  }> {
+    if (params.dedupeKey) {
+      const existingSent = await prisma.emailDeliveryLog
+        .findUnique({
+          where: { dedupeKey: params.dedupeKey },
+          select: { status: true, providerMessageId: true },
+        })
+        .catch(() => null);
+      if (existingSent?.status === "SENT") {
+        return {
+          delivered: true,
+          skippedDuplicate: true,
+          messageId: existingSent.providerMessageId ?? undefined,
+        };
+      }
+    }
+
     if (env.NODE_ENV === "test") {
       testOutbox.push({
         to: params.to,
@@ -207,72 +222,86 @@ class ConfiguredEmailService implements EmailService {
       return { delivered: true, messageId: "test-outbox" };
     }
 
-    if (!this.emailConfigured) {
-      logger.warn("Email skipped because Gmail email delivery is not configured", { kind: params.kind });
-      await prisma.emailDeliveryLog
-        .create({
-          data: {
-            organizationId: params.organizationId ?? null,
-            toEmail: params.to,
-            kind: params.kind,
-            subject: params.subject,
-            status: "FAILED",
-            errorMessage: "Email not configured (set GMAIL_WEBHOOK_URL)",
-          },
-        })
-        .catch(() => undefined);
-      return { delivered: false, error: "Email is not configured (set GMAIL_WEBHOOK_URL)" };
+    if (!this.isConfigured()) {
+      const errorMsg = "Resend is not configured (set RESEND_API_KEY and RESEND_FROM_EMAIL)";
+      logger.warn("Email skipped because Resend is not configured", { kind: params.kind });
+      await this.recordLog({
+        ...params,
+        status: "FAILED",
+        errorMessage: errorMsg,
+      });
+      return { delivered: false, error: errorMsg };
     }
 
     try {
-      const messageId = this.webhookConfigured
-        ? await sendWithGmailWebhook(params)
-        : await sendWithGmailSmtp(params);
+      const messageId = await sendWithResend(params);
 
-      await prisma.emailDeliveryLog
-        .create({
-          data: {
-            organizationId: params.organizationId ?? null,
-            toEmail: params.to,
-            kind: params.kind,
-            subject: params.subject,
-            status: "SENT",
-            providerMessageId: messageId,
-            sentAt: new Date(),
-          },
-        })
-        .catch(() => undefined);
+      await this.recordLog({
+        ...params,
+        status: "SENT",
+        providerMessageId: messageId,
+        sentAt: new Date(),
+      });
 
       logger.info("Transactional email sent", {
-        provider: this.webhookConfigured ? "gmail_webhook" : "gmail_smtp",
+        provider: "resend",
         kind: params.kind,
         messageId,
       });
       return { delivered: true, messageId };
     } catch (err) {
-      const providerError = err instanceof Error ? err.message : "Gmail send failed";
-      let errorMessage = providerError;
-      if (env.SMTP_PASS) {
-        errorMessage = errorMessage.split(env.SMTP_PASS).join("[REDACTED]");
-      }
-      if (env.GMAIL_WEBHOOK_SECRET) {
-        errorMessage = errorMessage.split(env.GMAIL_WEBHOOK_SECRET).join("[REDACTED]");
-      }
+      const providerError = err instanceof Error ? err.message : "Resend send failed";
+      const errorMessage = env.RESEND_API_KEY
+        ? providerError.split(env.RESEND_API_KEY).join("[REDACTED]")
+        : providerError;
       logger.error("Transactional email failed", { kind: params.kind, error: errorMessage });
-      await prisma.emailDeliveryLog
-        .create({
-          data: {
-            organizationId: params.organizationId ?? null,
-            toEmail: params.to,
-            kind: params.kind,
-            subject: params.subject,
-            status: "FAILED",
-            errorMessage: errorMessage.slice(0, 500),
-          },
-        })
-        .catch(() => undefined);
+      await this.recordLog({
+        ...params,
+        status: "FAILED",
+        errorMessage: errorMessage.slice(0, 500),
+      });
       return { delivered: false, error: errorMessage };
     }
+  }
+
+  private async recordLog(params: {
+    to: string;
+    subject: string;
+    kind: OutboundEmail["kind"];
+    organizationId?: string;
+    memberId?: string;
+    membershipId?: string;
+    dedupeKey?: string;
+    status: "SENT" | "FAILED";
+    providerMessageId?: string;
+    errorMessage?: string;
+    sentAt?: Date;
+  }) {
+    const payload = {
+      organizationId: params.organizationId ?? null,
+      memberId: params.memberId ?? null,
+      membershipId: params.membershipId ?? null,
+      toEmail: params.to,
+      kind: params.kind,
+      subject: params.subject,
+      status: params.status,
+      providerMessageId: params.providerMessageId ?? null,
+      errorMessage: params.errorMessage ?? null,
+      sentAt: params.sentAt ?? null,
+    };
+
+    if (params.dedupeKey) {
+      await prisma.emailDeliveryLog
+        .upsert({
+          where: { dedupeKey: params.dedupeKey },
+          create: { ...payload, dedupeKey: params.dedupeKey },
+          update: payload,
+        })
+        .catch(() => undefined);
+      return;
+    }
+
+    await prisma.emailDeliveryLog.create({ data: payload }).catch(() => undefined);
   }
 
   async sendVerificationEmail(params: {
@@ -285,7 +314,7 @@ class ConfiguredEmailService implements EmailService {
     if (env.NODE_ENV === "test") {
       testOutbox.push({
         to: params.to,
-        subject: "Verify your VYQORA / PulseFit OS email",
+        subject: "Verify your VYQORA email",
         actionUrl,
         token: params.rawToken,
         kind: "EMAIL_VERIFICATION",
@@ -296,7 +325,7 @@ class ConfiguredEmailService implements EmailService {
 
     const result = await this.sendTransactionalEmail({
       to: params.to,
-      subject: "Verify your VYQORA / PulseFit OS email",
+      subject: "Verify your VYQORA email",
       kind: "EMAIL_VERIFICATION",
       organizationId: params.organizationId,
       text: `Hi ${params.fullName}, verify your email by visiting: ${actionUrl}`,
@@ -317,7 +346,7 @@ class ConfiguredEmailService implements EmailService {
     if (env.NODE_ENV === "test") {
       testOutbox.push({
         to: params.to,
-        subject: "Reset your VYQORA / PulseFit OS password",
+        subject: "Reset your VYQORA password",
         actionUrl,
         token: params.rawToken,
         kind: "PASSWORD_RESET",
@@ -328,11 +357,11 @@ class ConfiguredEmailService implements EmailService {
 
     const result = await this.sendTransactionalEmail({
       to: params.to,
-      subject: "Reset your VYQORA / PulseFit OS password",
+      subject: "Reset your VYQORA password",
       kind: "PASSWORD_RESET",
       organizationId: params.organizationId,
-      text: `Hi ${params.fullName}, reset your password using this link: ${actionUrl}`,
-      html: `<p>Hi ${params.fullName},</p><p>You requested a password reset. Click below to set a new password (valid for 30 minutes):</p><p><a href="${actionUrl}">Reset Password</a></p>`,
+      text: `Hi ${params.fullName}, reset your password using this link (expires in 1 hour): ${actionUrl}`,
+      html: `<p>Hi ${params.fullName},</p><p>Reset your password (link expires in 1 hour):</p><p><a href="${actionUrl}">Reset Password</a></p>`,
     });
     return { delivered: result.delivered, error: result.error };
   }

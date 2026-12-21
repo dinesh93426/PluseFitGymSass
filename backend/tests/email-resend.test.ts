@@ -1,136 +1,103 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import nodemailer from "nodemailer";
 import { env } from "../src/config/env";
-import { sendWithGmailSmtp, sendWithGmailWebhook } from "../src/services/email.service";
+import { resolveResendFromEmail, sendWithResend } from "../src/services/email.service";
+import {
+  buildMembershipRenewalEmailTemplate,
+  resolveRenewalStage,
+} from "../src/services/renewal-email.service";
 
-test("Gmail SMTP requests use the configured sender and credentials", async () => {
-  const originalCreateTransport = nodemailer.createTransport;
-  const originalUser = env.SMTP_USER;
-  const originalPass = env.SMTP_PASS;
-  const originalFrom = env.EMAIL_FROM;
-  env.SMTP_USER = "sender@gmail.com";
-  env.SMTP_PASS = "abcd efgh ijkl mnop";
-  env.EMAIL_FROM = "VYQORA <sender@gmail.com>";
-
-  let capturedOptions: Record<string, unknown> | undefined;
-  let capturedMail: Record<string, unknown> | undefined;
-
-  (nodemailer as unknown as { createTransport: unknown }).createTransport = (
-    options: Record<string, unknown>
-  ) => {
-    capturedOptions = options;
-    return {
-      sendMail: async (mail: Record<string, unknown>) => {
-        capturedMail = mail;
-        return { messageId: "smtp_message_123" };
-      },
-    };
-  };
+test("resolveResendFromEmail prefers RESEND_FROM_EMAIL and falls back to onboarding@resend.dev outside production", () => {
+  const originalFrom = env.RESEND_FROM_EMAIL;
+  const originalLegacyFrom = env.EMAIL_FROM;
+  const originalNodeEnv = env.NODE_ENV;
 
   try {
-    assert.equal(
-      await sendWithGmailSmtp({
-        to: "member@example.com",
-        subject: "Welcome",
-        text: "Welcome to VYQORA",
-        html: "<p>Welcome to VYQORA</p>",
-      }),
-      "smtp_message_123"
-    );
-    assert.deepEqual(capturedOptions, {
-      host: env.SMTP_HOST,
-      port: env.SMTP_PORT,
-      secure: env.SMTP_PORT === 465,
-      connectionTimeout: 10_000,
-      greetingTimeout: 10_000,
-      socketTimeout: 15_000,
-      auth: { user: "sender@gmail.com", pass: "abcdefghijklmnop" },
-    });
-    assert.deepEqual(capturedMail, {
-      from: "VYQORA <sender@gmail.com>",
-      to: "member@example.com",
-      subject: "Welcome",
-      text: "Welcome to VYQORA",
-      html: "<p>Welcome to VYQORA</p>",
-    });
+    env.RESEND_FROM_EMAIL = "FitBoat <hello@vyqora.in>";
+    env.EMAIL_FROM = "Legacy <legacy@vyqora.in>";
+    assert.equal(resolveResendFromEmail(), "FitBoat <hello@vyqora.in>");
+
+    env.RESEND_FROM_EMAIL = "";
+    assert.equal(resolveResendFromEmail(), "Legacy <legacy@vyqora.in>");
+
+    env.EMAIL_FROM = "";
+    env.NODE_ENV = "test";
+    assert.equal(resolveResendFromEmail(), "FitBoat <onboarding@resend.dev>");
   } finally {
-    (nodemailer as unknown as { createTransport: unknown }).createTransport =
-      originalCreateTransport;
-    env.SMTP_USER = originalUser;
-    env.SMTP_PASS = originalPass;
-    env.EMAIL_FROM = originalFrom;
+    env.RESEND_FROM_EMAIL = originalFrom;
+    env.EMAIL_FROM = originalLegacyFrom;
+    env.NODE_ENV = originalNodeEnv;
   }
 });
 
-test("Gmail SMTP failures are surfaced to the caller", async () => {
-  const originalCreateTransport = nodemailer.createTransport;
-  const originalUser = env.SMTP_USER;
-  const originalPass = env.SMTP_PASS;
-  env.SMTP_USER = "sender@gmail.com";
-  env.SMTP_PASS = "bad-pass";
-
-  (nodemailer as unknown as { createTransport: unknown }).createTransport = () => ({
-    sendMail: async () => {
-      throw new Error("Invalid login: 535-5.7.8 Username and Password not accepted");
-    },
-  });
-
-  try {
-    await assert.rejects(
-      () =>
-        sendWithGmailSmtp({
-          to: "member@example.com",
-          subject: "Welcome",
-          html: "<p>Welcome</p>",
-        }),
-      /Invalid login/
-    );
-  } finally {
-    (nodemailer as unknown as { createTransport: unknown }).createTransport =
-      originalCreateTransport;
-    env.SMTP_USER = originalUser;
-    env.SMTP_PASS = originalPass;
-  }
-});
-
-test("Gmail HTTPS webhook posts payload and returns messageId", async () => {
+test("sendWithResend sends via Resend SDK and retries transient 429/500 responses", async () => {
   const originalFetch = globalThis.fetch;
-  const originalUrl = env.GMAIL_WEBHOOK_URL;
-  const originalSecret = env.GMAIL_WEBHOOK_SECRET;
-  env.GMAIL_WEBHOOK_URL = "https://script.google.com/macros/s/test/exec";
-  env.GMAIL_WEBHOOK_SECRET = "vyqora-secret";
+  const originalKey = env.RESEND_API_KEY;
+  const originalFrom = env.RESEND_FROM_EMAIL;
+  env.RESEND_API_KEY = "re_test_sdk_key";
+  env.RESEND_FROM_EMAIL = "FitBoat <onboarding@resend.dev>";
 
-  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
-    assert.equal(String(input), "https://script.google.com/macros/s/test/exec");
-    assert.equal(init?.method, "POST");
-    assert.deepEqual(JSON.parse(String(init?.body)), {
-      secret: "vyqora-secret",
-      to: "owner@gym.com",
-      subject: "Renewal",
-      html: "<p>Renew</p>",
-      text: "Renew",
-      fromName: "VYQORA",
-    });
-    return new Response(JSON.stringify({ ok: true, messageId: "gas_123" }), {
+  let calls = 0;
+  globalThis.fetch = (async () => {
+    calls++;
+    if (calls === 1) {
+      return new Response(JSON.stringify({ message: "Rate limit exceeded" }), {
+        status: 429,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    return new Response(JSON.stringify({ id: "re_msg_12345" }), {
       status: 200,
       headers: { "Content-Type": "application/json" },
     });
   }) as typeof fetch;
 
   try {
-    assert.equal(
-      await sendWithGmailWebhook({
-        to: "owner@gym.com",
-        subject: "Renewal",
-        html: "<p>Renew</p>",
-        text: "Renew",
-      }),
-      "gas_123"
+    const id = await sendWithResend(
+      {
+        to: "member@example.com",
+        subject: "Renewal Reminder",
+        html: "<p>Hello</p>",
+        text: "Hello",
+      },
+      { maxAttempts: 2, retryDelayMs: 1 }
     );
+    assert.equal(id, "re_msg_12345");
+    assert.equal(calls, 2);
   } finally {
     globalThis.fetch = originalFetch;
-    env.GMAIL_WEBHOOK_URL = originalUrl;
-    env.GMAIL_WEBHOOK_SECRET = originalSecret;
+    env.RESEND_API_KEY = originalKey;
+    env.RESEND_FROM_EMAIL = originalFrom;
   }
+});
+
+test("resolveRenewalStage maps 7, 3, 1, 0 days and template renders all required fields", () => {
+  assert.equal(resolveRenewalStage(7), "RENEWAL_REMINDER_7D");
+  assert.equal(resolveRenewalStage(3), "RENEWAL_REMINDER_3D");
+  assert.equal(resolveRenewalStage(1), "RENEWAL_REMINDER_1D");
+  assert.equal(resolveRenewalStage(0), "EXPIRY_NOTICE_0D");
+  assert.equal(resolveRenewalStage(5), null);
+
+  const rendered = buildMembershipRenewalEmailTemplate({
+    stage: "RENEWAL_REMINDER_3D",
+    gymName: "IronGrid Fitness",
+    gymLogoUrl: "https://example.com/logo.png",
+    gymEmail: "desk@irongrid.test",
+    gymPhone: "9876543210",
+    branchName: "Indiranagar",
+    customerName: "Arun Kumar",
+    planName: "Quarterly Pro",
+    expiryDateFormatted: "24 Dec 2026",
+    renewalAmountFormatted: "₹3,500",
+  });
+
+  assert.match(rendered.subject, /Upcoming Membership Expiration/);
+  assert.match(rendered.html, /IronGrid Fitness/);
+  assert.match(rendered.html, /https:\/\/example\.com\/logo\.png/);
+  assert.match(rendered.html, /Arun Kumar/);
+  assert.match(rendered.html, /Quarterly Pro/);
+  assert.match(rendered.html, /24 Dec 2026/);
+  assert.match(rendered.html, /₹3,500/);
+  assert.match(rendered.html, /desk@irongrid\.test/);
+  assert.match(rendered.text, /Arun Kumar/);
 });

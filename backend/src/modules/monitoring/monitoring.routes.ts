@@ -5,6 +5,7 @@ import { env } from "../../config/env";
 import { authenticate, requireAnyPermission, requireOrganization, requirePermission } from "../../middleware/auth";
 import { validateRequest } from "../../middleware/validateRequest";
 import { emailService } from "../../services/email.service";
+import { runMembershipRenewalEmailSweep } from "../../services/renewal-email.service";
 import { getMonitoringSummary, recordMonitoringError } from "../../services/monitoring.service";
 import { sendSuccess } from "../../utils/apiResponse";
 import { logger } from "../../utils/logger";
@@ -115,8 +116,8 @@ router.get(
         },
         email: {
           configured: emailService.isConfigured(),
-          provider: env.GMAIL_WEBHOOK_URL ? "gmail_webhook" : "gmail_smtp",
-          emailFrom: env.EMAIL_FROM || env.SMTP_USER,
+          provider: "resend",
+          emailFrom: emailService.getFromAddress(),
           sent24h: emailSent24h,
           failed24h: emailFailed24h,
         },
@@ -164,6 +165,67 @@ router.post(
         html: "<p>This is a test email from <strong>VYQORA</strong> confirming Resend delivery is working.</p>",
       });
       return sendSuccess(res, result.delivered ? "Test email sent" : "Test email failed", result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.get(
+  "/email-logs",
+  authenticate,
+  requireOrganization,
+  async (req, res, next) => {
+    try {
+      const organizationId = req.auth!.organizationId;
+      const [sentCount, failedCount, queuedCount, items] = await Promise.all([
+        prisma.emailDeliveryLog.count({ where: { organizationId, status: "SENT" } }),
+        prisma.emailDeliveryLog.count({ where: { organizationId, status: "FAILED" } }),
+        prisma.emailDeliveryLog.count({ where: { organizationId, status: "QUEUED" } }),
+        prisma.emailDeliveryLog.findMany({
+          where: { organizationId },
+          orderBy: { createdAt: "desc" },
+          take: 50,
+          select: {
+            id: true,
+            memberId: true,
+            membershipId: true,
+            toEmail: true,
+            kind: true,
+            subject: true,
+            status: true,
+            providerMessageId: true,
+            errorMessage: true,
+            sentAt: true,
+            createdAt: true,
+          },
+        }),
+      ]);
+
+      return sendSuccess(res, "Email notification history retrieved", {
+        summary: {
+          total: sentCount + failedCount + queuedCount,
+          sent: sentCount,
+          failed: failedCount,
+          queued: queuedCount,
+        },
+        items,
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.post(
+  "/run-renewal-emails",
+  authenticate,
+  requireOrganization,
+  requirePermission("organizations.manage"),
+  async (req, res, next) => {
+    try {
+      const result = await runMembershipRenewalEmailSweep(req.auth!.organizationId);
+      return sendSuccess(res, "Membership renewal email sweep completed", result);
     } catch (err) {
       next(err);
     }
