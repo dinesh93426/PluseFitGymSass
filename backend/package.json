@@ -6,8 +6,8 @@
   "main": "dist/server.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "build": "tsc -p tsconfig.json",
-    "start": "node dist/server.js",
+    "build": "npx prisma generate && tsc -p tsconfig.json",
+    "start": "npx prisma migrate deploy && node dist/server.js",
     "worker:whatsapp": "tsx src/workers/whatsapp.worker.ts",
     "worker:automation": "tsx src/workers/automation.worker.ts",
     "typecheck": "tsc --noEmit",

@@ -309,7 +309,7 @@ export async function setCustomerTemporaryPassword(
   meta: RequestMeta
 ) {
   return prisma.$transaction(async (tx) => {
-    const owner = await tx.user.findFirst({
+    let owner = await tx.user.findFirst({
       where: {
         organizationId,
         deletedAt: null,
@@ -317,6 +317,12 @@ export async function setCustomerTemporaryPassword(
       },
       orderBy: { createdAt: "asc" },
     });
+    if (!owner) {
+      owner = await tx.user.findFirst({
+        where: { organizationId, deletedAt: null },
+        orderBy: { createdAt: "asc" },
+      });
+    }
     if (!owner) throw new AppError("Gym owner account not found", 404);
 
     const passwordHash = await hashPassword(input.password);
@@ -348,7 +354,12 @@ export async function setCustomerTemporaryPassword(
         ipAddress: meta.ipAddress?.slice(0, 64),
       },
     });
-    return { ownerId: owner.id, forcePasswordChange: input.forcePasswordChange };
+    return {
+      ownerId: owner.id,
+      email: owner.email,
+      fullName: owner.fullName,
+      forcePasswordChange: input.forcePasswordChange,
+    };
   });
 }
 

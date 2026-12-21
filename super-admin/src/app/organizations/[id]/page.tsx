@@ -75,6 +75,7 @@ export default function OrganizationDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [actionError, setActionError] = useState("");
+  const [actionNotice, setActionNotice] = useState("");
   const [reason, setReason] = useState("");
   const [branchLimit, setBranchLimit] = useState("");
   const [saving, setSaving] = useState(false);
@@ -189,16 +190,29 @@ export default function OrganizationDetailPage() {
 
   const setTemporaryPassword = async () => {
     if (!detail) return;
-    const password = window.prompt("Enter a temporary password (minimum 12 characters):");
-    if (!password || password.length < 12) return;
+    setActionError("");
+    setActionNotice("");
+    const password = window.prompt("Enter a temporary password (minimum 8 characters):");
+    if (password === null) return;
+    const trimmed = password.trim();
+    if (trimmed.length < 8) {
+      setActionError("Temporary password must be at least 8 characters.");
+      return;
+    }
     if (!window.confirm("Set this temporary password, force a password change, and revoke all owner sessions?")) return;
     setSaving(true);
-    setActionError("");
     try {
-      await adminRequest(`/admin/organizations/${id}/temporary-password`, {
-        method: "POST",
-        body: { password, forcePasswordChange: true },
-      });
+      const result = await adminRequest<{ email?: string; fullName?: string }>(
+        `/admin/organizations/${id}/temporary-password`,
+        {
+          method: "POST",
+          body: { password: trimmed, forcePasswordChange: true },
+        }
+      );
+      setActionNotice(
+        `Temporary password updated${result.email ? ` for ${result.email}` : ""}. All existing owner sessions were revoked.`
+      );
+      await load();
     } catch (requestError) {
       setActionError(requestError instanceof Error ? requestError.message : "Could not set the temporary password.");
     } finally {
@@ -313,6 +327,7 @@ export default function OrganizationDetailPage() {
         ) : undefined}
       />
       {actionError && <div className="mb-4"><ErrorState message={actionError} /></div>}
+      {actionNotice && <p className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-800">{actionNotice}</p>}
       <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard label="Gym members" value={formatNumber(detail.memberCount)} note="Across all active and inactive branches" icon={<span className="text-sm font-bold">M</span>} />
         <MetricCard label="Branches" value={formatNumber(detail.branches.length)} note={`Plan limit: ${subscription?.subscriptionPlan.maxBranches ?? "Not set"}`} icon={<span className="text-sm font-bold">B</span>} tone="blue" />

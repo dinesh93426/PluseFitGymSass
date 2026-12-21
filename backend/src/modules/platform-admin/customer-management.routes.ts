@@ -183,7 +183,7 @@ router.post(
   validateRequest({
     params: idParams,
     body: z.object({
-      password: z.string().min(12).max(128),
+      password: z.string().min(8).max(128),
       forcePasswordChange: z.boolean().default(true),
     }),
   }),
