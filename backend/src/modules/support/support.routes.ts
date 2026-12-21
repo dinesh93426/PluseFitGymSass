@@ -13,8 +13,8 @@ const router = Router();
 const createTicketSchema = z.object({
   category: z.nativeEnum(SupportTicketCategory).default("SUPPORT"),
   priority: z.nativeEnum(SupportTicketPriority).default("MEDIUM"),
-  subject: z.string().trim().min(3).max(160),
-  description: z.string().trim().min(10).max(4000),
+  subject: z.string().trim().min(2).max(160),
+  description: z.string().trim().min(3).max(4000),
   pageUrl: z.string().trim().max(300).optional(),
 });
 
