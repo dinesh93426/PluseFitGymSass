@@ -109,7 +109,7 @@ export default function ExerciseLibraryPage() {
     setEditorOpen(true);
   };
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     const payload: Omit<Exercise, "id"> = {
       name,
@@ -124,14 +124,18 @@ export default function ExerciseLibraryPage() {
       safetyNotes,
       isFavorite: editingEx?.isFavorite ?? false,
     };
-    if (editingEx) {
-      updateExercise(editingEx.id, payload);
-      toast.success(`Updated exercise "${name}"`);
-    } else {
-      addExercise(payload);
-      toast.success(`Added "${name}" to exercise library`);
+    try {
+      if (editingEx) {
+        updateExercise(editingEx.id, payload);
+        toast.success(`Updated exercise "${name}"`);
+      } else {
+        await addExercise(payload);
+        toast.success(`Saved "${name}" to database`);
+      }
+      setEditorOpen(false);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to save exercise to database");
     }
-    setEditorOpen(false);
   };
 
   return (

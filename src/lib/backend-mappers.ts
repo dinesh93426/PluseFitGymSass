@@ -739,15 +739,22 @@ export function mapAssessment(a: AnyRec, orgId: string): FitnessAssessment {
 }
 
 export function mapExercise(e: AnyRec): Exercise {
+  const diffRaw = str(e.difficulty || "INTERMEDIATE").toUpperCase();
+  const difficulty: Exercise["difficulty"] =
+    diffRaw === "BEGINNER" ? "Beginner" : diffRaw === "ADVANCED" ? "Advanced" : "Intermediate";
+  const sets = e.defaultSets !== undefined ? num(e.defaultSets, 3) : 3;
+  const reps = str(e.defaultReps || "10-12");
+  const durSec = e.defaultDurationSec ? num(e.defaultDurationSec, 0) : 0;
   return {
     id: str(e.id),
     name: str(e.name),
-    muscleGroup: "Full Body",
-    category: str(e.category || "Full Body"),
-    targetMuscle: str(e.targetMuscle || "Core"),
-    equipment: "Bodyweight",
-    difficulty: "Intermediate",
-    defaultSetsReps: str(e.suggestedSetsReps || "3x12"),
+    muscleGroup: (str(e.muscleGroup || e.category || "Full Body") as Exercise["muscleGroup"]),
+    category: str(e.category || e.muscleGroup || "Full Body"),
+    targetMuscle: str(e.muscleGroup || e.targetMuscle || "Core"),
+    equipment: (str(e.equipment || "Bodyweight") as Exercise["equipment"]),
+    difficulty,
+    defaultSetsReps: str(e.suggestedSetsReps || `${sets} × ${reps}`),
+    durationLabel: durSec > 0 ? `${Math.max(1, Math.round(durSec / 60))} min` : "10 min",
     coachingCue: str(e.instructions || ""),
     safetyNotes: str(e.safetyNotes || ""),
     isFavorite: false,

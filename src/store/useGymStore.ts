@@ -379,7 +379,7 @@ interface GymState {
   processPayroll: (payrollId: string) => void;
 
   // Fitness
-  addExercise: (exercise: Omit<Exercise, "id">) => void;
+  addExercise: (exercise: Omit<Exercise, "id">) => Promise<Exercise>;
   updateExercise: (id: string, patch: Partial<Exercise>) => void;
   deleteExercise: (id: string) => void;
   toggleExerciseFavorite: (id: string) => void;
@@ -2986,10 +2986,29 @@ export const useGymStore = create<GymState>((set, get) => ({
       ),
     })),
 
-  addExercise: (exercise) =>
+  addExercise: async (exercise) => {
+    const parts = (exercise.defaultSetsReps || "3x12").split(/[×x]/i).map((p) => p.trim());
+    const parsedSets = Number.parseInt(parts[0] || "3", 10);
+    const defaultSets = Number.isFinite(parsedSets) && parsedSets > 0 ? parsedSets : 3;
+    const defaultReps = parts[1] || "10-12";
+    const created = await fitnessService.createExercise({
+      name: exercise.name,
+      category: exercise.category || exercise.muscleGroup || "Strength",
+      muscleGroup: exercise.targetMuscle || exercise.muscleGroup || "Full Body",
+      equipment: exercise.equipment || null,
+      difficulty: exercise.difficulty.toUpperCase(),
+      instructions: exercise.coachingCue || null,
+      safetyNotes: exercise.safetyNotes || null,
+      defaultSets,
+      defaultReps,
+      defaultRestSec: 60,
+    });
+    const mapped = mapExercise(created);
     set((s) => ({
-      exercises: [{ ...exercise, id: uid("ex") }, ...s.exercises],
-    })),
+      exercises: [mapped, ...s.exercises],
+    }));
+    return mapped;
+  },
 
   updateExercise: (id, patch) =>
     set((s) => ({
