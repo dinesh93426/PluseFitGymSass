@@ -240,6 +240,40 @@ router.get("/attendance", authenticateMemberPortal, async (req, res, next) => {
   }
 });
 
+router.get("/workouts", authenticateMemberPortal, async (req, res, next) => {
+  try {
+    const data = await mpService.getMemberWorkouts(req.memberAuth!);
+    return sendSuccess(res, "Member workout plan loaded", data);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post(
+  "/workouts/progress",
+  authenticateMemberPortal,
+  validateRequest({
+    body: z.object({
+      workoutPlanId: z.string().uuid(),
+      workoutDayId: z.string().uuid().optional(),
+      workoutExerciseId: z.string().uuid().optional(),
+      exerciseName: z.string().trim().min(1).max(160),
+      completed: z.boolean().default(true),
+      actualSets: z.number().int().min(0).max(50).optional(),
+      actualRepetitions: z.string().trim().max(40).optional(),
+      durationMinutes: z.number().int().min(0).max(300).optional(),
+    }),
+  }),
+  async (req, res, next) => {
+    try {
+      const progress = await mpService.recordMemberWorkoutProgress(req.memberAuth!, req.body);
+      return sendSuccess(res, "Workout progress recorded", progress, 201);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 router.post(
   "/payments/whatsapp-request",
   authenticateMemberPortal,

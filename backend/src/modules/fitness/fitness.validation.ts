@@ -21,6 +21,10 @@ export const createExerciseSchema = z.object({
   defaultSets: z.coerce.number().int().min(1).max(20).default(3),
   defaultReps: z.string().trim().min(1).max(40).default("10-12"),
   defaultRestSec: z.coerce.number().int().min(0).max(600).default(60),
+  defaultDurationSec: z.coerce.number().int().min(0).max(3600).nullable().optional(),
+  animationKey: z.string().trim().max(80).nullable().optional(),
+  animationUrl: z.string().trim().max(500).nullable().optional(),
+  focusAreas: z.array(z.string().trim().min(1).max(60)).max(12).optional(),
 });
 
 const workoutExerciseItemSchema = z.object({
@@ -31,6 +35,7 @@ const workoutExerciseItemSchema = z.object({
   weightKg: z.coerce.number().min(0).max(1000).nullable().optional(),
   restSeconds: z.coerce.number().int().min(0).max(600).default(60),
   durationMinutes: z.coerce.number().int().min(1).max(240).nullable().optional(),
+  durationSeconds: z.coerce.number().int().min(0).max(3600).nullable().optional(),
   instructions: z.string().trim().max(1000).nullable().optional(),
 });
 
@@ -40,7 +45,7 @@ const workoutDayInputSchema = z.object({
   title: z.string().trim().min(2).max(120),
   focusArea: z.string().trim().max(120).nullable().optional(),
   notes: z.string().trim().max(1000).nullable().optional(),
-  exercises: z.array(workoutExerciseItemSchema).min(1).max(40),
+  exercises: z.array(workoutExerciseItemSchema).min(0).max(40),
 });
 
 export const createWorkoutPlanSchema = z.object({

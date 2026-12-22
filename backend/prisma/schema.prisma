@@ -2867,10 +2867,14 @@ model Exercise {
   difficulty      FitnessLevel @default(BEGINNER)
   instructions    String?
   safetyNotes     String?
-  defaultSets     Int          @default(3)
-  defaultReps     String       @default("10-12")
-  defaultRestSec  Int          @default(60)
-  isActive        Boolean      @default(true)
+  defaultSets        Int          @default(3)
+  defaultReps        String       @default("10-12")
+  defaultDurationSec Int?
+  defaultRestSec     Int          @default(60)
+  animationKey       String?
+  animationUrl       String?
+  focusAreas         String[]     @default([])
+  isActive           Boolean      @default(true)
   createdByUserId String?      @db.Uuid
   createdAt       DateTime     @default(now())
   updatedAt       DateTime     @default(now())
@@ -2950,6 +2954,7 @@ model WorkoutExercise {
   weightKg        Decimal? @db.Decimal(6, 2)
   restSeconds     Int      @default(60)
   durationMinutes Int?
+  durationSeconds Int?
   instructions    String?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @default(now())
@@ -2996,11 +3001,13 @@ model WorkoutProgress {
   id                String   @id @default(uuid()) @db.Uuid
   organizationId    String   @db.Uuid
   workoutPlanId     String   @db.Uuid
+  workoutDayId      String?  @db.Uuid
   workoutExerciseId String?  @db.Uuid
   memberId          String   @db.Uuid
   trainerId         String?  @db.Uuid
   recordedByUserId  String?  @db.Uuid
   exerciseName      String
+  progressDate      String?
   completed         Boolean  @default(true)
   actualSets        Int      @default(0)
   actualRepetitions String?
@@ -3019,6 +3026,7 @@ model WorkoutProgress {
   trainer         Trainer?         @relation(fields: [trainerId], references: [id], onDelete: SetNull)
 
   @@index([organizationId, memberId, completedAt])
+  @@index([organizationId, memberId, progressDate])
   @@index([organizationId, workoutPlanId])
   @@map("workout_progress")
 }

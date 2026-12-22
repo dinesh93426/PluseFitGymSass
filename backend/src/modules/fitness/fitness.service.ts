@@ -4,6 +4,7 @@ import { AuthenticatedContext } from "../../middleware/tenantContext";
 import { recordAuditLog } from "../../services/audit.service";
 import { AppError } from "../../utils/apiResponse";
 import { canViewSensitiveMemberData } from "../members/members.utils";
+import { EXERCISE_CATALOG, resolveCatalogExercise } from "./exercise-catalog";
 import {
   AssignDietPlanInput,
   AssignWorkoutPlanInput,
@@ -56,6 +57,7 @@ async function verifyTrainerInCallerOrg(caller: AuthenticatedContext, trainerId:
 // -----------------------------------------------------------------------------
 
 export async function createExercise(caller: AuthenticatedContext, input: CreateExerciseInput) {
+  const catalog = resolveCatalogExercise(input.name);
   try {
     return await prisma.exercise.create({
       data: {
@@ -63,13 +65,17 @@ export async function createExercise(caller: AuthenticatedContext, input: Create
         name: input.name,
         category: input.category,
         muscleGroup: input.muscleGroup,
-        equipment: input.equipment ?? null,
+        equipment: input.equipment ?? catalog?.equipment ?? null,
         difficulty: input.difficulty,
-        instructions: input.instructions ?? null,
+        instructions: input.instructions ?? catalog?.instructions ?? null,
         safetyNotes: input.safetyNotes ?? null,
         defaultSets: input.defaultSets,
         defaultReps: input.defaultReps,
         defaultRestSec: input.defaultRestSec,
+        defaultDurationSec: input.defaultDurationSec ?? catalog?.defaultDurationSec ?? null,
+        animationKey: input.animationKey ?? catalog?.animationKey ?? null,
+        animationUrl: input.animationUrl ?? null,
+        focusAreas: input.focusAreas ?? catalog?.focusAreas ?? [],
         createdByUserId: caller.userId,
       },
     });
@@ -82,7 +88,32 @@ export async function createExercise(caller: AuthenticatedContext, input: Create
 }
 
 export async function listExercises(caller: AuthenticatedContext, query: { category?: string; q?: string }) {
-  return prisma.exercise.findMany({
+  const existingCount = await prisma.exercise.count({
+    where: { organizationId: caller.organizationId },
+  });
+  if (existingCount === 0) {
+    await prisma.exercise.createMany({
+      data: EXERCISE_CATALOG.map((item) => ({
+        organizationId: caller.organizationId,
+        name: item.name,
+        category: item.category,
+        muscleGroup: item.muscleGroup,
+        equipment: item.equipment,
+        difficulty: item.difficulty,
+        instructions: item.instructions,
+        defaultSets: item.defaultSets,
+        defaultReps: item.defaultReps,
+        defaultRestSec: item.defaultRestSec,
+        defaultDurationSec: item.defaultDurationSec,
+        animationKey: item.animationKey,
+        focusAreas: item.focusAreas,
+        createdByUserId: caller.userId,
+      })),
+      skipDuplicates: true,
+    });
+  }
+
+  const rows = await prisma.exercise.findMany({
     where: {
       organizationId: caller.organizationId,
       ...(query.category ? { category: { equals: query.category, mode: "insensitive" } } : {}),
@@ -98,6 +129,17 @@ export async function listExercises(caller: AuthenticatedContext, query: { categ
     },
     orderBy: [{ category: "asc" }, { name: "asc" }],
   });
+
+  return rows.map((row) => {
+    const catalog = resolveCatalogExercise(row.name);
+    return {
+      ...row,
+      animationKey: row.animationKey ?? catalog?.animationKey ?? null,
+      focusAreas: row.focusAreas.length > 0 ? row.focusAreas : (catalog?.focusAreas ?? []),
+      defaultDurationSec: row.defaultDurationSec ?? catalog?.defaultDurationSec ?? null,
+      instructions: row.instructions ?? catalog?.instructions ?? null,
+    };
+  });
 }
 
 // -----------------------------------------------------------------------------
@@ -111,7 +153,23 @@ const WORKOUT_PLAN_INCLUDE = {
     include: {
       exercises: {
         orderBy: { orderIndex: "asc" },
-        include: { exercise: { select: { id: true, name: true, category: true, muscleGroup: true } } },
+        include: {
+          exercise: {
+            select: {
+              id: true,
+              name: true,
+              category: true,
+              muscleGroup: true,
+              equipment: true,
+              difficulty: true,
+              instructions: true,
+              defaultDurationSec: true,
+              animationKey: true,
+              animationUrl: true,
+              focusAreas: true,
+            },
+          },
+        },
       },
     },
   },
@@ -160,6 +218,7 @@ export async function createWorkoutPlan(
 
       for (let idx = 0; idx < day.exercises.length; idx += 1) {
         const ex = day.exercises[idx]!;
+        const catalog = resolveCatalogExercise(ex.exerciseName);
         await tx.workoutExercise.create({
           data: {
             organizationId: caller.organizationId,
@@ -172,7 +231,8 @@ export async function createWorkoutPlan(
             weightKg: ex.weightKg ?? null,
             restSeconds: ex.restSeconds,
             durationMinutes: ex.durationMinutes ?? null,
-            instructions: ex.instructions ?? null,
+            durationSeconds: ex.durationSeconds ?? catalog?.defaultDurationSec ?? null,
+            instructions: ex.instructions ?? catalog?.instructions ?? null,
           },
         });
       }
@@ -312,6 +372,7 @@ export async function updateWorkoutPlan(
         });
         for (let idx = 0; idx < day.exercises.length; idx += 1) {
           const ex = day.exercises[idx]!;
+          const catalog = resolveCatalogExercise(ex.exerciseName);
           await tx.workoutExercise.create({
             data: {
               organizationId: caller.organizationId,
@@ -324,7 +385,9 @@ export async function updateWorkoutPlan(
               weightKg: ex.weightKg ?? null,
               restSeconds: ex.restSeconds,
               durationMinutes: ex.durationMinutes ?? null,
-              instructions: ex.instructions ?? null,
+              durationSeconds:
+                ("durationSeconds" in ex ? ex.durationSeconds : undefined) ?? catalog?.defaultDurationSec ?? null,
+              instructions: ex.instructions ?? catalog?.instructions ?? null,
             },
           });
         }
@@ -367,6 +430,7 @@ export async function updateWorkoutPlan(
         });
         for (let idx = 0; idx < day.exercises.length; idx += 1) {
           const ex = day.exercises[idx]!;
+          const catalog = resolveCatalogExercise(ex.exerciseName);
           await tx.workoutExercise.create({
             data: {
               organizationId: caller.organizationId,
@@ -379,7 +443,9 @@ export async function updateWorkoutPlan(
               weightKg: ex.weightKg ?? null,
               restSeconds: ex.restSeconds,
               durationMinutes: ex.durationMinutes ?? null,
-              instructions: ex.instructions ?? null,
+              durationSeconds:
+                ("durationSeconds" in ex ? ex.durationSeconds : undefined) ?? catalog?.defaultDurationSec ?? null,
+              instructions: ex.instructions ?? catalog?.instructions ?? null,
             },
           });
         }

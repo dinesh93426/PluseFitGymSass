@@ -17,6 +17,7 @@ import { logger } from "../../utils/logger";
 import { decryptSecret, encryptSecret } from "../../utils/encryption";
 import { generateNextDocumentNumber } from "../billing/sequence.service";
 import { MemberPortalAuthContext } from "./member-portal.auth";
+import { resolveCatalogExercise } from "../fitness/exercise-catalog";
 import {
   buildPortalQrUrl,
   buildWhatsAppClickToChatUrl,
@@ -1593,4 +1594,333 @@ export async function rejectOwnerPaymentRequest(
   });
 
   return updated;
+}
+
+// -----------------------------------------------------------------------------
+// MEMBER PORTAL WORKOUT PLANS & PROGRESS TRACKING
+// -----------------------------------------------------------------------------
+
+function getGymLocalDateAndDay(timezone?: string | null): { dateStr: string; dayNumber: number } {
+  const tz = timezone?.trim() || "Asia/Kolkata";
+  const now = new Date();
+  let dateStr: string;
+  let weekdayShort: string;
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: tz,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(now);
+    const y = parts.find((p) => p.type === "year")?.value ?? String(now.getUTCFullYear());
+    const m = parts.find((p) => p.type === "month")?.value ?? String(now.getUTCMonth() + 1).padStart(2, "0");
+    const d = parts.find((p) => p.type === "day")?.value ?? String(now.getUTCDate()).padStart(2, "0");
+    dateStr = `${y}-${m}-${d}`;
+    weekdayShort = new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short" }).format(now);
+  } catch {
+    dateStr = now.toISOString().slice(0, 10);
+    weekdayShort = new Intl.DateTimeFormat("en-US", { weekday: "short" }).format(now);
+  }
+  const map: Record<string, number> = {
+    Mon: 1,
+    Tue: 2,
+    Wed: 3,
+    Thu: 4,
+    Fri: 5,
+    Sat: 6,
+    Sun: 7,
+  };
+  return { dateStr, dayNumber: map[weekdayShort] ?? 1 };
+}
+
+function getWeekStartDateStr(dateStr: string, dayNumber: number): string {
+  const d = new Date(`${dateStr}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - (dayNumber - 1));
+  return d.toISOString().slice(0, 10);
+}
+
+export async function getMemberWorkouts(auth: MemberPortalAuthContext) {
+  const org = await prisma.organization.findFirst({
+    where: { id: auth.organizationId },
+    select: { id: true, name: true, timezone: true },
+  });
+
+  const { dateStr: todayDate, dayNumber: todayDayNumber } = getGymLocalDateAndDay(org?.timezone);
+  const weekStartStr = getWeekStartDateStr(todayDate, todayDayNumber);
+
+  const assignments = await prisma.workoutPlanAssignment.findMany({
+    where: {
+      organizationId: auth.organizationId,
+      memberId: auth.memberId,
+      status: "ACTIVE",
+    },
+    orderBy: [{ status: "asc" }, { assignedAt: "desc" }],
+    include: {
+      workoutPlan: {
+        include: {
+          trainer: { select: { id: true, fullName: true } },
+          days: {
+            orderBy: { dayNumber: "asc" },
+            include: {
+              exercises: {
+                orderBy: { orderIndex: "asc" },
+                include: {
+                  exercise: true,
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  const planIds = assignments.map((a) => a.workoutPlanId);
+
+  const [weekProgress, recentHistory] = planIds.length
+    ? await Promise.all([
+        prisma.workoutProgress.findMany({
+          where: {
+            organizationId: auth.organizationId,
+            memberId: auth.memberId,
+            workoutPlanId: { in: planIds },
+            progressDate: { gte: weekStartStr, lte: todayDate },
+          },
+          orderBy: { completedAt: "desc" },
+        }),
+        prisma.workoutProgress.findMany({
+          where: {
+            organizationId: auth.organizationId,
+            memberId: auth.memberId,
+          },
+          orderBy: { completedAt: "desc" },
+          take: 25,
+          select: {
+            id: true,
+            workoutPlanId: true,
+            workoutDayId: true,
+            workoutExerciseId: true,
+            exerciseName: true,
+            completed: true,
+            actualSets: true,
+            actualRepetitions: true,
+            durationMinutes: true,
+            progressDate: true,
+            completedAt: true,
+          },
+        }),
+      ])
+    : [[], []];
+
+  const enrichedAssignments = assignments.map((assignment) => {
+    const plan = assignment.workoutPlan;
+    const enrichedDays = plan.days.map((day) => {
+      const enrichedExercises = day.exercises.map((ex) => {
+        const catalog = resolveCatalogExercise(ex.exerciseName);
+        const dbEx = ex.exercise;
+        const animationKey = dbEx?.animationKey ?? catalog?.animationKey ?? null;
+        const animationUrl = dbEx?.animationUrl ?? null;
+        const focusAreas =
+          dbEx?.focusAreas && dbEx.focusAreas.length > 0
+            ? dbEx.focusAreas
+            : catalog?.focusAreas ?? (dbEx?.muscleGroup ? [dbEx.muscleGroup] : []);
+        const instructions = ex.instructions || dbEx?.instructions || catalog?.instructions || null;
+        const durationSeconds = ex.durationSeconds ?? dbEx?.defaultDurationSec ?? catalog?.defaultDurationSec ?? null;
+
+        const todayEntry = weekProgress.find(
+          (p) =>
+            p.workoutPlanId === plan.id &&
+            p.progressDate === todayDate &&
+            (p.workoutExerciseId === ex.id ||
+              (p.workoutDayId === day.id && p.exerciseName.toLowerCase() === ex.exerciseName.toLowerCase()))
+        );
+
+        return {
+          id: ex.id,
+          workoutDayId: ex.workoutDayId,
+          exerciseId: ex.exerciseId,
+          exerciseName: ex.exerciseName,
+          orderIndex: ex.orderIndex,
+          sets: ex.sets,
+          repetitions: ex.repetitions,
+          weightKg: ex.weightKg ? Number(ex.weightKg) : null,
+          restSeconds: ex.restSeconds,
+          durationMinutes: ex.durationMinutes,
+          durationSeconds,
+          instructions,
+          category: dbEx?.category ?? catalog?.category ?? "Strength",
+          muscleGroup: dbEx?.muscleGroup ?? catalog?.muscleGroup ?? "Full Body",
+          focusAreas,
+          equipment: dbEx?.equipment ?? catalog?.equipment ?? null,
+          difficulty: dbEx?.difficulty ?? catalog?.difficulty ?? "Intermediate",
+          animationKey,
+          animationUrl,
+          completedToday: Boolean(todayEntry?.completed),
+          todayProgress: todayEntry
+            ? {
+                id: todayEntry.id,
+                completed: todayEntry.completed,
+                actualSets: todayEntry.actualSets,
+                actualRepetitions: todayEntry.actualRepetitions,
+                durationMinutes: todayEntry.durationMinutes,
+                loggedAt: todayEntry.completedAt,
+              }
+            : null,
+        };
+      });
+
+      const completedCount = enrichedExercises.filter((e) => e.completedToday).length;
+      const isRestDay =
+        enrichedExercises.length === 0 ||
+        day.title.toLowerCase().includes("rest") ||
+        (day.focusArea?.toLowerCase().includes("recovery") ?? false);
+
+      return {
+        id: day.id,
+        dayNumber: day.dayNumber,
+        dayOfWeek: day.dayOfWeek,
+        title: day.title,
+        focusArea: day.focusArea,
+        notes: day.notes,
+        isRestDay,
+        isToday: day.dayNumber === todayDayNumber,
+        completedCount,
+        totalCount: enrichedExercises.length,
+        exercises: enrichedExercises,
+      };
+    });
+
+    const totalWeeklyExercises = enrichedDays.reduce((acc, d) => acc + d.exercises.length, 0);
+    const completedWeeklyKeys = new Set(
+      weekProgress
+        .filter((p) => p.workoutPlanId === plan.id && p.completed)
+        .map((p) => `${p.progressDate}:${p.workoutExerciseId ?? p.exerciseName.toLowerCase()}`)
+    );
+    const weeklyCompletionPercent =
+      totalWeeklyExercises > 0
+        ? Math.min(100, Math.round((completedWeeklyKeys.size / totalWeeklyExercises) * 100))
+        : 0;
+
+    return {
+      id: assignment.id,
+      status: assignment.status,
+      assignedAt: assignment.assignedAt,
+      startDate: assignment.startDate,
+      endDate: assignment.endDate,
+      notes: assignment.notes,
+      weeklyCompletionPercent,
+      workoutPlan: {
+        id: plan.id,
+        name: plan.name,
+        description: plan.description,
+        goal: plan.goal,
+        level: plan.level,
+        daysPerWeek: plan.daysPerWeek,
+        durationWeeks: plan.durationWeeks,
+        instructions: plan.instructions,
+        trainerName: plan.trainer?.fullName ?? null,
+        days: enrichedDays,
+      },
+    };
+  });
+
+  return {
+    timezone: org?.timezone ?? "Asia/Kolkata",
+    todayDate,
+    todayDayNumber,
+    assignments: enrichedAssignments,
+    recentHistory: recentHistory.map((h) => ({
+      id: h.id,
+      workoutPlanId: h.workoutPlanId,
+      workoutDayId: h.workoutDayId,
+      workoutExerciseId: h.workoutExerciseId,
+      exerciseName: h.exerciseName,
+      completed: h.completed,
+      actualSets: h.actualSets,
+      actualRepetitions: h.actualRepetitions,
+      durationMinutes: h.durationMinutes,
+      progressDate: h.progressDate,
+      loggedAt: h.completedAt,
+    })),
+  };
+}
+
+export async function recordMemberWorkoutProgress(
+  auth: MemberPortalAuthContext,
+  input: {
+    workoutPlanId: string;
+    workoutDayId?: string;
+    workoutExerciseId?: string;
+    exerciseName: string;
+    completed?: boolean;
+    actualSets?: number;
+    actualRepetitions?: string;
+    durationMinutes?: number;
+  }
+) {
+  const assignment = await prisma.workoutPlanAssignment.findFirst({
+    where: {
+      organizationId: auth.organizationId,
+      memberId: auth.memberId,
+      workoutPlanId: input.workoutPlanId,
+      status: "ACTIVE",
+    },
+    select: { id: true, workoutPlanId: true },
+  });
+
+  if (!assignment) {
+    throw new AppError("Workout plan is not assigned to your account", 403);
+  }
+
+  const org = await prisma.organization.findFirst({
+    where: { id: auth.organizationId },
+    select: { timezone: true },
+  });
+  const { dateStr: todayDate } = getGymLocalDateAndDay(org?.timezone);
+
+  const completed = input.completed ?? true;
+  const existing = await prisma.workoutProgress.findFirst({
+    where: {
+      organizationId: auth.organizationId,
+      memberId: auth.memberId,
+      workoutPlanId: input.workoutPlanId,
+      progressDate: todayDate,
+      ...(input.workoutExerciseId
+        ? { workoutExerciseId: input.workoutExerciseId }
+        : {
+            workoutDayId: input.workoutDayId ?? null,
+            exerciseName: input.exerciseName,
+          }),
+    },
+  });
+
+  if (existing) {
+    return prisma.workoutProgress.update({
+      where: { id: existing.id },
+      data: {
+        completed,
+        ...(input.actualSets !== undefined ? { actualSets: input.actualSets } : {}),
+        ...(input.actualRepetitions !== undefined ? { actualRepetitions: input.actualRepetitions } : {}),
+        ...(input.durationMinutes !== undefined ? { durationMinutes: input.durationMinutes } : {}),
+        completedAt: new Date(),
+      },
+    });
+  }
+
+  return prisma.workoutProgress.create({
+    data: {
+      organizationId: auth.organizationId,
+      memberId: auth.memberId,
+      workoutPlanId: input.workoutPlanId,
+      workoutDayId: input.workoutDayId ?? null,
+      workoutExerciseId: input.workoutExerciseId ?? null,
+      exerciseName: input.exerciseName,
+      completed,
+      actualSets: input.actualSets ?? 0,
+      actualRepetitions: input.actualRepetitions ?? null,
+      durationMinutes: input.durationMinutes ?? null,
+      progressDate: todayDate,
+      completedAt: new Date(),
+    },
+  });
 }

@@ -23,6 +23,7 @@ import { SelectField } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useGymStore } from "@/store/useGymStore";
+import { ExerciseDetailModal, resolveAnimationKeyFromName } from "@/components/fitness/exercise-animation-modal";
 import { Exercise } from "@/types/gym";
 import { toast } from "sonner";
 
@@ -364,46 +365,28 @@ export default function ExerciseLibraryPage() {
         </DialogContent>
       </Dialog>
 
-      {/* View Details Modal */}
-      <Dialog open={Boolean(detailEx)} onOpenChange={(o) => !o && setDetailEx(null)}>
-        <DialogContent className="max-w-md">
-          {detailEx && (
-            <>
-              <DialogHeader>
-                <DialogTitle>{detailEx.name}</DialogTitle>
-                <DialogDescription>
-                  {detailEx.category ?? detailEx.muscleGroup} · {detailEx.equipment} · {detailEx.difficulty}
-                </DialogDescription>
-              </DialogHeader>
-              <div className="space-y-3 text-xs">
-                <div className="flex h-28 items-center justify-center rounded-xl border border-[#E4EAE5] bg-[#EEF2EA]">
-                  <div className="text-center">
-                    <Dumbbell className="mx-auto h-7 w-7 text-[#075B55]" />
-                    <p className="mt-1 font-medium text-[#202C2B]">
-                      Target: {detailEx.targetMuscle ?? detailEx.muscleGroup}
-                    </p>
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-2 rounded-lg border border-[#E4EAE5] p-2.5 font-mono">
-                  <span>Sets/Reps: {detailEx.defaultSetsReps}</span>
-                  <span>Duration: {detailEx.durationLabel ?? "10 min"}</span>
-                </div>
-                <div>
-                  <p className="font-semibold text-[#202C2B]">Execution Instructions</p>
-                  <p className="mt-1 text-[#84918D]">{detailEx.coachingCue}</p>
-                </div>
-                <div className="rounded-lg border border-[#A8D5C8] bg-[#E8F3EF] p-3 text-[#075B55]">
-                  <p className="flex items-center gap-1.5 font-semibold">
-                    <ShieldCheck className="h-4 w-4" />
-                    Safety Notes
-                  </p>
-                  <p className="mt-1">{detailEx.safetyNotes ?? "Control eccentric phase and warm up joints."}</p>
-                </div>
-              </div>
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
+      {/* View Details Modal (2D Animation + Muscles + How to Do) */}
+      {detailEx && (
+        <ExerciseDetailModal
+          exercises={filtered.map((ex) => ({
+            id: ex.id,
+            exerciseName: ex.name,
+            category: ex.category ?? ex.muscleGroup,
+            muscleGroup: ex.targetMuscle ?? ex.muscleGroup,
+            focusAreas: (ex.targetMuscle ?? ex.muscleGroup)
+              .split(",")
+              .map((s) => s.trim())
+              .filter(Boolean),
+            equipment: ex.equipment,
+            difficulty: ex.difficulty,
+            instructions: ex.coachingCue,
+            repetitions: ex.defaultSetsReps,
+            animationKey: resolveAnimationKeyFromName(ex.name),
+          }))}
+          initialIndex={Math.max(0, filtered.findIndex((x) => x.id === detailEx.id))}
+          onClose={() => setDetailEx(null)}
+        />
+      )}
 
       {/* Custom Category Modal */}
       <Dialog open={catOpen} onOpenChange={setCatOpen}>

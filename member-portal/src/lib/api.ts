@@ -323,4 +323,109 @@ export const memberApi = {
   getReceipt(paymentId: string) {
     return memberRequest<Record<string, unknown>>(`/member-portal/payments/${paymentId}/receipt`);
   },
+
+  getWorkouts() {
+    return memberRequest<MemberWorkoutsResponse>("/member-portal/workouts");
+  },
+
+  recordWorkoutProgress(payload: {
+    workoutPlanId: string;
+    workoutDayId?: string;
+    workoutExerciseId?: string;
+    exerciseName: string;
+    completed?: boolean;
+    actualSets?: number;
+    actualRepetitions?: string;
+    durationMinutes?: number;
+  }) {
+    return memberRequest<Record<string, unknown>>("/member-portal/workouts/progress", {
+      method: "POST",
+      body: payload,
+    });
+  },
 };
+
+export interface MemberWorkoutExerciseItem {
+  id: string;
+  workoutDayId: string;
+  exerciseId: string | null;
+  exerciseName: string;
+  orderIndex: number;
+  sets: number;
+  repetitions: string;
+  weightKg: number | null;
+  restSeconds: number;
+  durationMinutes: number | null;
+  durationSeconds: number | null;
+  instructions: string | null;
+  category: string;
+  muscleGroup: string;
+  focusAreas: string[];
+  equipment: string | null;
+  difficulty: string;
+  animationKey: string | null;
+  animationUrl: string | null;
+  completedToday: boolean;
+  todayProgress: {
+    id: string;
+    completed: boolean;
+    actualSets: number | null;
+    actualRepetitions: string | null;
+    durationMinutes: number | null;
+    loggedAt: string;
+  } | null;
+}
+
+export interface MemberWorkoutDayItem {
+  id: string;
+  dayNumber: number;
+  dayOfWeek: number | null;
+  title: string;
+  focusArea: string | null;
+  notes: string | null;
+  isRestDay: boolean;
+  isToday: boolean;
+  completedCount: number;
+  totalCount: number;
+  exercises: MemberWorkoutExerciseItem[];
+}
+
+export interface MemberWorkoutsResponse {
+  timezone: string;
+  todayDate: string;
+  todayDayNumber: number;
+  assignments: Array<{
+    id: string;
+    status: string;
+    assignedAt: string;
+    startDate: string | null;
+    endDate: string | null;
+    notes: string | null;
+    weeklyCompletionPercent: number;
+    workoutPlan: {
+      id: string;
+      name: string;
+      description: string | null;
+      goal: string;
+      level: string;
+      daysPerWeek: number;
+      durationWeeks: number;
+      instructions: string | null;
+      trainerName: string | null;
+      days: MemberWorkoutDayItem[];
+    };
+  }>;
+  recentHistory: Array<{
+    id: string;
+    workoutPlanId: string;
+    workoutDayId: string | null;
+    workoutExerciseId: string | null;
+    exerciseName: string;
+    completed: boolean;
+    actualSets: number | null;
+    actualRepetitions: string | null;
+    durationMinutes: number | null;
+    progressDate: string | null;
+    loggedAt: string;
+  }>;
+}

@@ -22,6 +22,7 @@ import { useGymStore } from "@/store/useGymStore";
 import { useTenantContext } from "@/hooks/useFilteredData";
 import { WorkoutPlan } from "@/types/gym";
 import { toast } from "sonner";
+import { ExerciseDetailModal, resolveAnimationKeyFromName } from "@/components/fitness/exercise-animation-modal";
 
 const FITNESS_GOALS: WorkoutPlan["goal"][] = [
   "Weight Loss",
@@ -57,6 +58,7 @@ export function WorkoutPlanBuilder() {
   const [builderOpen, setBuilderOpen] = useState(false);
   const [editingPlan, setEditingPlan] = useState<WorkoutPlan | null>(null);
   const [previewPlan, setPreviewPlan] = useState<WorkoutPlan | null>(null);
+  const [animModalIndex, setAnimModalIndex] = useState<number | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<WorkoutPlan | null>(null);
 
   // Assign modal
@@ -140,6 +142,44 @@ export function WorkoutPlanBuilder() {
       }))
     );
     setBuilderOpen(true);
+  };
+
+  const loadSevenDayTemplate = () => {
+    setName((prev) => prev || "7-Day Strength & Conditioning Split");
+    setDescription((prev) => prev || "Mon–Sat structured split with Sunday active recovery/rest.");
+    setDaysPerWeek(6);
+    setTrainerInstructions("Sunday: Rest & Recovery. Maintain controlled tempo and 60s rest between sets.");
+    setItems([
+      { day: "Monday (Chest + Triceps)", exerciseName: "Bench Press", sets: 3, reps: "12", restSec: 90, durationMin: 10 },
+      { day: "Monday (Chest + Triceps)", exerciseName: "Incline Dumbbell Press", sets: 3, reps: "12", restSec: 75, durationMin: 10 },
+      { day: "Monday (Chest + Triceps)", exerciseName: "Chest Fly", sets: 3, reps: "12", restSec: 60, durationMin: 8 },
+      { day: "Monday (Chest + Triceps)", exerciseName: "Triceps Pushdown", sets: 3, reps: "12", restSec: 60, durationMin: 8 },
+      { day: "Monday (Chest + Triceps)", exerciseName: "Triceps Extension", sets: 3, reps: "12", restSec: 60, durationMin: 8 },
+      { day: "Tuesday (Back + Biceps)", exerciseName: "Lat Pulldown", sets: 3, reps: "12", restSec: 75, durationMin: 10 },
+      { day: "Tuesday (Back + Biceps)", exerciseName: "Seated Cable Row", sets: 3, reps: "12", restSec: 75, durationMin: 10 },
+      { day: "Tuesday (Back + Biceps)", exerciseName: "Dumbbell Row", sets: 3, reps: "12", restSec: 60, durationMin: 8 },
+      { day: "Tuesday (Back + Biceps)", exerciseName: "Biceps Curl", sets: 3, reps: "12", restSec: 60, durationMin: 8 },
+      { day: "Tuesday (Back + Biceps)", exerciseName: "Hammer Curl", sets: 3, reps: "12", restSec: 60, durationMin: 8 },
+      { day: "Wednesday (Legs + Abs)", exerciseName: "Squats", sets: 3, reps: "12", restSec: 90, durationMin: 12 },
+      { day: "Wednesday (Legs + Abs)", exerciseName: "Leg Press", sets: 3, reps: "12", restSec: 90, durationMin: 10 },
+      { day: "Wednesday (Legs + Abs)", exerciseName: "Leg Extension", sets: 3, reps: "12", restSec: 60, durationMin: 8 },
+      { day: "Wednesday (Legs + Abs)", exerciseName: "Leg Curl", sets: 3, reps: "12", restSec: 60, durationMin: 8 },
+      { day: "Wednesday (Legs + Abs)", exerciseName: "Plank", sets: 3, reps: "30 sec", restSec: 45, durationMin: 5 },
+      { day: "Thursday (Shoulders + Traps)", exerciseName: "Shoulder Press", sets: 3, reps: "12", restSec: 75, durationMin: 10 },
+      { day: "Thursday (Shoulders + Traps)", exerciseName: "Lateral Raises", sets: 3, reps: "12", restSec: 60, durationMin: 8 },
+      { day: "Thursday (Shoulders + Traps)", exerciseName: "Front Raises", sets: 3, reps: "12", restSec: 60, durationMin: 8 },
+      { day: "Thursday (Shoulders + Traps)", exerciseName: "Shrugs", sets: 3, reps: "15", restSec: 60, durationMin: 8 },
+      { day: "Friday (Upper Body)", exerciseName: "Push-ups", sets: 3, reps: "10", restSec: 60, durationMin: 8 },
+      { day: "Friday (Upper Body)", exerciseName: "Lat Pulldown", sets: 3, reps: "12", restSec: 75, durationMin: 10 },
+      { day: "Friday (Upper Body)", exerciseName: "Dumbbell Bench Press", sets: 3, reps: "12", restSec: 75, durationMin: 10 },
+      { day: "Friday (Upper Body)", exerciseName: "Seated Cable Row", sets: 3, reps: "12", restSec: 60, durationMin: 8 },
+      { day: "Friday (Upper Body)", exerciseName: "Biceps Curl", sets: 3, reps: "12", restSec: 60, durationMin: 8 },
+      { day: "Saturday (Full Body + Cardio)", exerciseName: "Bodyweight Squats", sets: 3, reps: "15", restSec: 45, durationMin: 8 },
+      { day: "Saturday (Full Body + Cardio)", exerciseName: "Push-ups", sets: 3, reps: "10", restSec: 45, durationMin: 6 },
+      { day: "Saturday (Full Body + Cardio)", exerciseName: "Lunges", sets: 3, reps: "10", restSec: 45, durationMin: 8 },
+      { day: "Saturday (Full Body + Cardio)", exerciseName: "Mountain Climber", sets: 3, reps: "30 sec", restSec: 45, durationMin: 6 },
+    ]);
+    toast.success("Loaded 7-day weekly split template (Mon–Sat + Sun Rest)");
   };
 
   const addItemToSplit = () => {
@@ -332,17 +372,27 @@ export function WorkoutPlanBuilder() {
                 return (
                   <div key={dayLabel} className="rounded-xl border border-[#E4EAE5] bg-[#EEF2EA] p-3 space-y-2">
                     <p className="text-xs font-bold text-[#202C2B]">{dayLabel}</p>
-                    {dayExercises.map((ex, idx) => (
-                      <div key={idx} className="rounded-lg border border-[#E4EAE5] bg-white p-2.5 text-[11px] space-y-1">
-                        <p className="font-semibold text-[#202C2B]">{ex.exerciseName}</p>
-                        <div className="flex justify-between font-mono text-[#84918D]">
-                          <span>
-                            {ex.sets} × {ex.reps}
-                          </span>
-                          <span>Rest {ex.restSec}s</span>
-                        </div>
-                      </div>
-                    ))}
+                    {dayExercises.map((ex, idx) => {
+                      const flatIdx = plannerPlan.exercises.indexOf(ex);
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => setAnimModalIndex(flatIdx >= 0 ? flatIdx : 0)}
+                          className="w-full rounded-lg border border-[#E4EAE5] bg-white p-2.5 text-left text-[11px] space-y-1 transition-colors hover:border-[#075B55] hover:bg-[#F7FAF8] cursor-pointer"
+                        >
+                          <p className="font-semibold text-[#075B55] underline-offset-2 hover:underline">
+                            {ex.exerciseName}
+                          </p>
+                          <div className="flex justify-between font-mono text-[#84918D]">
+                            <span>
+                              {ex.sets} × {ex.reps}
+                            </span>
+                            <span>Rest {ex.restSec}s</span>
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
                 );
               })}
@@ -508,11 +558,16 @@ export function WorkoutPlanBuilder() {
               />
             </div>
 
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => setBuilderOpen(false)}>
-                Cancel
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={loadSevenDayTemplate}>
+                Load 7-Day Split Template
               </Button>
-              <Button type="submit">{editingPlan ? "Save Changes" : "Save Workout Plan"}</Button>
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="outline" onClick={() => setBuilderOpen(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit">{editingPlan ? "Save Changes" : "Save Workout Plan"}</Button>
+              </div>
             </div>
           </form>
         </DialogContent>
@@ -613,6 +668,32 @@ export function WorkoutPlanBuilder() {
           </div>
         </DialogContent>
       </Dialog>
+
+      {animModalIndex !== null && plannerPlan && (
+        <ExerciseDetailModal
+          exercises={plannerPlan.exercises.map((ex) => {
+            const matchedLib = exercises.find((e) => e.name.toLowerCase() === ex.exerciseName.toLowerCase());
+            return {
+              exerciseName: ex.exerciseName,
+              category: matchedLib?.category ?? matchedLib?.muscleGroup ?? "Strength",
+              muscleGroup: matchedLib?.targetMuscle ?? matchedLib?.muscleGroup ?? "Full Body",
+              focusAreas: matchedLib
+                ? (matchedLib.targetMuscle ?? matchedLib.muscleGroup).split(",").map((s) => s.trim()).filter(Boolean)
+                : [],
+              equipment: matchedLib?.equipment ?? "Gym Equipment",
+              difficulty: matchedLib?.difficulty ?? "Intermediate",
+              instructions: matchedLib?.coachingCue ?? null,
+              sets: ex.sets,
+              repetitions: ex.reps,
+              restSeconds: ex.restSec,
+              durationMinutes: ex.durationMin ?? null,
+              animationKey: resolveAnimationKeyFromName(ex.exerciseName),
+            };
+          })}
+          initialIndex={animModalIndex}
+          onClose={() => setAnimModalIndex(null)}
+        />
+      )}
     </div>
   );
 }

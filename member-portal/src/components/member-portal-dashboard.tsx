@@ -6,6 +6,7 @@ import {
   Calendar,
   CheckCircle2,
   CreditCard,
+  Dumbbell,
   ExternalLink,
   History,
   IndianRupee,
@@ -13,20 +14,25 @@ import {
   LogOut,
   MapPin,
   MessageSquareText,
+  Play,
   Printer,
   RefreshCw,
   ShieldCheck,
+  Sparkles,
   User,
 } from "lucide-react";
 import { VyqoraLogoMark } from "@/components/vyqora-logo";
+import { ExerciseDetailModal, ExerciseModalItem } from "@/components/exercise-animation-modal";
 import {
   MemberDashboardData,
   memberApi,
+  MemberWorkoutsResponse,
   WhatsAppPaymentRequestResult,
 } from "@/lib/api";
 
 type NavKey =
   | "dashboard"
+  | "workouts"
   | "profile"
   | "membership"
   | "payments"
@@ -35,6 +41,7 @@ type NavKey =
 
 const NAV_ITEMS: Array<{ key: NavKey; label: string; shortLabel: string; icon: React.ElementType }> = [
   { key: "dashboard", label: "Dashboard", shortLabel: "Home", icon: LayoutDashboard },
+  { key: "workouts", label: "My Workouts", shortLabel: "Workouts", icon: Dumbbell },
   { key: "membership", label: "My Membership", shortLabel: "Plan", icon: CreditCard },
   { key: "payments", label: "Payment History", shortLabel: "Payments", icon: IndianRupee },
   { key: "attendance", label: "Attendance", shortLabel: "Visits", icon: Calendar },
@@ -42,7 +49,7 @@ const NAV_ITEMS: Array<{ key: NavKey; label: string; shortLabel: string; icon: R
   { key: "profile", label: "My Profile", shortLabel: "Profile", icon: User },
 ];
 
-const MOBILE_BAR_KEYS: NavKey[] = ["dashboard", "membership", "payments", "attendance", "profile"];
+const MOBILE_BAR_KEYS: NavKey[] = ["dashboard", "workouts", "membership", "payments", "profile"];
 
 function formatINR(amount: number) {
   return `₹${Math.round(amount).toLocaleString("en-IN")}`;
@@ -92,6 +99,16 @@ export function MemberPortalDashboard({
   const [refreshing, setRefreshing] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [attendanceDays, setAttendanceDays] = useState<string[]>([]);
+  const [workoutsData, setWorkoutsData] = useState<MemberWorkoutsResponse | null>(null);
+  const [workoutsLoading, setWorkoutsLoading] = useState(true);
+  const [selectedDayNum, setSelectedDayNum] = useState<number | null>(null);
+  const [savingWorkoutProgress, setSavingWorkoutProgress] = useState(false);
+  const [exerciseModal, setExerciseModal] = useState<{
+    planId: string;
+    dayId: string;
+    exercises: ExerciseModalItem[];
+    index: number;
+  } | null>(null);
 
   useEffect(() => {
     memberApi
@@ -99,6 +116,23 @@ export function MemberPortalDashboard({
       .then((res) => setAttendanceDays(res.calendarDays))
       .catch(() => undefined);
   }, [data.attendance.totalVisits]);
+
+  async function loadWorkouts() {
+    setWorkoutsLoading(true);
+    try {
+      const res = await memberApi.getWorkouts();
+      setWorkoutsData(res);
+      setSelectedDayNum((prev) => prev ?? res.todayDayNumber);
+    } catch {
+      setWorkoutsData(null);
+    } finally {
+      setWorkoutsLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void loadWorkouts();
+  }, []);
 
   function notify(msg: string) {
     setToastMsg(msg);
@@ -108,9 +142,50 @@ export function MemberPortalDashboard({
   async function handleRefresh() {
     setRefreshing(true);
     try {
-      await onRefresh();
+      await Promise.all([onRefresh(), loadWorkouts()]);
     } finally {
       setRefreshing(false);
+    }
+  }
+
+  async function handleToggleExerciseProgress(
+    planId: string,
+    dayId: string,
+    item: ExerciseModalItem,
+    actualSets?: number,
+    actualReps?: string
+  ) {
+    setSavingWorkoutProgress(true);
+    try {
+      const nextCompleted = !item.completedToday;
+      await memberApi.recordWorkoutProgress({
+        workoutPlanId: planId,
+        workoutDayId: dayId,
+        workoutExerciseId: item.id,
+        exerciseName: item.exerciseName,
+        completed: nextCompleted,
+        actualSets: actualSets ?? item.sets ?? undefined,
+        actualRepetitions: actualReps ?? item.repetitions ?? undefined,
+        durationMinutes: item.durationMinutes ?? undefined,
+      });
+      await loadWorkouts();
+      setExerciseModal((prev) =>
+        prev
+          ? {
+              ...prev,
+              exercises: prev.exercises.map((ex) =>
+                ex.id === item.id || ex.exerciseName === item.exerciseName
+                  ? { ...ex, completedToday: nextCompleted }
+                  : ex
+              ),
+            }
+          : null
+      );
+      notify(nextCompleted ? `Marked "${item.exerciseName}" completed.` : `Unmarked "${item.exerciseName}".`);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Could not save workout progress");
+    } finally {
+      setSavingWorkoutProgress(false);
     }
   }
 
@@ -472,6 +547,210 @@ export function MemberPortalDashboard({
             </div>
           )}
 
+          {/* 2B. MY WORKOUTS */}
+          {activeNav === "workouts" && (
+            <div className="space-y-4">
+              {workoutsLoading ? (
+                <div className="rounded-2xl border border-[#E4EAE5] bg-white p-6 text-center text-sm text-[#84918D]">
+                  Loading your assigned workout plan...
+                </div>
+              ) : !workoutsData || workoutsData.assignments.length === 0 ? (
+                <div className="rounded-2xl border border-[#E4EAE5] bg-white p-6 text-center">
+                  <Dumbbell className="mx-auto h-8 w-8 text-[#075B55]" />
+                  <h2 className="mt-2 text-base font-bold text-[#202C2B]">No Workout Plan Assigned Yet</h2>
+                  <p className="mt-1 text-xs text-[#6B7A74]">
+                    Ask your gym trainer or owner to assign a weekly workout plan to your profile.
+                  </p>
+                </div>
+              ) : (
+                (() => {
+                  const activeAssignment = workoutsData.assignments[0]!;
+                  const plan = activeAssignment.workoutPlan;
+                  const activeDayNumber = selectedDayNum ?? workoutsData.todayDayNumber;
+                  const dayLabels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+                  const selectedDay =
+                    plan.days.find((d) => d.dayNumber === activeDayNumber) ??
+                    ({
+                      id: `rest-${activeDayNumber}`,
+                      dayNumber: activeDayNumber,
+                      dayOfWeek: activeDayNumber % 7,
+                      title: "Rest & Recovery",
+                      focusArea: "Recovery",
+                      notes: "Take a rest day, hydrate well, and stretch lightly.",
+                      isRestDay: true,
+                      isToday: activeDayNumber === workoutsData.todayDayNumber,
+                      completedCount: 0,
+                      totalCount: 0,
+                      exercises: [],
+                    });
+
+                  return (
+                    <>
+                      <div className="rounded-2xl border border-[#E4EAE5] bg-white p-5 space-y-3">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#075B55]">
+                              {plan.goal.replace(/_/g, " ")} • {plan.level}
+                            </p>
+                            <h2 className="text-lg font-extrabold text-[#202C2B]">{plan.name}</h2>
+                            {plan.trainerName && (
+                              <p className="text-xs text-[#6B7A74]">Assigned by {plan.trainerName}</p>
+                            )}
+                          </div>
+                          <div className="text-right">
+                            <span className="text-xs font-bold text-[#075B55]">
+                              {activeAssignment.weeklyCompletionPercent}% Weekly Progress
+                            </span>
+                            <div className="mt-1 h-2 w-32 overflow-hidden rounded-full bg-[#EEF2EA]">
+                              <div
+                                className="h-full rounded-full bg-[#075B55] transition-all"
+                                style={{ width: `${activeAssignment.weeklyCompletionPercent}%` }}
+                              />
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-7 gap-1.5 pt-1">
+                          {[1, 2, 3, 4, 5, 6, 7].map((dayNum) => {
+                            const isToday = dayNum === workoutsData.todayDayNumber;
+                            const isSelected = dayNum === activeDayNumber;
+                            const planDay = plan.days.find((d) => d.dayNumber === dayNum);
+                            const allDone =
+                              planDay && !planDay.isRestDay && planDay.totalCount > 0 && planDay.completedCount >= planDay.totalCount;
+                            return (
+                              <button
+                                key={dayNum}
+                                type="button"
+                                onClick={() => setSelectedDayNum(dayNum)}
+                                className={`flex flex-col items-center rounded-xl border px-1 py-2 text-xs font-semibold transition ${
+                                  isSelected
+                                    ? "border-[#075B55] bg-[#075B55] text-white"
+                                    : isToday
+                                      ? "border-[#075B55]/50 bg-[#E8F3EF] text-[#075B55]"
+                                      : "border-[#E4EAE5] bg-[#F8FAF7] text-[#51605A] hover:bg-[#EEF2EA]"
+                                }`}
+                              >
+                                <span>{dayLabels[dayNum - 1]}</span>
+                                <span className="mt-0.5 text-[10px] opacity-80">
+                                  {allDone ? "Done" : isToday ? "Today" : planDay?.isRestDay || !planDay ? "Rest" : `${planDay.exercises.length} ex`}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {selectedDay.isRestDay ? (
+                        <div className="rounded-2xl border border-[#CBE0D6] bg-white p-6 text-center space-y-2">
+                          <Sparkles className="mx-auto h-8 w-8 text-[#075B55]" />
+                          <h3 className="text-base font-bold text-[#202C2B]">{selectedDay.title}</h3>
+                          <p className="mx-auto max-w-md text-xs text-[#6B7A74]">
+                            {selectedDay.notes || "Rest and muscle recovery day. Stay hydrated, walk lightly, and prepare for your next session."}
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="space-y-3 rounded-2xl border border-[#E4EAE5] bg-white p-5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <h3 className="text-sm font-bold text-[#202C2B]">
+                                {selectedDay.title}
+                                {selectedDay.isToday && (
+                                  <span className="ml-2 rounded-full bg-[#E8F3EF] px-2 py-0.5 text-[10px] font-bold text-[#075B55]">
+                                    Today
+                                  </span>
+                                )}
+                              </h3>
+                              {selectedDay.focusArea && (
+                                <p className="text-xs text-[#6B7A74]">Focus: {selectedDay.focusArea}</p>
+                              )}
+                            </div>
+                            <span className="text-xs font-semibold text-[#075B55]">
+                              {selectedDay.completedCount} / {selectedDay.totalCount} completed
+                            </span>
+                          </div>
+
+                          <div className="space-y-2.5">
+                            {selectedDay.exercises.map((ex, idx) => (
+                              <div
+                                key={ex.id}
+                                className={`flex items-center justify-between gap-3 rounded-xl border p-3 transition ${
+                                  ex.completedToday
+                                    ? "border-emerald-200 bg-emerald-50/50"
+                                    : "border-[#E4EAE5] bg-[#FAFBF7]"
+                                }`}
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setExerciseModal({
+                                      planId: plan.id,
+                                      dayId: selectedDay.id,
+                                      exercises: selectedDay.exercises,
+                                      index: idx,
+                                    })
+                                  }
+                                  className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                                >
+                                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E8F3EF] text-[#075B55]">
+                                    <Play className="h-4 w-4" />
+                                  </div>
+                                  <div className="min-w-0">
+                                    <p className="truncate text-sm font-bold text-[#202C2B]">{ex.exerciseName}</p>
+                                    <p className="text-xs text-[#6B7A74]">
+                                      {ex.sets} sets × {ex.repetitions}
+                                      {ex.durationSeconds ? ` • ${ex.durationSeconds}s` : ""} • {ex.restSeconds}s rest
+                                    </p>
+                                  </div>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  disabled={savingWorkoutProgress}
+                                  onClick={() =>
+                                    void handleToggleExerciseProgress(plan.id, selectedDay.id, ex)
+                                  }
+                                  className={`shrink-0 rounded-xl px-3 py-2 text-xs font-semibold transition ${
+                                    ex.completedToday
+                                      ? "bg-emerald-600 text-white"
+                                      : "border border-[#D4DDD6] bg-white text-[#202C2B] hover:bg-[#EEF2EA]"
+                                  }`}
+                                >
+                                  {ex.completedToday ? "Done ✓" : "Complete"}
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {workoutsData.recentHistory.length > 0 && (
+                        <div className="rounded-2xl border border-[#E4EAE5] bg-white p-5 space-y-2">
+                          <h3 className="text-sm font-bold text-[#202C2B]">Recent Workout History</h3>
+                          {workoutsData.recentHistory.slice(0, 8).map((h) => (
+                            <div
+                              key={h.id}
+                              className="flex items-center justify-between border-b border-[#EEF2EA] py-2 text-xs last:border-0"
+                            >
+                              <div>
+                                <p className="font-semibold text-[#202C2B]">{h.exerciseName}</p>
+                                <p className="text-[#84918D]">
+                                  {h.progressDate || formatDate(h.loggedAt)}
+                                  {h.actualSets ? ` • ${h.actualSets} sets` : ""}
+                                  {h.actualRepetitions ? ` × ${h.actualRepetitions}` : ""}
+                                </p>
+                              </div>
+                              <StatusPill label={h.completed ? "Completed" : "Logged"} tone={h.completed ? "success" : "neutral"} />
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  );
+                })()
+              )}
+            </div>
+          )}
+
           {/* 3. MY MEMBERSHIP */}
           {activeNav === "membership" && (
             <div className="space-y-4 rounded-2xl border border-[#E4EAE5] bg-white p-5">
@@ -672,6 +951,18 @@ export function MemberPortalDashboard({
           );
         })}
       </nav>
+
+      {exerciseModal && (
+        <ExerciseDetailModal
+          exercises={exerciseModal.exercises}
+          initialIndex={exerciseModal.index}
+          savingProgress={savingWorkoutProgress}
+          onToggleComplete={(item, sets, reps) =>
+            handleToggleExerciseProgress(exerciseModal.planId, exerciseModal.dayId, item, sets, reps)
+          }
+          onClose={() => setExerciseModal(null)}
+        />
+      )}
     </div>
   );
 }
