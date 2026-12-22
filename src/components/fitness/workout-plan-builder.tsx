@@ -96,6 +96,7 @@ export function WorkoutPlanBuilder() {
   const [exDifficulty, setExDifficulty] = useState("All");
   const [selectedTemplateCode, setSelectedTemplateCode] = useState("");
   const [builderPreviewIdx, setBuilderPreviewIdx] = useState<number | null>(null);
+  const [savingPlan, setSavingPlan] = useState(false);
 
   const combinedExerciseOptions = useMemo(() => {
     const byName = new Map<
@@ -144,26 +145,29 @@ export function WorkoutPlanBuilder() {
     [workoutPlans, activeGymId, goalFilter]
   );
 
+  const applyGoalLevelTemplate = (targetGoal: WorkoutPlan["goal"], targetLevel: WorkoutPlan["level"], silent = false) => {
+    const tpl =
+      PREDEFINED_WORKOUT_TEMPLATES.find((t) => t.goal === targetGoal && t.level === targetLevel) ??
+      PREDEFINED_WORKOUT_TEMPLATES[0];
+    if (!tpl) return;
+    setName(tpl.name);
+    setDescription(tpl.description);
+    setGoal(tpl.goal);
+    setLevel(tpl.level);
+    setDaysPerWeek(tpl.daysPerWeek);
+    setDurationWeeks(tpl.durationWeeks);
+    setWorkoutDurationMin(tpl.workoutDurationMin);
+    setTrainerInstructions(tpl.trainerInstructions);
+    setItems(tpl.exercises.map((e) => ({ ...e, durationMin: e.durationMin ?? 8 })));
+    setSelectedTemplateCode(tpl.code);
+    if (!silent) {
+      toast.success(`Loaded "${tpl.name}" template`);
+    }
+  };
+
   const openCreate = () => {
     setEditingPlan(null);
-    setName("");
-    setDescription("");
-    setGoal("Muscle Gain");
-    setLevel("Intermediate");
-    setDaysPerWeek(4);
-    setDurationWeeks(8);
-    setWorkoutDurationMin(60);
-    setTrainerInstructions("Focus on controlled form and progressive overload.");
-    setItems([
-      {
-        day: "Day 1",
-        exerciseName: exercises[0]?.name ?? "Barbell Back Squat",
-        sets: 4,
-        reps: "8-10",
-        restSec: 90,
-        durationMin: 12,
-      },
-    ]);
+    applyGoalLevelTemplate("Muscle Gain", "Intermediate", true);
     setBuilderOpen(true);
   };
 
@@ -234,42 +238,49 @@ export function WorkoutPlanBuilder() {
     ]);
   };
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || items.length === 0) {
       toast.error("Please enter a plan name and at least one exercise.");
       return;
     }
-    if (editingPlan) {
-      updateWorkoutPlan(editingPlan.id, {
-        name: name.trim(),
-        description: description.trim(),
-        goal,
-        level,
-        daysPerWeek,
-        durationWeeks,
-        workoutDurationMin,
-        trainerInstructions,
-        exercises: items,
-      });
-      toast.success(`Updated workout plan "${name}"`);
-    } else {
-      addWorkoutPlan({
-        gymId: activeGymId,
-        name: name.trim(),
-        description: description.trim(),
-        goal,
-        level,
-        daysPerWeek,
-        durationWeeks,
-        workoutDurationMin,
-        trainerInstructions,
-        createdBy: scopedTrainers[0]?.name ?? "Coach Vikramjeet",
-        exercises: items,
-      });
-      toast.success(`Created workout plan "${name}"`);
+    setSavingPlan(true);
+    try {
+      if (editingPlan) {
+        await updateWorkoutPlan(editingPlan.id, {
+          name: name.trim(),
+          description: description.trim(),
+          goal,
+          level,
+          daysPerWeek,
+          durationWeeks,
+          workoutDurationMin,
+          trainerInstructions,
+          exercises: items,
+        });
+        toast.success(`Saved changes to "${name}" in database`);
+      } else {
+        await addWorkoutPlan({
+          gymId: activeGymId,
+          name: name.trim(),
+          description: description.trim(),
+          goal,
+          level,
+          daysPerWeek,
+          durationWeeks,
+          workoutDurationMin,
+          trainerInstructions,
+          createdBy: scopedTrainers[0]?.name ?? "Coach",
+          exercises: items,
+        });
+        toast.success(`Saved workout plan "${name}" to database`);
+      }
+      setBuilderOpen(false);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to save workout plan to database");
+    } finally {
+      setSavingPlan(false);
     }
-    setBuilderOpen(false);
   };
 
   // Visual Weekly Planner days from first plan or selected preview
@@ -470,7 +481,13 @@ export function WorkoutPlanBuilder() {
                 <Label>Fitness Goal</Label>
                 <SelectField
                   value={goal}
-                  onChange={(e) => setGoal(e.target.value as WorkoutPlan["goal"])}
+                  onChange={(e) => {
+                    const nextGoal = e.target.value as WorkoutPlan["goal"];
+                    setGoal(nextGoal);
+                    if (!editingPlan) {
+                      applyGoalLevelTemplate(nextGoal, level, false);
+                    }
+                  }}
                   options={FITNESS_GOALS.map((g) => ({ label: g, value: g }))}
                 />
               </div>
@@ -478,7 +495,13 @@ export function WorkoutPlanBuilder() {
                 <Label>Experience Level</Label>
                 <SelectField
                   value={level}
-                  onChange={(e) => setLevel(e.target.value as WorkoutPlan["level"])}
+                  onChange={(e) => {
+                    const nextLevel = e.target.value as WorkoutPlan["level"];
+                    setLevel(nextLevel);
+                    if (!editingPlan) {
+                      applyGoalLevelTemplate(goal, nextLevel, false);
+                    }
+                  }}
                   options={["Beginner", "Intermediate", "Advanced"].map((l) => ({ label: l, value: l }))}
                 />
               </div>
@@ -717,7 +740,9 @@ export function WorkoutPlanBuilder() {
               <Button type="button" variant="outline" onClick={() => setBuilderOpen(false)}>
                 Cancel
               </Button>
-              <Button type="submit">{editingPlan ? "Save Changes" : "Save Workout Plan"}</Button>
+              <Button type="submit" disabled={savingPlan}>
+                {savingPlan ? "Saving..." : editingPlan ? "Save Changes" : "Save Workout Plan"}
+              </Button>
             </div>
           </form>
         </DialogContent>
@@ -760,30 +785,42 @@ export function WorkoutPlanBuilder() {
                 Cancel
               </Button>
               <Button
-                onClick={() => {
+                disabled={savingPlan}
+                onClick={async () => {
                   const mem = scopedMembers.find((m) => m.id === assignMemberId);
                   const tr = scopedTrainers.find((t) => t.id === assignTrainerId);
                   if (!mem || !assignTarget) return;
-                  assignWorkoutToMember({
-                    gymId: activeGymId,
-                    memberId: mem.id,
-                    memberName: mem.fullName,
-                    workoutPlanId: assignTarget.id,
-                    workoutPlanName: assignTarget.name,
-                    trainerId: tr?.id ?? "tr-1",
-                    trainerName: tr?.name ?? "Vikramjeet Singh",
-                    startDate: "2026-12-11",
-                    endDate: "2027-02-05",
-                    frequencyPerWeek: assignTarget.daysPerWeek,
-                    completionPct: 0,
-                    status: "Active",
-                    personalInstructions: assignInstructions,
-                  });
-                  toast.success(`Assigned "${assignTarget.name}" to ${mem.fullName}`);
-                  setAssignTarget(null);
+                  setSavingPlan(true);
+                  try {
+                    const today = new Date().toISOString().slice(0, 10);
+                    const end = new Date(Date.now() + assignTarget.durationWeeks * 7 * 86400000)
+                      .toISOString()
+                      .slice(0, 10);
+                    await assignWorkoutToMember({
+                      gymId: activeGymId,
+                      memberId: mem.id,
+                      memberName: mem.fullName,
+                      workoutPlanId: assignTarget.id,
+                      workoutPlanName: assignTarget.name,
+                      trainerId: tr?.id ?? "",
+                      trainerName: tr?.name ?? "Coach",
+                      startDate: today,
+                      endDate: end,
+                      frequencyPerWeek: assignTarget.daysPerWeek,
+                      completionPct: 0,
+                      status: "Active",
+                      personalInstructions: assignInstructions,
+                    });
+                    toast.success(`Assigned "${assignTarget.name}" to ${mem.fullName}`);
+                    setAssignTarget(null);
+                  } catch (err) {
+                    toast.error(err instanceof Error ? err.message : "Failed to assign workout plan");
+                  } finally {
+                    setSavingPlan(false);
+                  }
                 }}
               >
-                Confirm Assignment
+                {savingPlan ? "Assigning..." : "Confirm Assignment"}
               </Button>
             </div>
           </div>
@@ -805,11 +842,18 @@ export function WorkoutPlanBuilder() {
             </Button>
             <Button
               variant="destructive"
-              onClick={() => {
-                if (deleteTarget) {
-                  deleteWorkoutPlan(deleteTarget.id);
+              disabled={savingPlan}
+              onClick={async () => {
+                if (!deleteTarget) return;
+                setSavingPlan(true);
+                try {
+                  await deleteWorkoutPlan(deleteTarget.id);
                   toast.success(`Deleted "${deleteTarget.name}"`);
                   setDeleteTarget(null);
+                } catch (err) {
+                  toast.error(err instanceof Error ? err.message : "Failed to delete workout plan");
+                } finally {
+                  setSavingPlan(false);
                 }
               }}
             >

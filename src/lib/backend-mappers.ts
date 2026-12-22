@@ -643,25 +643,45 @@ export function mapWorkoutPlan(w: AnyRec, orgId: string): WorkoutPlan {
         for (const ex of d.exercises as AnyRec[]) {
           flatExercises.push({
             day: dayLabel,
-            exerciseName: str((ex.exercise as AnyRec | undefined)?.name || ex.name || "Exercise"),
+            exerciseName: str(ex.exerciseName || (ex.exercise as AnyRec | undefined)?.name || ex.name || "Exercise"),
             sets: num(ex.sets, 3),
-            reps: str(ex.reps || "10-12"),
+            reps: str(ex.repetitions || ex.reps || "10-12"),
             restSec: num(ex.restSeconds, 60),
+            durationMin: ex.durationMinutes ? num(ex.durationMinutes, 10) : undefined,
           });
         }
       }
     }
   }
 
+  const rawGoal = str(w.goal || "MUSCLE_GAIN").toUpperCase();
+  const goalMap: Record<string, WorkoutPlan["goal"]> = {
+    WEIGHT_LOSS: "Weight Loss",
+    FAT_LOSS: "Weight Loss",
+    MUSCLE_GAIN: "Muscle Gain",
+    STRENGTH: "Strength",
+    ENDURANCE: "Endurance",
+    GENERAL_FITNESS: "General Fitness",
+    BODY_RECOMPOSITION: "Body Recomposition",
+  };
+
+  const rawLevel = str(w.level || "INTERMEDIATE").toUpperCase();
+  const levelMap: Record<string, WorkoutPlan["level"]> = {
+    BEGINNER: "Beginner",
+    INTERMEDIATE: "Intermediate",
+    ADVANCED: "Advanced",
+  };
+
   return {
     id: str(w.id),
     gymId: str(w.organizationId || orgId),
     name: str(w.name),
     description: str(w.description || ""),
-    goal: "Muscle Gain",
-    level: "Intermediate",
+    goal: goalMap[rawGoal] ?? "Muscle Gain",
+    level: levelMap[rawLevel] ?? "Intermediate",
     durationWeeks: num(w.durationWeeks, 8),
     daysPerWeek: num(w.daysPerWeek, 4),
+    trainerInstructions: str(w.instructions || ""),
     assignedMemberCount: num((w._count as AnyRec | undefined)?.assignments, 0),
     createdBy: str((w.trainer as AnyRec | undefined)?.fullName || "Coach"),
     exercises: flatExercises,

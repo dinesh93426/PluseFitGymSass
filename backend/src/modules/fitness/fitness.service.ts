@@ -413,6 +413,28 @@ export async function getWorkoutPlanById(caller: AuthenticatedContext, planId: s
   return plan;
 }
 
+export async function deleteWorkoutPlan(
+  caller: AuthenticatedContext,
+  planId: string,
+  ipAddress?: string
+) {
+  const existing = await getWorkoutPlanById(caller, planId);
+  await prisma.workoutPlan.update({
+    where: { id: existing.id },
+    data: { deletedAt: new Date() },
+  });
+  await recordAuditLog({
+    organizationId: caller.organizationId,
+    actorUserId: caller.userId,
+    action: "WORKOUT_PLAN_DELETED",
+    targetType: "WorkoutPlan",
+    targetId: existing.id,
+    metadata: { name: existing.name },
+    ipAddress,
+  });
+  return { id: existing.id, deleted: true };
+}
+
 export async function updateWorkoutPlan(
   caller: AuthenticatedContext,
   planId: string,

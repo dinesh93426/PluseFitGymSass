@@ -39,6 +39,21 @@ export const fitnessService = {
     return res.data;
   },
 
+  async updateWorkoutPlan(planId: string, payload: Record<string, unknown>) {
+    const res = await apiClient.patch<Record<string, unknown>>(
+      API_ENDPOINTS.FITNESS.WORKOUT_PLAN_BY_ID(planId),
+      payload
+    );
+    return res.data;
+  },
+
+  async deleteWorkoutPlan(planId: string) {
+    const res = await apiClient.delete<Record<string, unknown>>(
+      API_ENDPOINTS.FITNESS.WORKOUT_PLAN_BY_ID(planId)
+    );
+    return res.data;
+  },
+
   async assignWorkoutPlan(planId: string, payload: Record<string, unknown>) {
     const res = await apiClient.post<Record<string, unknown>>(
       API_ENDPOINTS.FITNESS.WORKOUT_PLAN_ASSIGN(planId),

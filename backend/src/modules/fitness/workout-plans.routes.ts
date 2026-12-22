@@ -154,6 +154,20 @@ router.patch(
   }
 );
 
+router.delete(
+  "/:id",
+  requireAnyPermission("workouts.create", "fitness.manage"),
+  validateRequest({ params: idParamSchema }),
+  async (req, res, next) => {
+    try {
+      const deleted = await fitnessService.deleteWorkoutPlan(req.auth!, String(req.params.id), req.ip);
+      return sendSuccess(res, "Workout plan deleted successfully", deleted);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 router.post(
   "/:id/assign",
   requireAnyPermission("workouts.assign", "fitness.manage"),

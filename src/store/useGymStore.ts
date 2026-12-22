@@ -384,11 +384,11 @@ interface GymState {
   deleteExercise: (id: string) => void;
   toggleExerciseFavorite: (id: string) => void;
   addExerciseCategory: (category: string) => void;
-  addWorkoutPlan: (plan: Omit<WorkoutPlan, "id" | "assignedMemberCount">) => void;
-  updateWorkoutPlan: (id: string, patch: Partial<WorkoutPlan>) => void;
-  deleteWorkoutPlan: (id: string) => void;
-  duplicateWorkoutPlan: (id: string) => void;
-  assignWorkoutToMember: (assignment: Omit<WorkoutAssignment, "id">) => void;
+  addWorkoutPlan: (plan: Omit<WorkoutPlan, "id" | "assignedMemberCount">) => Promise<WorkoutPlan>;
+  updateWorkoutPlan: (id: string, patch: Partial<WorkoutPlan>) => Promise<WorkoutPlan>;
+  deleteWorkoutPlan: (id: string) => Promise<void>;
+  duplicateWorkoutPlan: (id: string) => Promise<WorkoutPlan | null>;
+  assignWorkoutToMember: (assignment: Omit<WorkoutAssignment, "id">) => Promise<void>;
   updateWorkoutAssignment: (id: string, patch: Partial<WorkoutAssignment>) => void;
   addDietPlan: (plan: Omit<DietPlan, "id" | "assignedMemberCount">) => void;
   updateDietPlan: (id: string, patch: Partial<DietPlan>) => void;
@@ -3013,39 +3013,161 @@ export const useGymStore = create<GymState>((set, get) => ({
       return { customExerciseCategories: [...s.customExerciseCategories, trimmed] };
     }),
 
-  addWorkoutPlan: (plan) =>
-    set((s) => ({
-      workoutPlans: [{ ...plan, id: uid("wp"), assignedMemberCount: 0 }, ...s.workoutPlans],
-    })),
+  addWorkoutPlan: async (plan) => {
+    const toBackendGoal = (g: WorkoutPlan["goal"]) => {
+      const map: Record<string, string> = {
+        "Weight Loss": "WEIGHT_LOSS",
+        "Fat Loss": "WEIGHT_LOSS",
+        "Muscle Gain": "MUSCLE_GAIN",
+        Strength: "STRENGTH",
+        Endurance: "ENDURANCE",
+        "General Fitness": "GENERAL_FITNESS",
+        "Body Recomposition": "BODY_RECOMPOSITION",
+      };
+      return map[g] ?? "MUSCLE_GAIN";
+    };
+    const toBackendLevel = (l: WorkoutPlan["level"]) => l.toUpperCase();
+    const dayGroups = new Map<string, WorkoutPlan["exercises"]>();
+    for (const ex of plan.exercises) {
+      const key = ex.day || "Day 1";
+      const list = dayGroups.get(key) ?? [];
+      list.push(ex);
+      dayGroups.set(key, list);
+    }
+    const days = Array.from(dayGroups.entries()).map(([title, list], idx) => ({
+      dayNumber: Math.min(7, idx + 1),
+      dayOfWeek: (idx + 1) % 7,
+      title,
+      exercises: list.map((ex) => ({
+        exerciseName: ex.exerciseName,
+        sets: ex.sets,
+        repetitions: ex.reps,
+        restSeconds: ex.restSec,
+        durationMinutes: ex.durationMin ?? null,
+      })),
+    }));
 
-  updateWorkoutPlan: (id, patch) =>
+    const created = await fitnessService.createWorkoutPlan({
+      name: plan.name,
+      description: plan.description || null,
+      goal: toBackendGoal(plan.goal),
+      level: toBackendLevel(plan.level),
+      daysPerWeek: plan.daysPerWeek,
+      durationWeeks: plan.durationWeeks,
+      instructions: plan.trainerInstructions || null,
+      isTemplate: false,
+      days,
+    });
+    const orgId = useAuthStore.getState().organization?.id || plan.gymId;
+    const mapped = mapWorkoutPlan(created, orgId);
+    const finalPlan: WorkoutPlan = {
+      ...mapped,
+      workoutDurationMin: plan.workoutDurationMin,
+    };
     set((s) => ({
-      workoutPlans: s.workoutPlans.map((w) => (w.id === id ? { ...w, ...patch } : w)),
-    })),
+      workoutPlans: [finalPlan, ...s.workoutPlans],
+    }));
+    return finalPlan;
+  },
 
-  deleteWorkoutPlan: (id) =>
+  updateWorkoutPlan: async (id, patch) => {
+    const existing = get().workoutPlans.find((w) => w.id === id);
+    const nextGoal = patch.goal ?? existing?.goal ?? "Muscle Gain";
+    const nextLevel = patch.level ?? existing?.level ?? "Intermediate";
+    const toBackendGoal = (g: WorkoutPlan["goal"]) => {
+      const map: Record<string, string> = {
+        "Weight Loss": "WEIGHT_LOSS",
+        "Fat Loss": "WEIGHT_LOSS",
+        "Muscle Gain": "MUSCLE_GAIN",
+        Strength: "STRENGTH",
+        Endurance: "ENDURANCE",
+        "General Fitness": "GENERAL_FITNESS",
+        "Body Recomposition": "BODY_RECOMPOSITION",
+      };
+      return map[g] ?? "MUSCLE_GAIN";
+    };
+
+    const nextExercises = patch.exercises ?? existing?.exercises;
+    let days: Array<Record<string, unknown>> | undefined;
+    if (nextExercises) {
+      const dayGroups = new Map<string, WorkoutPlan["exercises"]>();
+      for (const ex of nextExercises) {
+        const key = ex.day || "Day 1";
+        const list = dayGroups.get(key) ?? [];
+        list.push(ex);
+        dayGroups.set(key, list);
+      }
+      days = Array.from(dayGroups.entries()).map(([title, list], idx) => ({
+        dayNumber: Math.min(7, idx + 1),
+        dayOfWeek: (idx + 1) % 7,
+        title,
+        exercises: list.map((ex) => ({
+          exerciseName: ex.exerciseName,
+          sets: ex.sets,
+          repetitions: ex.reps,
+          restSeconds: ex.restSec,
+          durationMinutes: ex.durationMin ?? null,
+        })),
+      }));
+    }
+
+    const updated = await fitnessService.updateWorkoutPlan(id, {
+      ...(patch.name !== undefined ? { name: patch.name } : {}),
+      ...(patch.description !== undefined ? { description: patch.description || null } : {}),
+      ...(patch.goal !== undefined ? { goal: toBackendGoal(nextGoal) } : {}),
+      ...(patch.level !== undefined ? { level: nextLevel.toUpperCase() } : {}),
+      ...(patch.daysPerWeek !== undefined ? { daysPerWeek: patch.daysPerWeek } : {}),
+      ...(patch.durationWeeks !== undefined ? { durationWeeks: patch.durationWeeks } : {}),
+      ...(patch.trainerInstructions !== undefined ? { instructions: patch.trainerInstructions || null } : {}),
+      createNewVersionSnapshot: false,
+      ...(days ? { days } : {}),
+    });
+    const orgId = useAuthStore.getState().organization?.id || existing?.gymId || "";
+    const mapped = mapWorkoutPlan(updated, orgId);
+    const finalPlan: WorkoutPlan = {
+      ...mapped,
+      workoutDurationMin: patch.workoutDurationMin ?? existing?.workoutDurationMin,
+    };
+    set((s) => ({
+      workoutPlans: s.workoutPlans.map((w) => (w.id === id ? finalPlan : w)),
+    }));
+    return finalPlan;
+  },
+
+  deleteWorkoutPlan: async (id) => {
+    await fitnessService.deleteWorkoutPlan(id);
     set((s) => ({
       workoutPlans: s.workoutPlans.filter((w) => w.id !== id),
-    })),
+    }));
+  },
 
-  duplicateWorkoutPlan: (id) =>
-    set((s) => {
-      const target = s.workoutPlans.find((w) => w.id === id);
-      if (!target) return s;
-      return {
-        workoutPlans: [
-          {
-            ...target,
-            id: uid("wp"),
-            name: `${target.name} (Copy)`,
-            assignedMemberCount: 0,
-          },
-          ...s.workoutPlans,
-        ],
-      };
-    }),
+  duplicateWorkoutPlan: async (id) => {
+    const target = get().workoutPlans.find((w) => w.id === id);
+    if (!target) return null;
+    return get().addWorkoutPlan({
+      gymId: target.gymId,
+      name: `${target.name} (Copy)`,
+      description: target.description,
+      goal: target.goal,
+      level: target.level,
+      daysPerWeek: target.daysPerWeek,
+      durationWeeks: target.durationWeeks,
+      workoutDurationMin: target.workoutDurationMin,
+      trainerInstructions: target.trainerInstructions,
+      createdBy: target.createdBy,
+      exercises: target.exercises,
+    });
+  },
 
-  assignWorkoutToMember: (assignment) =>
+  assignWorkoutToMember: async (assignment) => {
+    const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    await fitnessService.assignWorkoutPlan(assignment.workoutPlanId, {
+      memberId: assignment.memberId,
+      ...(assignment.trainerId && uuidRe.test(assignment.trainerId) ? { trainerId: assignment.trainerId } : {}),
+      startDate: assignment.startDate,
+      endDate: assignment.endDate,
+      notes: assignment.personalInstructions || undefined,
+    });
     set((s) => ({
       workoutAssignments: [{ ...assignment, id: uid("wasg") }, ...s.workoutAssignments],
       workoutPlans: s.workoutPlans.map((w) =>
@@ -3058,7 +3180,8 @@ export const useGymStore = create<GymState>((set, get) => ({
           ? { ...m, workoutPlanId: assignment.workoutPlanId, assignedTrainerId: assignment.trainerId }
           : m
       ),
-    })),
+    }));
+  },
 
   updateWorkoutAssignment: (id, patch) =>
     set((s) => ({
