@@ -5,6 +5,7 @@ import { recordAuditLog } from "../../services/audit.service";
 import { AppError } from "../../utils/apiResponse";
 import { canViewSensitiveMemberData } from "../members/members.utils";
 import { EXERCISE_CATALOG, resolveCatalogExercise } from "./exercise-catalog";
+import { WORKOUT_LIBRARY_TEMPLATES } from "./workout-templates";
 import {
   AssignDietPlanInput,
   AssignWorkoutPlanInput,
@@ -140,6 +141,116 @@ export async function listExercises(caller: AuthenticatedContext, query: { categ
       instructions: row.instructions ?? catalog?.instructions ?? null,
     };
   });
+}
+
+export async function seedWorkoutLibraryForOrg(
+  organizationId: string,
+  createdByUserId?: string
+): Promise<{ exercisesCreated: number; plansCreated: number; plansSkipped: number }> {
+  const exerciseSeedResult = await prisma.exercise.createMany({
+    data: EXERCISE_CATALOG.map((item) => ({
+      organizationId,
+      name: item.name,
+      category: item.category,
+      muscleGroup: item.muscleGroup,
+      equipment: item.equipment,
+      difficulty: item.difficulty,
+      instructions: item.instructions,
+      safetyNotes: item.safetyNotes ?? null,
+      defaultSets: item.defaultSets,
+      defaultReps: item.defaultReps,
+      defaultRestSec: item.defaultRestSec,
+      defaultDurationSec: item.defaultDurationSec,
+      animationKey: item.animationKey,
+      focusAreas: item.focusAreas,
+      createdByUserId: createdByUserId ?? null,
+    })),
+    skipDuplicates: true,
+  });
+
+  const orgExercises = await prisma.exercise.findMany({
+    where: { organizationId },
+    select: { id: true, name: true },
+  });
+  const exByName = new Map(orgExercises.map((e) => [e.name.trim().toLowerCase(), e.id]));
+
+  let plansCreated = 0;
+  let plansSkipped = 0;
+
+  for (const tpl of WORKOUT_LIBRARY_TEMPLATES) {
+    const existing = await prisma.workoutPlan.findFirst({
+      where: {
+        organizationId,
+        name: tpl.name,
+        deletedAt: null,
+      },
+      select: { id: true },
+    });
+
+    if (existing) {
+      plansSkipped += 1;
+      continue;
+    }
+
+    await prisma.$transaction(async (tx) => {
+      const plan = await tx.workoutPlan.create({
+        data: {
+          organizationId,
+          name: tpl.name,
+          description: tpl.description,
+          goal: tpl.goal,
+          level: tpl.level,
+          daysPerWeek: tpl.daysPerWeek,
+          durationWeeks: tpl.durationWeeks,
+          instructions: tpl.instructions,
+          isTemplate: true,
+          exercisesJson: tpl.days as unknown as Prisma.InputJsonValue,
+        },
+      });
+
+      for (const day of tpl.days) {
+        const createdDay = await tx.workoutDay.create({
+          data: {
+            organizationId,
+            workoutPlanId: plan.id,
+            dayNumber: day.dayNumber,
+            dayOfWeek: day.dayOfWeek,
+            title: day.title,
+            focusArea: day.focusArea,
+            notes: day.notes ?? null,
+          },
+        });
+
+        for (let idx = 0; idx < day.exercises.length; idx += 1) {
+          const item = day.exercises[idx]!;
+          const catalog = resolveCatalogExercise(item.exerciseName);
+          const exerciseId = exByName.get(item.exerciseName.trim().toLowerCase()) ?? null;
+          await tx.workoutExercise.create({
+            data: {
+              organizationId,
+              workoutDayId: createdDay.id,
+              exerciseId,
+              exerciseName: item.exerciseName,
+              orderIndex: idx,
+              sets: item.sets,
+              repetitions: item.repetitions,
+              restSeconds: item.restSeconds,
+              durationMinutes: item.durationMinutes ?? null,
+              durationSeconds: item.durationSeconds ?? catalog?.defaultDurationSec ?? null,
+              instructions: catalog?.instructions ?? null,
+            },
+          });
+        }
+      }
+    });
+    plansCreated += 1;
+  }
+
+  return {
+    exercisesCreated: exerciseSeedResult.count,
+    plansCreated,
+    plansSkipped,
+  };
 }
 
 // -----------------------------------------------------------------------------

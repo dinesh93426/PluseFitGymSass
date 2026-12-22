@@ -103,6 +103,8 @@ export function MemberPortalDashboard({
   const [workoutsLoading, setWorkoutsLoading] = useState(true);
   const [selectedDayNum, setSelectedDayNum] = useState<number | null>(null);
   const [savingWorkoutProgress, setSavingWorkoutProgress] = useState(false);
+  const [workoutStartedAt, setWorkoutStartedAt] = useState<number | null>(null);
+  const [workoutElapsedSec, setWorkoutElapsedSec] = useState(0);
   const [exerciseModal, setExerciseModal] = useState<{
     planId: string;
     dayId: string;
@@ -133,6 +135,14 @@ export function MemberPortalDashboard({
   useEffect(() => {
     void loadWorkouts();
   }, []);
+
+  useEffect(() => {
+    if (!workoutStartedAt) return;
+    const id = setInterval(() => {
+      setWorkoutElapsedSec(Math.floor((Date.now() - workoutStartedAt) / 1000));
+    }, 1000);
+    return () => clearInterval(id);
+  }, [workoutStartedAt]);
 
   function notify(msg: string) {
     setToastMsg(msg);
@@ -166,7 +176,10 @@ export function MemberPortalDashboard({
         completed: nextCompleted,
         actualSets: actualSets ?? item.sets ?? undefined,
         actualRepetitions: actualReps ?? item.repetitions ?? undefined,
-        durationMinutes: item.durationMinutes ?? undefined,
+        durationMinutes:
+          workoutStartedAt && workoutElapsedSec > 0
+            ? Math.max(1, Math.round(workoutElapsedSec / 60))
+            : item.durationMinutes ?? undefined,
       });
       await loadWorkouts();
       setExerciseModal((prev) =>
@@ -664,9 +677,35 @@ export function MemberPortalDashboard({
                                 <p className="text-xs text-[#6B7A74]">Focus: {selectedDay.focusArea}</p>
                               )}
                             </div>
-                            <span className="text-xs font-semibold text-[#075B55]">
-                              {selectedDay.completedCount} / {selectedDay.totalCount} completed
-                            </span>
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-semibold text-[#075B55]">
+                                {selectedDay.completedCount} / {selectedDay.totalCount} completed
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (workoutStartedAt) {
+                                    const mins = Math.max(1, Math.round(workoutElapsedSec / 60));
+                                    setWorkoutStartedAt(null);
+                                    setWorkoutElapsedSec(0);
+                                    notify(`Workout session finished (${mins} min logged).`);
+                                  } else {
+                                    setWorkoutElapsedSec(0);
+                                    setWorkoutStartedAt(Date.now());
+                                    notify(`Started ${selectedDay.title} session!`);
+                                  }
+                                }}
+                                className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                                  workoutStartedAt
+                                    ? "bg-amber-600 text-white hover:bg-amber-700"
+                                    : "bg-[#075B55] text-white hover:bg-[#0B7168]"
+                                }`}
+                              >
+                                {workoutStartedAt
+                                  ? `Finish (${Math.floor(workoutElapsedSec / 60)}:${String(workoutElapsedSec % 60).padStart(2, "0")})`
+                                  : "Start Workout"}
+                              </button>
+                            </div>
                           </div>
 
                           <div className="space-y-2.5">

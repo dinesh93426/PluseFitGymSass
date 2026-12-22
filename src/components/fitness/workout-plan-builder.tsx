@@ -2,11 +2,14 @@
 
 import React, { useMemo, useState } from "react";
 import {
+  ArrowDown,
+  ArrowUp,
   CalendarDays,
   Copy,
   Edit3,
   Eye,
   Plus,
+  Search,
   Trash2,
   UserCheck,
 } from "lucide-react";
@@ -23,6 +26,7 @@ import { useTenantContext } from "@/hooks/useFilteredData";
 import { WorkoutPlan } from "@/types/gym";
 import { toast } from "sonner";
 import { ExerciseDetailModal, resolveAnimationKeyFromName } from "@/components/fitness/exercise-animation-modal";
+import { CATALOG_EXERCISE_META, PREDEFINED_WORKOUT_TEMPLATES } from "@/lib/workout-templates";
 
 const FITNESS_GOALS: WorkoutPlan["goal"][] = [
   "Weight Loss",
@@ -85,6 +89,48 @@ export function WorkoutPlanBuilder() {
   const [addReps, setAddReps] = useState("8-12");
   const [addRest, setAddRest] = useState(90);
   const [addDur, setAddDur] = useState(12);
+  const [exSearch, setExSearch] = useState("");
+  const [exCategory, setExCategory] = useState("All");
+  const [exMuscle, setExMuscle] = useState("All");
+  const [exEquipment, setExEquipment] = useState("All");
+  const [exDifficulty, setExDifficulty] = useState("All");
+  const [selectedTemplateCode, setSelectedTemplateCode] = useState("");
+  const [builderPreviewIdx, setBuilderPreviewIdx] = useState<number | null>(null);
+
+  const combinedExerciseOptions = useMemo(() => {
+    const byName = new Map<
+      string,
+      { name: string; category: string; muscleGroup: string; equipment: string; difficulty: string }
+    >();
+    for (const meta of CATALOG_EXERCISE_META) {
+      byName.set(meta.name.toLowerCase(), meta);
+    }
+    for (const ex of exercises) {
+      byName.set(ex.name.toLowerCase(), {
+        name: ex.name,
+        category: ex.category ?? ex.muscleGroup,
+        muscleGroup: ex.targetMuscle ?? ex.muscleGroup,
+        equipment: ex.equipment,
+        difficulty: ex.difficulty,
+      });
+    }
+    return Array.from(byName.values()).sort((a, b) => a.name.localeCompare(b.name));
+  }, [exercises]);
+
+  const filteredExerciseOptions = useMemo(() => {
+    return combinedExerciseOptions.filter((ex) => {
+      if (exSearch.trim() && !ex.name.toLowerCase().includes(exSearch.trim().toLowerCase())) return false;
+      if (exCategory !== "All" && ex.category !== exCategory) return false;
+      if (exMuscle !== "All" && !ex.muscleGroup.toLowerCase().includes(exMuscle.toLowerCase())) return false;
+      if (exEquipment !== "All" && ex.equipment !== exEquipment) return false;
+      if (exDifficulty !== "All" && ex.difficulty !== exDifficulty) return false;
+      return true;
+    });
+  }, [combinedExerciseOptions, exSearch, exCategory, exMuscle, exEquipment, exDifficulty]);
+
+  const matchingTemplates = useMemo(() => {
+    return PREDEFINED_WORKOUT_TEMPLATES.filter((t) => t.goal === goal || goal === ("Fat Loss" as WorkoutPlan["goal"]));
+  }, [goal]);
 
   const scopedMembers = useMemo(() => filterByScope(members), [filterByScope, members]);
   const scopedTrainers = useMemo(() => filterByScope(trainers), [filterByScope, trainers]);
@@ -144,42 +190,33 @@ export function WorkoutPlanBuilder() {
     setBuilderOpen(true);
   };
 
-  const loadSevenDayTemplate = () => {
-    setName((prev) => prev || "7-Day Strength & Conditioning Split");
-    setDescription((prev) => prev || "Mon–Sat structured split with Sunday active recovery/rest.");
-    setDaysPerWeek(6);
-    setTrainerInstructions("Sunday: Rest & Recovery. Maintain controlled tempo and 60s rest between sets.");
-    setItems([
-      { day: "Monday (Chest + Triceps)", exerciseName: "Bench Press", sets: 3, reps: "12", restSec: 90, durationMin: 10 },
-      { day: "Monday (Chest + Triceps)", exerciseName: "Incline Dumbbell Press", sets: 3, reps: "12", restSec: 75, durationMin: 10 },
-      { day: "Monday (Chest + Triceps)", exerciseName: "Chest Fly", sets: 3, reps: "12", restSec: 60, durationMin: 8 },
-      { day: "Monday (Chest + Triceps)", exerciseName: "Triceps Pushdown", sets: 3, reps: "12", restSec: 60, durationMin: 8 },
-      { day: "Monday (Chest + Triceps)", exerciseName: "Triceps Extension", sets: 3, reps: "12", restSec: 60, durationMin: 8 },
-      { day: "Tuesday (Back + Biceps)", exerciseName: "Lat Pulldown", sets: 3, reps: "12", restSec: 75, durationMin: 10 },
-      { day: "Tuesday (Back + Biceps)", exerciseName: "Seated Cable Row", sets: 3, reps: "12", restSec: 75, durationMin: 10 },
-      { day: "Tuesday (Back + Biceps)", exerciseName: "Dumbbell Row", sets: 3, reps: "12", restSec: 60, durationMin: 8 },
-      { day: "Tuesday (Back + Biceps)", exerciseName: "Biceps Curl", sets: 3, reps: "12", restSec: 60, durationMin: 8 },
-      { day: "Tuesday (Back + Biceps)", exerciseName: "Hammer Curl", sets: 3, reps: "12", restSec: 60, durationMin: 8 },
-      { day: "Wednesday (Legs + Abs)", exerciseName: "Squats", sets: 3, reps: "12", restSec: 90, durationMin: 12 },
-      { day: "Wednesday (Legs + Abs)", exerciseName: "Leg Press", sets: 3, reps: "12", restSec: 90, durationMin: 10 },
-      { day: "Wednesday (Legs + Abs)", exerciseName: "Leg Extension", sets: 3, reps: "12", restSec: 60, durationMin: 8 },
-      { day: "Wednesday (Legs + Abs)", exerciseName: "Leg Curl", sets: 3, reps: "12", restSec: 60, durationMin: 8 },
-      { day: "Wednesday (Legs + Abs)", exerciseName: "Plank", sets: 3, reps: "30 sec", restSec: 45, durationMin: 5 },
-      { day: "Thursday (Shoulders + Traps)", exerciseName: "Shoulder Press", sets: 3, reps: "12", restSec: 75, durationMin: 10 },
-      { day: "Thursday (Shoulders + Traps)", exerciseName: "Lateral Raises", sets: 3, reps: "12", restSec: 60, durationMin: 8 },
-      { day: "Thursday (Shoulders + Traps)", exerciseName: "Front Raises", sets: 3, reps: "12", restSec: 60, durationMin: 8 },
-      { day: "Thursday (Shoulders + Traps)", exerciseName: "Shrugs", sets: 3, reps: "15", restSec: 60, durationMin: 8 },
-      { day: "Friday (Upper Body)", exerciseName: "Push-ups", sets: 3, reps: "10", restSec: 60, durationMin: 8 },
-      { day: "Friday (Upper Body)", exerciseName: "Lat Pulldown", sets: 3, reps: "12", restSec: 75, durationMin: 10 },
-      { day: "Friday (Upper Body)", exerciseName: "Dumbbell Bench Press", sets: 3, reps: "12", restSec: 75, durationMin: 10 },
-      { day: "Friday (Upper Body)", exerciseName: "Seated Cable Row", sets: 3, reps: "12", restSec: 60, durationMin: 8 },
-      { day: "Friday (Upper Body)", exerciseName: "Biceps Curl", sets: 3, reps: "12", restSec: 60, durationMin: 8 },
-      { day: "Saturday (Full Body + Cardio)", exerciseName: "Bodyweight Squats", sets: 3, reps: "15", restSec: 45, durationMin: 8 },
-      { day: "Saturday (Full Body + Cardio)", exerciseName: "Push-ups", sets: 3, reps: "10", restSec: 45, durationMin: 6 },
-      { day: "Saturday (Full Body + Cardio)", exerciseName: "Lunges", sets: 3, reps: "10", restSec: 45, durationMin: 8 },
-      { day: "Saturday (Full Body + Cardio)", exerciseName: "Mountain Climber", sets: 3, reps: "30 sec", restSec: 45, durationMin: 6 },
-    ]);
-    toast.success("Loaded 7-day weekly split template (Mon–Sat + Sun Rest)");
+  const applyPredefinedTemplate = (code?: string) => {
+    const tpl =
+      PREDEFINED_WORKOUT_TEMPLATES.find((t) => t.code === (code || selectedTemplateCode)) ??
+      PREDEFINED_WORKOUT_TEMPLATES.find((t) => t.goal === goal && t.level === level) ??
+      PREDEFINED_WORKOUT_TEMPLATES[0];
+    if (!tpl) return;
+    setName(tpl.name);
+    setDescription(tpl.description);
+    setGoal(tpl.goal);
+    setLevel(tpl.level);
+    setDaysPerWeek(tpl.daysPerWeek);
+    setDurationWeeks(tpl.durationWeeks);
+    setWorkoutDurationMin(tpl.workoutDurationMin);
+    setTrainerInstructions(tpl.trainerInstructions);
+    setItems(tpl.exercises.map((e) => ({ ...e, durationMin: e.durationMin ?? 8 })));
+    toast.success(`Loaded "${tpl.name}" template`);
+  };
+
+  const moveItem = (idx: number, dir: -1 | 1) => {
+    const target = idx + dir;
+    if (target < 0 || target >= items.length) return;
+    setItems((prev) => {
+      const copy = [...prev];
+      const [moved] = copy.splice(idx, 1);
+      copy.splice(target, 0, moved!);
+      return copy;
+    });
   };
 
   const addItemToSplit = () => {
@@ -479,9 +516,95 @@ export function WorkoutPlanBuilder() {
               </div>
             </div>
 
-            {/* Add Exercise Row */}
+            {/* Predefined Template Loader */}
+            <div className="rounded-xl border border-[#CBE0D6] bg-[#EEF6F2] p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-[#075B55]">
+                  Predefined Templates ({goal} · {PREDEFINED_WORKOUT_TEMPLATES.length} total across 6 goals)
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="w-60">
+                    <SelectField
+                      value={selectedTemplateCode}
+                      onChange={(e) => setSelectedTemplateCode(e.target.value)}
+                      options={[
+                        { label: `Match ${goal} (${level})`, value: "" },
+                        ...matchingTemplates.map((t) => ({
+                          label: `${t.level}: ${t.name}`,
+                          value: t.code,
+                        })),
+                      ]}
+                    />
+                  </div>
+                  <Button type="button" variant="outline" size="sm" onClick={() => applyPredefinedTemplate()}>
+                    Load Template
+                  </Button>
+                </div>
+              </div>
+            </div>
+
+            {/* Add Exercise Row + Search & Filters */}
             <div className="rounded-xl border border-[#E4EAE5] bg-[#EEF2EA] p-3 space-y-3">
-              <p className="text-xs font-semibold text-[#202C2B]">Add Exercises to Weekly Split</p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-[#202C2B]">
+                  Search &amp; Add Exercises ({filteredExerciseOptions.length} matching)
+                </p>
+              </div>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                <div className="relative col-span-2 sm:col-span-1">
+                  <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#84918D]" />
+                  <Input
+                    value={exSearch}
+                    onChange={(e) => setExSearch(e.target.value)}
+                    placeholder="Search..."
+                    className="pl-8 text-xs"
+                  />
+                </div>
+                <SelectField
+                  value={exCategory}
+                  onChange={(e) => setExCategory(e.target.value)}
+                  options={[
+                    { label: "All Categories", value: "All" },
+                    ...Array.from(new Set(combinedExerciseOptions.map((e) => e.category))).map((c) => ({
+                      label: c,
+                      value: c,
+                    })),
+                  ]}
+                />
+                <SelectField
+                  value={exMuscle}
+                  onChange={(e) => setExMuscle(e.target.value)}
+                  options={[
+                    { label: "All Muscles", value: "All" },
+                    ...Array.from(new Set(combinedExerciseOptions.map((e) => e.muscleGroup))).map((m) => ({
+                      label: m,
+                      value: m,
+                    })),
+                  ]}
+                />
+                <SelectField
+                  value={exEquipment}
+                  onChange={(e) => setExEquipment(e.target.value)}
+                  options={[
+                    { label: "All Equipment", value: "All" },
+                    ...Array.from(new Set(combinedExerciseOptions.map((e) => e.equipment))).map((eq) => ({
+                      label: eq,
+                      value: eq,
+                    })),
+                  ]}
+                />
+                <SelectField
+                  value={exDifficulty}
+                  onChange={(e) => setExDifficulty(e.target.value)}
+                  options={[
+                    { label: "All Levels", value: "All" },
+                    { label: "Beginner", value: "Beginner" },
+                    { label: "Intermediate", value: "Intermediate" },
+                    { label: "Advanced", value: "Advanced" },
+                  ]}
+                />
+              </div>
+
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-8">
                 <SelectField
                   value={addDay}
@@ -495,7 +618,11 @@ export function WorkoutPlanBuilder() {
                   <SelectField
                     value={addExName}
                     onChange={(e) => setAddExName(e.target.value)}
-                    options={exercises.map((ex) => ({ label: ex.name, value: ex.name }))}
+                    options={
+                      filteredExerciseOptions.length > 0
+                        ? filteredExerciseOptions.map((ex) => ({ label: ex.name, value: ex.name }))
+                        : [{ label: "No matching exercise", value: "" }]
+                    }
                   />
                 </div>
                 <Input
@@ -526,23 +653,51 @@ export function WorkoutPlanBuilder() {
                 </Button>
               </div>
 
-              <div className="space-y-1.5 max-h-44 overflow-y-auto">
+              <div className="space-y-1.5 max-h-48 overflow-y-auto">
                 {items.map((it, idx) => (
                   <div
                     key={idx}
-                    className="flex items-center justify-between rounded-lg border border-[#E4EAE5] bg-white px-3 py-1.5 text-xs"
+                    className="flex items-center justify-between gap-2 rounded-lg border border-[#E4EAE5] bg-white px-3 py-1.5 text-xs"
                   >
-                    <span>
+                    <span className="truncate">
                       <strong>{it.day}</strong> · {it.exerciseName} ({it.sets}×{it.reps}, {it.restSec}s rest,{" "}
                       {it.durationMin}m)
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => setItems((prev) => prev.filter((_, i) => i !== idx))}
-                      className="text-[#D96C6C] hover:underline cursor-pointer"
-                    >
-                      Remove
-                    </button>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setBuilderPreviewIdx(idx)}
+                        title="Preview 2D Animation"
+                        className="rounded p-1 text-[#075B55] hover:bg-[#EEF6F2]"
+                      >
+                        <Eye className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => moveItem(idx, -1)}
+                        title="Move Up"
+                        className="rounded p-1 text-[#51605A] hover:bg-[#EEF2EA] disabled:opacity-30"
+                      >
+                        <ArrowUp className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === items.length - 1}
+                        onClick={() => moveItem(idx, 1)}
+                        title="Move Down"
+                        className="rounded p-1 text-[#51605A] hover:bg-[#EEF2EA] disabled:opacity-30"
+                      >
+                        <ArrowDown className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setItems((prev) => prev.filter((_, i) => i !== idx))}
+                        className="text-[#D96C6C] hover:underline cursor-pointer pl-1"
+                      >
+                        Remove
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -558,16 +713,11 @@ export function WorkoutPlanBuilder() {
               />
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <Button type="button" variant="outline" size="sm" onClick={loadSevenDayTemplate}>
-                Load 7-Day Split Template
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setBuilderOpen(false)}>
+                Cancel
               </Button>
-              <div className="flex justify-end gap-2">
-                <Button type="button" variant="outline" onClick={() => setBuilderOpen(false)}>
-                  Cancel
-                </Button>
-                <Button type="submit">{editingPlan ? "Save Changes" : "Save Workout Plan"}</Button>
-              </div>
+              <Button type="submit">{editingPlan ? "Save Changes" : "Save Workout Plan"}</Button>
             </div>
           </form>
         </DialogContent>
@@ -692,6 +842,31 @@ export function WorkoutPlanBuilder() {
           })}
           initialIndex={animModalIndex}
           onClose={() => setAnimModalIndex(null)}
+        />
+      )}
+      {builderPreviewIdx !== null && items.length > 0 && (
+        <ExerciseDetailModal
+          exercises={items.map((ex) => {
+            const matchedLib = exercises.find((e) => e.name.toLowerCase() === ex.exerciseName.toLowerCase());
+            return {
+              exerciseName: ex.exerciseName,
+              category: matchedLib?.category ?? matchedLib?.muscleGroup ?? "Strength",
+              muscleGroup: matchedLib?.targetMuscle ?? matchedLib?.muscleGroup ?? "Full Body",
+              focusAreas: matchedLib
+                ? (matchedLib.targetMuscle ?? matchedLib.muscleGroup).split(",").map((s) => s.trim()).filter(Boolean)
+                : [],
+              equipment: matchedLib?.equipment ?? "Gym Equipment",
+              difficulty: matchedLib?.difficulty ?? "Intermediate",
+              instructions: matchedLib?.coachingCue ?? null,
+              sets: ex.sets,
+              repetitions: ex.reps,
+              restSeconds: ex.restSec,
+              durationMinutes: ex.durationMin ?? null,
+              animationKey: resolveAnimationKeyFromName(ex.exerciseName),
+            };
+          })}
+          initialIndex={builderPreviewIdx}
+          onClose={() => setBuilderPreviewIdx(null)}
         />
       )}
     </div>

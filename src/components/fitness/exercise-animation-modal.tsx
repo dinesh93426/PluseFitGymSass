@@ -58,6 +58,24 @@ const KNOWN_ANIMATION_KEYS = new Set([
   "dumbbell_bench_press",
   "lunges",
   "treadmill_walking",
+  "jumping_jacks",
+  "burpees",
+  "walking_lunges",
+  "high_knees",
+  "bicycle_crunches",
+  "calf_raises",
+  "barbell_squats",
+  "deadlifts",
+  "overhead_press",
+  "barbell_rows",
+  "pull_ups",
+  "romanian_deadlifts",
+  "treadmill_running",
+  "cycling",
+  "jump_rope",
+  "step_ups",
+  "glute_bridges",
+  "hip_thrusts",
 ]);
 
 export function resolveAnimationKeyFromName(name: string): string | null {
@@ -70,17 +88,24 @@ export function resolveAnimationKeyFromName(name: string): string | null {
   const aliases: Record<string, string> = {
     mountain_climbers: "mountain_climber",
     barbell_bench_press: "bench_press",
-    barbell_back_squat: "squats",
+    barbell_back_squat: "barbell_squats",
     squat: "squats",
     pushup: "push_ups",
     push_up: "push_ups",
     cable_row: "seated_cable_row",
+    rows: "seated_cable_row",
     bicep_curl: "biceps_curl",
+    biceps_curls: "biceps_curl",
+    bicep_curls: "biceps_curl",
     dumbbell_shoulder_press: "shoulder_press",
+    dumbbell_rows: "dumbbell_row",
+    dumbbell_press: "dumbbell_bench_press",
     lateral_raise: "lateral_raises",
     front_raise: "front_raises",
     tricep_pushdown: "triceps_pushdown",
     tricep_extension: "triceps_extension",
+    triceps_extensions: "triceps_extension",
+    planks: "plank",
   };
   return aliases[norm] ?? null;
 }
@@ -521,17 +546,264 @@ export function ExerciseAnimationCanvas({
         );
       }
 
-      case "treadmill_walking": {
-        const stride = Math.sin(phase) * 20;
+      case "treadmill_walking":
+      case "treadmill_running": {
+        const isRun = normalizedKey === "treadmill_running";
+        const stride = Math.sin(phase * (isRun ? 1.5 : 1)) * (isRun ? 28 : 20);
+        const bounce = isRun ? Math.abs(Math.sin(phase * 1.5)) * 6 : 0;
         return (
           <g>
             <line x1="82" y1="154" x2="196" y2="146" stroke={EQUIP} strokeWidth="7" strokeLinecap="round" />
             <line x1="186" y1="146" x2="176" y2="92" stroke={EQUIP} strokeWidth="5" strokeLinecap="round" />
-            <line x1="134" y1="100" x2={134 + stride} y2="148" stroke={MINT} strokeWidth="8" strokeLinecap="round" />
-            <line x1="134" y1="100" x2={134 - stride} y2="148" stroke="#94A3B8" strokeWidth="8" strokeLinecap="round" />
-            <line x1="134" y1="100" x2="138" y2="56" stroke={TEAL} strokeWidth="10" strokeLinecap="round" />
+            <line x1="134" y1={100 - bounce} x2={134 + stride} y2="148" stroke={MINT} strokeWidth="8" strokeLinecap="round" />
+            <line x1="134" y1={100 - bounce} x2={134 - stride} y2="148" stroke="#94A3B8" strokeWidth="8" strokeLinecap="round" />
+            <line x1="134" y1={100 - bounce} x2={isRun ? 142 : 138} y2={56 - bounce} stroke={TEAL} strokeWidth="10" strokeLinecap="round" />
+            <circle cx={isRun ? 144 : 140} cy={40 - bounce} r="11" fill={DARK} />
+            <line x1={isRun ? 142 : 138} y1={66 - bounce} x2="164" y2={90 - bounce} stroke={DARK} strokeWidth="6" strokeLinecap="round" />
+          </g>
+        );
+      }
+
+      case "jumping_jacks": {
+        const legSpread = lerp(4, 28, t);
+        const armY = lerp(96, 22, t);
+        const armSpread = lerp(16, 36, t);
+        const jumpY = lerp(0, 10, t);
+        return (
+          <g>
+            <rect x="65" y="158" width="150" height="5" rx="2.5" fill={MAT} />
+            <line x1="140" y1={100 - jumpY} x2={140 - legSpread} y2={156 - jumpY} stroke={MINT} strokeWidth="8" strokeLinecap="round" />
+            <line x1="140" y1={100 - jumpY} x2={140 + legSpread} y2={156 - jumpY} stroke={MINT} strokeWidth="8" strokeLinecap="round" />
+            <line x1="140" y1={100 - jumpY} x2="140" y2={56 - jumpY} stroke={TEAL} strokeWidth="11" strokeLinecap="round" />
+            <circle cx="140" cy={40 - jumpY} r="11" fill={DARK} />
+            <line x1="132" y1={60 - jumpY} x2={140 - armSpread} y2={armY - jumpY} stroke={DARK} strokeWidth="6" strokeLinecap="round" />
+            <line x1="148" y1={60 - jumpY} x2={140 + armSpread} y2={armY - jumpY} stroke={DARK} strokeWidth="6" strokeLinecap="round" />
+          </g>
+        );
+      }
+
+      case "high_knees": {
+        const lKneeY = lerp(132, 92, t);
+        const rKneeY = lerp(132, 92, altT);
+        return (
+          <g>
+            <rect x="70" y="158" width="140" height="5" rx="2.5" fill={MAT} />
+            <polyline points={`136,102 158,${lKneeY} 148,${lKneeY + 26}`} fill="none" stroke={MINT} strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
+            <polyline points={`136,102 118,${rKneeY} 118,${rKneeY + 26}`} fill="none" stroke="#94A3B8" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
+            <line x1="136" y1="102" x2="138" y2="56" stroke={TEAL} strokeWidth="11" strokeLinecap="round" />
             <circle cx="140" cy="40" r="11" fill={DARK} />
-            <line x1="138" y1="66" x2="164" y2="92" stroke={DARK} strokeWidth="6" strokeLinecap="round" />
+            <line x1="138" y1="64" x2="158" y2="86" stroke={DARK} strokeWidth="6" strokeLinecap="round" />
+          </g>
+        );
+      }
+
+      case "burpees": {
+        // Cycles between plank/pushup and standing jump
+        const stand = t;
+        const hipX = lerp(118, 140, stand);
+        const hipY = lerp(128, 96, stand);
+        const shoulderX = lerp(182, 140, stand);
+        const shoulderY = lerp(110, 52, stand);
+        return (
+          <g>
+            <rect x="45" y="156" width="190" height="5" rx="2.5" fill={MAT} />
+            <line x1={hipX} y1={hipY} x2={lerp(66, 134, stand)} y2={lerp(152, 150, stand)} stroke={MINT} strokeWidth="8" strokeLinecap="round" />
+            <line x1={hipX} y1={hipY} x2={shoulderX} y2={shoulderY} stroke={TEAL} strokeWidth="10" strokeLinecap="round" />
+            <circle cx={shoulderX + lerp(16, 0, stand)} cy={shoulderY - lerp(8, 16, stand)} r="11" fill={DARK} />
+            <line x1={shoulderX} y1={shoulderY} x2={lerp(188, 148, stand)} y2={lerp(152, 24, stand)} stroke={DARK} strokeWidth="7" strokeLinecap="round" />
+          </g>
+        );
+      }
+
+      case "walking_lunges": {
+        const step = Math.sin(phase) * 28;
+        const drop = Math.abs(Math.sin(phase)) * 18;
+        return (
+          <g>
+            <rect x="45" y="158" width="190" height="5" rx="2.5" fill={MAT} />
+            <polyline points={`140,${102 + drop} ${140 - step * 0.7},${132 + drop * 0.4} ${140 - step},158`} fill="none" stroke="#94A3B8" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
+            <polyline points={`140,${102 + drop} ${140 + step * 0.8},${128 + drop * 0.4} ${140 + step},158`} fill="none" stroke={MINT} strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
+            <line x1="140" y1={102 + drop} x2="142" y2={58 + drop} stroke={TEAL} strokeWidth="10" strokeLinecap="round" />
+            <circle cx="144" cy={42 + drop} r="11" fill={DARK} />
+          </g>
+        );
+      }
+
+      case "bicycle_crunches": {
+        const rKneeX = lerp(116, 152, t);
+        const lKneeX = lerp(116, 152, altT);
+        return (
+          <g>
+            <rect x="45" y="154" width="190" height="6" rx="3" fill={MAT} />
+            <line x1="120" y1="142" x2="176" y2={lerp(122, 110, t)} stroke={TEAL} strokeWidth="10" strokeLinecap="round" />
+            <circle cx="190" cy={lerp(116, 102, t)} r="11" fill={DARK} />
+            <polyline points={`120,142 ${rKneeX},118 ${rKneeX - 24},120`} fill="none" stroke={MINT} strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
+            <polyline points={`120,142 ${lKneeX},126 ${lKneeX - 32},136`} fill="none" stroke="#94A3B8" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
+          </g>
+        );
+      }
+
+      case "calf_raises": {
+        const lift = lerp(0, 14, t);
+        return (
+          <g>
+            <rect x="75" y="158" width="130" height="5" rx="2.5" fill={MAT} />
+            <line x1="140" y1={102 - lift} x2="140" y2={152 - lift} stroke={MINT} strokeWidth="9" strokeLinecap="round" />
+            <line x1="140" y1="158" x2="152" y2="158" stroke={MINT} strokeWidth="6" strokeLinecap="round" />
+            <line x1="140" y1={102 - lift} x2="140" y2={58 - lift} stroke={TEAL} strokeWidth="11" strokeLinecap="round" />
+            <circle cx="140" cy={42 - lift} r="11" fill={DARK} />
+            <line x1="138" y1={64 - lift} x2="138" y2={104 - lift} stroke={DARK} strokeWidth="6" strokeLinecap="round" />
+          </g>
+        );
+      }
+
+      case "barbell_squats": {
+        const depth = lerp(0, 38, t);
+        const hipY = 98 + depth;
+        const hipX = 130 - depth * 0.35;
+        const shoulderY = 58 + depth * 0.9;
+        const shoulderX = 140 + depth * 0.12;
+        return (
+          <g>
+            <rect x="65" y="158" width="150" height="5" rx="2.5" fill={MAT} />
+            <polyline points={`${hipX},${hipY} ${156 + depth * 0.25},${128 + depth * 0.18} 138,158`} fill="none" stroke={MINT} strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" />
+            <line x1={hipX} y1={hipY} x2={shoulderX} y2={shoulderY} stroke={TEAL} strokeWidth="10" strokeLinecap="round" />
+            <circle cx={shoulderX + 3} cy={shoulderY - 15} r="11" fill={DARK} />
+            <line x1={shoulderX - 28} y1={shoulderY - 2} x2={shoulderX + 30} y2={shoulderY - 2} stroke={EQUIP} strokeWidth="4.5" strokeLinecap="round" />
+            <circle cx={shoulderX - 28} cy={shoulderY - 2} r="7" fill={DARK} />
+            <circle cx={shoulderX + 30} cy={shoulderY - 2} r="7" fill={DARK} />
+          </g>
+        );
+      }
+
+      case "deadlifts":
+      case "romanian_deadlifts": {
+        const hinge = t; // 0 = bent, 1 = standing tall
+        const barY = lerp(136, 98, hinge);
+        const shoulderX = lerp(164, 140, hinge);
+        const shoulderY = lerp(90, 56, hinge);
+        const hipX = lerp(112, 136, hinge);
+        const hipY = lerp(102, 98, hinge);
+        return (
+          <g>
+            <rect x="65" y="158" width="150" height="5" rx="2.5" fill={MAT} />
+            <polyline points={`${hipX},${hipY} 142,130 142,158`} fill="none" stroke={MINT} strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" />
+            <line x1={hipX} y1={hipY} x2={shoulderX} y2={shoulderY} stroke={TEAL} strokeWidth="10" strokeLinecap="round" />
+            <circle cx={shoulderX + 12} cy={shoulderY - 12} r="11" fill={DARK} />
+            <line x1={shoulderX} y1={shoulderY + 4} x2="152" y2={barY} stroke={DARK} strokeWidth="7" strokeLinecap="round" />
+            <line x1="126" y1={barY} x2="178" y2={barY} stroke={EQUIP} strokeWidth="4" strokeLinecap="round" />
+            <circle cx="126" cy={barY} r="7" fill={DARK} />
+            <circle cx="178" cy={barY} r="7" fill={DARK} />
+          </g>
+        );
+      }
+
+      case "overhead_press": {
+        const barY = lerp(56, 18, t);
+        return (
+          <g>
+            <rect x="75" y="158" width="130" height="5" rx="2.5" fill={MAT} />
+            <line x1="140" y1="102" x2="140" y2="158" stroke={MINT} strokeWidth="9" strokeLinecap="round" />
+            <line x1="140" y1="102" x2="140" y2="58" stroke={TEAL} strokeWidth="11" strokeLinecap="round" />
+            <circle cx="140" cy="42" r="11" fill={DARK} />
+            <polyline points={`122,60 112,${barY + 14} 116,${barY}`} fill="none" stroke={DARK} strokeWidth="6" strokeLinecap="round" />
+            <polyline points={`158,60 168,${barY + 14} 164,${barY}`} fill="none" stroke={DARK} strokeWidth="6" strokeLinecap="round" />
+            <line x1="102" y1={barY} x2="178" y2={barY} stroke={EQUIP} strokeWidth="4" strokeLinecap="round" />
+            <circle cx="102" cy={barY} r="6" fill={DARK} />
+            <circle cx="178" cy={barY} r="6" fill={DARK} />
+          </g>
+        );
+      }
+
+      case "barbell_rows": {
+        const barY = lerp(124, 92, t);
+        return (
+          <g>
+            <rect x="65" y="158" width="150" height="5" rx="2.5" fill={MAT} />
+            <polyline points="116,104 128,132 128,158" fill="none" stroke={MINT} strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" />
+            <line x1="116" y1="104" x2="168" y2="86" stroke={TEAL} strokeWidth="10" strokeLinecap="round" />
+            <circle cx="182" cy="80" r="11" fill={DARK} />
+            <line x1="162" y1="90" x2="156" y2={barY} stroke={DARK} strokeWidth="7" strokeLinecap="round" />
+            <line x1="132" y1={barY} x2="180" y2={barY} stroke={EQUIP} strokeWidth="4" strokeLinecap="round" />
+            <circle cx="132" cy={barY} r="6" fill={DARK} />
+            <circle cx="180" cy={barY} r="6" fill={DARK} />
+          </g>
+        );
+      }
+
+      case "pull_ups": {
+        const pull = lerp(0, 32, t);
+        return (
+          <g>
+            <line x1="88" y1="24" x2="192" y2="24" stroke={EQUIP} strokeWidth="6" strokeLinecap="round" />
+            <line x1="140" y1={116 - pull} x2="140" y2={156 - pull} stroke={MINT} strokeWidth="8" strokeLinecap="round" />
+            <line x1="140" y1={116 - pull} x2="140" y2={72 - pull} stroke={TEAL} strokeWidth="10" strokeLinecap="round" />
+            <circle cx="140" cy={56 - pull} r="11" fill={DARK} />
+            <polyline points={`128,${74 - pull} 112,${48 - pull * 0.5} 114,24`} fill="none" stroke={DARK} strokeWidth="6" strokeLinecap="round" />
+            <polyline points={`152,${74 - pull} 168,${48 - pull * 0.5} 166,24`} fill="none" stroke={DARK} strokeWidth="6" strokeLinecap="round" />
+          </g>
+        );
+      }
+
+      case "cycling": {
+        const pedalAngle = phase * 2;
+        const px = 152 + Math.cos(pedalAngle) * 14;
+        const py = 136 + Math.sin(pedalAngle) * 14;
+        return (
+          <g>
+            <circle cx="152" cy="136" r="16" fill="none" stroke={EQUIP} strokeWidth="4" />
+            <line x1="108" y1="126" x2="108" y2="156" stroke={EQUIP} strokeWidth="5" strokeLinecap="round" />
+            <line x1="168" y1="90" x2="164" y2="156" stroke={EQUIP} strokeWidth="5" strokeLinecap="round" />
+            <polyline points={`108,116 134,122 ${px},${py}`} fill="none" stroke={MINT} strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
+            <line x1="108" y1="116" x2="132" y2="74" stroke={TEAL} strokeWidth="10" strokeLinecap="round" />
+            <circle cx="138" cy="58" r="11" fill={DARK} />
+            <line x1="132" y1="78" x2="166" y2="90" stroke={DARK} strokeWidth="6" strokeLinecap="round" />
+          </g>
+        );
+      }
+
+      case "jump_rope": {
+        const jump = Math.abs(Math.sin(phase * 1.5)) * 12;
+        const ropeY = 100 + Math.sin(phase * 3) * 60;
+        return (
+          <g>
+            <rect x="75" y="158" width="130" height="5" rx="2.5" fill={MAT} />
+            <path d={`M 106,${94 - jump} Q 140,${ropeY} 174,${94 - jump}`} fill="none" stroke={EQUIP} strokeWidth="2.5" />
+            <line x1="140" y1={102 - jump} x2="140" y2={154 - jump} stroke={MINT} strokeWidth="9" strokeLinecap="round" />
+            <line x1="140" y1={102 - jump} x2="140" y2={58 - jump} stroke={TEAL} strokeWidth="11" strokeLinecap="round" />
+            <circle cx="140" cy={42 - jump} r="11" fill={DARK} />
+            <line x1="128" y1={66 - jump} x2="106" y2={94 - jump} stroke={DARK} strokeWidth="6" strokeLinecap="round" />
+            <line x1="152" y1={66 - jump} x2="174" y2={94 - jump} stroke={DARK} strokeWidth="6" strokeLinecap="round" />
+          </g>
+        );
+      }
+
+      case "step_ups": {
+        const lift = lerp(0, 28, t);
+        return (
+          <g>
+            <rect x="134" y="130" width="54" height="28" rx="4" fill={EQUIP} />
+            <polyline points={`116,${102 - lift} 142,${114 - lift * 0.5} 152,${130}`} fill="none" stroke={MINT} strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
+            <line x1="116" y1={102 - lift} x2="106" y2={158 - lift} stroke="#94A3B8" strokeWidth="8" strokeLinecap="round" />
+            <line x1="116" y1={102 - lift} x2="122" y2={58 - lift} stroke={TEAL} strokeWidth="10" strokeLinecap="round" />
+            <circle cx="124" cy={42 - lift} r="11" fill={DARK} />
+          </g>
+        );
+      }
+
+      case "glute_bridges":
+      case "hip_thrusts": {
+        const isThrust = normalizedKey === "hip_thrusts";
+        const lift = lerp(0, 26, t);
+        const shoulderY = isThrust ? 112 : 148;
+        return (
+          <g>
+            <rect x="45" y="154" width="190" height="6" rx="3" fill={MAT} />
+            {isThrust && <rect x="176" y="114" width="42" height="40" rx="4" fill={EQUIP} />}
+            <polyline points={`82,150 104,122 136,${144 - lift}`} fill="none" stroke={MINT} strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" />
+            <line x1="136" y1={144 - lift} x2="186" y2={shoulderY} stroke={TEAL} strokeWidth="10" strokeLinecap="round" />
+            <circle cx="200" cy={shoulderY - 8} r="11" fill={DARK} />
+            {isThrust && <circle cx="136" cy={140 - lift} r="7" fill={DARK} />}
           </g>
         );
       }

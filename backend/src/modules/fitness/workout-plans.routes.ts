@@ -10,6 +10,7 @@ import { validateRequest } from "../../middleware/validateRequest";
 import { sendSuccess } from "../../utils/apiResponse";
 import { requireFeature } from "../saas/entitlements.service";
 import * as fitnessService from "./fitness.service";
+import { WORKOUT_LIBRARY_TEMPLATES } from "./workout-templates";
 import {
   assignWorkoutPlanSchema,
   createExerciseSchema,
@@ -48,6 +49,38 @@ router.get(
       const q = typeof req.query.q === "string" ? req.query.q : undefined;
       const exercises = await fitnessService.listExercises(req.auth!, { category, q });
       return sendSuccess(res, "Exercise library retrieved", exercises);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.get(
+  "/templates",
+  requireAnyPermission("workouts.view", "fitness.view"),
+  async (req, res, next) => {
+    try {
+      const goal = typeof req.query.goal === "string" ? req.query.goal.trim().toUpperCase() : undefined;
+      const level = typeof req.query.level === "string" ? req.query.level.trim().toUpperCase() : undefined;
+      const filtered = WORKOUT_LIBRARY_TEMPLATES.filter((t) => {
+        if (goal && t.goal !== goal) return false;
+        if (level && t.level !== level) return false;
+        return true;
+      });
+      return sendSuccess(res, "Workout templates retrieved", filtered);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.post(
+  "/seed-library",
+  requireAnyPermission("workouts.create", "fitness.manage"),
+  async (req, res, next) => {
+    try {
+      const result = await fitnessService.seedWorkoutLibraryForOrg(req.auth!.organizationId, req.auth!.userId);
+      return sendSuccess(res, "Workout library seeded idempotently", result);
     } catch (err) {
       next(err);
     }
