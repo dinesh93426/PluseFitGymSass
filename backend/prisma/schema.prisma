@@ -2873,6 +2873,9 @@ model Exercise {
   defaultRestSec     Int          @default(60)
   animationKey       String?
   animationUrl       String?
+  animationType      String       @default("LOTTIE")
+  animationStatus    String       @default("MISSING")
+  animationVersion   Int          @default(1)
   focusAreas         String[]     @default([])
   isActive           Boolean      @default(true)
   createdByUserId String?      @db.Uuid

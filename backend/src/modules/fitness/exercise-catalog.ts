@@ -725,6 +725,12 @@ const CATALOG_BY_NAME = new Map(
   EXERCISE_CATALOG.map((item) => [item.name.trim().toLowerCase(), item])
 );
 
+export function getExpectedLottieUrl(animationKey?: string | null): string | null {
+  if (!animationKey?.trim()) return null;
+  const slug = animationKey.trim().toLowerCase().replace(/_/g, "-");
+  return `/animations/exercises/${slug}.json`;
+}
+
 export function resolveCatalogExercise(name: string): CatalogExerciseSpec | null {
   const normalized = name.trim().toLowerCase();
   if (CATALOG_BY_NAME.has(normalized)) {

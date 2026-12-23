@@ -4,7 +4,7 @@ import { AuthenticatedContext } from "../../middleware/tenantContext";
 import { recordAuditLog } from "../../services/audit.service";
 import { AppError } from "../../utils/apiResponse";
 import { canViewSensitiveMemberData } from "../members/members.utils";
-import { EXERCISE_CATALOG, resolveCatalogExercise } from "./exercise-catalog";
+import { EXERCISE_CATALOG, getExpectedLottieUrl, resolveCatalogExercise } from "./exercise-catalog";
 import { WORKOUT_LIBRARY_TEMPLATES } from "./workout-templates";
 import {
   AssignDietPlanInput,
@@ -75,7 +75,10 @@ export async function createExercise(caller: AuthenticatedContext, input: Create
         defaultRestSec: input.defaultRestSec,
         defaultDurationSec: input.defaultDurationSec ?? catalog?.defaultDurationSec ?? null,
         animationKey: input.animationKey ?? catalog?.animationKey ?? null,
-        animationUrl: input.animationUrl ?? null,
+        animationUrl: input.animationUrl ?? getExpectedLottieUrl(input.animationKey ?? catalog?.animationKey) ?? null,
+        animationType: "LOTTIE",
+        animationStatus: input.animationUrl ? "READY" : "MISSING",
+        animationVersion: 1,
         focusAreas: input.focusAreas ?? catalog?.focusAreas ?? [],
         createdByUserId: caller.userId,
       },
@@ -107,6 +110,10 @@ export async function listExercises(caller: AuthenticatedContext, query: { categ
         defaultRestSec: item.defaultRestSec,
         defaultDurationSec: item.defaultDurationSec,
         animationKey: item.animationKey,
+        animationUrl: getExpectedLottieUrl(item.animationKey),
+        animationType: "LOTTIE",
+        animationStatus: "MISSING",
+        animationVersion: 1,
         focusAreas: item.focusAreas,
         createdByUserId: caller.userId,
       })),

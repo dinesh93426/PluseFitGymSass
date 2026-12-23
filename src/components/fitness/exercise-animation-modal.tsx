@@ -12,6 +12,7 @@ import {
   RotateCcw,
   X,
 } from "lucide-react";
+import { ExerciseAnimation } from "./ExerciseAnimation";
 
 export interface ExerciseModalItem {
   id?: string;
@@ -929,11 +930,19 @@ export function ExerciseDetailModal({
 
           {tab === "animation" && (
             <>
-              <ExerciseAnimationCanvas
+              <ExerciseAnimation
+                exerciseName={current.exerciseName}
                 animationKey={current.animationKey}
                 animationUrl={current.animationUrl}
-                exerciseName={current.exerciseName}
                 size="lg"
+                fallbackCanvas={
+                  <ExerciseAnimationCanvas
+                    animationKey={current.animationKey}
+                    animationUrl={current.animationUrl}
+                    exerciseName={current.exerciseName}
+                    size="lg"
+                  />
+                }
               />
 
               {/* Duration / Sets & Reps with +/- controls */}
