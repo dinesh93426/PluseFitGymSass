@@ -160,23 +160,9 @@ export function ExerciseAnimation({
     );
   }
 
-  // Missing Lottie JSON asset: show honest asset integration placeholder, with optional kinematics preview toggle
-  if (showKinematicsFallback && fallbackCanvas) {
-    return (
-      <div className="space-y-2">
-        {fallbackCanvas}
-        <div className="flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] text-amber-800">
-          <span>2D Kinematics preview (Lottie asset pending: {resolvedUrl || "unmapped"})</span>
-          <button
-            type="button"
-            onClick={() => setShowKinematicsFallback(false)}
-            className="font-semibold underline"
-          >
-            Show placeholder
-          </button>
-        </div>
-      </div>
-    );
+  // If Lottie JSON is not yet placed, immediately render the 2D anatomical character animation when available
+  if (fallbackCanvas) {
+    return <>{fallbackCanvas}</>;
   }
 
   return (

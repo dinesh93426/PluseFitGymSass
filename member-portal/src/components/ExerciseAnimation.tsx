@@ -160,22 +160,8 @@ export function ExerciseAnimation({
     );
   }
 
-  if (showKinematicsFallback && fallbackCanvas) {
-    return (
-      <div className="space-y-2">
-        {fallbackCanvas}
-        <div className="flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] text-amber-800">
-          <span>2D Kinematics preview (Lottie asset pending: {resolvedUrl || "unmapped"})</span>
-          <button
-            type="button"
-            onClick={() => setShowKinematicsFallback(false)}
-            className="font-semibold underline"
-          >
-            Show placeholder
-          </button>
-        </div>
-      </div>
-    );
+  if (fallbackCanvas) {
+    return <>{fallbackCanvas}</>;
   }
 
   return (

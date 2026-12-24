@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { ExerciseAnimation } from "./ExerciseAnimation";
+import { Realistic2DCharacterCanvas } from "./Realistic2DCharacterCanvas";
 
 export interface ExerciseModalItem {
   id?: string;
@@ -873,9 +874,8 @@ export function ExerciseDetailModal({
                 animationUrl={current.animationUrl}
                 size="lg"
                 fallbackCanvas={
-                  <ExerciseAnimationCanvas
+                  <Realistic2DCharacterCanvas
                     animationKey={current.animationKey}
-                    animationUrl={current.animationUrl}
                     exerciseName={current.exerciseName}
                     size="lg"
                   />
