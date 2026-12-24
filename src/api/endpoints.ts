@@ -185,6 +185,7 @@ export const API_ENDPOINTS = {
     WORKOUT_PLAN_BY_ID: (id: string) => `/workout-plans/${id}`,
     WORKOUT_PLAN_ASSIGN: (id: string) => `/workout-plans/${id}/assign`,
     DIET_PLANS: "/diet-plans",
+    DIET_PLAN_BY_ID: (id: string) => `/diet-plans/${id}`,
     DIET_PLAN_ASSIGN: (id: string) => `/diet-plans/${id}/assign`,
     ASSESSMENTS: "/fitness-assessments",
   },

@@ -156,31 +156,35 @@ export function WorkoutAssignmentsView() {
     },
   ];
 
-  const handleAssign = (e: React.FormEvent) => {
+  const handleAssign = async (e: React.FormEvent) => {
     e.preventDefault();
     const mem = scopedMembers.find((m) => m.id === memberId) ?? scopedMembers[0];
     const plan = workoutPlans.find((p) => p.id === planId) ?? workoutPlans[0];
     const tr = scopedTrainers.find((t) => t.id === trainerId) ?? scopedTrainers[0];
-    if (!mem || !plan || !tr) return;
+    if (!mem || !plan) return;
 
-    assignWorkoutToMember({
-      gymId: activeGymId,
-      memberId: mem.id,
-      memberName: mem.fullName,
-      workoutPlanId: plan.id,
-      workoutPlanName: plan.name,
-      trainerId: tr.id,
-      trainerName: tr.name,
-      startDate,
-      endDate,
-      frequencyPerWeek: frequency,
-      completionPct: 0,
-      status: "Active",
-      personalInstructions: notes,
-    });
-    toast.success(`Assigned "${plan.name}" to ${mem.fullName}`);
-    setNotes("");
-    setAssignOpen(false);
+    try {
+      await assignWorkoutToMember({
+        gymId: activeGymId,
+        memberId: mem.id,
+        memberName: mem.fullName,
+        workoutPlanId: plan.id,
+        workoutPlanName: plan.name,
+        trainerId: tr?.id ?? "",
+        trainerName: tr?.name ?? "Coach",
+        startDate,
+        endDate,
+        frequencyPerWeek: frequency,
+        completionPct: 0,
+        status: "Active",
+        personalInstructions: notes,
+      });
+      toast.success(`Assigned "${plan.name}" to ${mem.fullName}`);
+      setNotes("");
+      setAssignOpen(false);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to assign workout plan");
+    }
   };
 
   return (

@@ -877,6 +877,8 @@ export interface DietPlan {
   proteinGrams: number;
   carbsGrams: number;
   fatsGrams: number;
+  trainerNotes?: string;
+  disclaimer?: string;
   assignedMemberCount: number;
   meals: DietMealItem[];
 }

@@ -1924,3 +1924,76 @@ export async function recordMemberWorkoutProgress(
     },
   });
 }
+
+// -----------------------------------------------------------------------------
+// MEMBER PORTAL DIET PLANS
+// -----------------------------------------------------------------------------
+
+export async function getMemberDiets(auth: MemberPortalAuthContext) {
+  const assignments = await prisma.dietPlanAssignment.findMany({
+    where: {
+      organizationId: auth.organizationId,
+      memberId: auth.memberId,
+      status: "ACTIVE",
+    },
+    orderBy: [{ assignedAt: "desc" }],
+    include: {
+      trainer: { select: { id: true, fullName: true } },
+      dietPlan: {
+        include: {
+          trainer: { select: { id: true, fullName: true } },
+          meals: {
+            orderBy: { orderIndex: "asc" },
+            include: {
+              foodItems: true,
+            },
+          },
+        },
+      },
+    },
+  });
+
+  return {
+    assignments: assignments
+      .filter((a) => !a.dietPlan.deletedAt)
+      .map((a) => ({
+        id: a.id,
+        status: a.status,
+        assignedAt: a.assignedAt,
+        startDate: a.startDate,
+        endDate: a.endDate,
+        notes: a.notes,
+        trainerName: a.trainer?.fullName ?? a.dietPlan.trainer?.fullName ?? null,
+        dietPlan: {
+          id: a.dietPlan.id,
+          name: a.dietPlan.name,
+          description: a.dietPlan.description,
+          preference: a.dietPlan.preference,
+          goal: a.dietPlan.goal,
+          calories: a.dietPlan.calories,
+          proteinGrams: a.dietPlan.proteinGrams,
+          carbsGrams: a.dietPlan.carbsGrams,
+          fatsGrams: a.dietPlan.fatsGrams,
+          instructions: a.dietPlan.instructions,
+          disclaimer: a.dietPlan.disclaimer,
+          meals: a.dietPlan.meals.map((m) => ({
+            id: m.id,
+            mealName: m.mealName,
+            mealTiming: m.mealTiming,
+            orderIndex: m.orderIndex,
+            notes: m.notes,
+            foodItems: m.foodItems.map((fi) => ({
+              id: fi.id,
+              foodName: fi.foodName,
+              portionSize: fi.portionSize,
+              calories: fi.calories,
+              proteinGrams: Number(fi.proteinGrams),
+              carbsGrams: Number(fi.carbsGrams),
+              fatsGrams: Number(fi.fatsGrams),
+              notes: fi.notes,
+            })),
+          })),
+        },
+      })),
+  };
+}

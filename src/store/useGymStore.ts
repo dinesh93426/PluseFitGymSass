@@ -390,11 +390,11 @@ interface GymState {
   duplicateWorkoutPlan: (id: string) => Promise<WorkoutPlan | null>;
   assignWorkoutToMember: (assignment: Omit<WorkoutAssignment, "id">) => Promise<void>;
   updateWorkoutAssignment: (id: string, patch: Partial<WorkoutAssignment>) => void;
-  addDietPlan: (plan: Omit<DietPlan, "id" | "assignedMemberCount">) => void;
-  updateDietPlan: (id: string, patch: Partial<DietPlan>) => void;
-  deleteDietPlan: (id: string) => void;
-  duplicateDietPlan: (id: string) => void;
-  assignFitnessPlanToMember: (memberId: string, workoutPlanId?: string, dietPlanId?: string) => void;
+  addDietPlan: (plan: Omit<DietPlan, "id" | "assignedMemberCount">) => Promise<DietPlan>;
+  updateDietPlan: (id: string, patch: Partial<DietPlan>) => Promise<DietPlan>;
+  deleteDietPlan: (id: string) => Promise<void>;
+  duplicateDietPlan: (id: string) => Promise<DietPlan | null>;
+  assignFitnessPlanToMember: (memberId: string, workoutPlanId?: string, dietPlanId?: string) => Promise<void>;
   updateMeasurement: (memberId: string, measurementId: string, patch: Partial<BodyMeasurement>) => void;
   addFitnessAssessment: (assessment: Omit<FitnessAssessment, "id">) => void;
   updateFitnessAssessment: (id: string, patch: Partial<FitnessAssessment>) => void;
@@ -3207,39 +3207,121 @@ export const useGymStore = create<GymState>((set, get) => ({
       workoutAssignments: s.workoutAssignments.map((a) => (a.id === id ? { ...a, ...patch } : a)),
     })),
 
-  addDietPlan: (plan) =>
-    set((s) => ({
-      dietPlans: [{ ...plan, id: uid("dp"), assignedMemberCount: 0 }, ...s.dietPlans],
-    })),
+  addDietPlan: async (plan) => {
+    const mealsPayload = (plan.meals ?? []).map((m, idx) => ({
+      mealName: m.slot,
+      mealTiming: m.time || null,
+      orderIndex: idx,
+      notes: m.notes || null,
+      foodItems: [
+        {
+          foodName: m.foodName || m.items || m.slot,
+          portionSize: m.quantity || "1 serving",
+          calories: m.calories || 0,
+          proteinGrams: m.proteinGrams ?? 0,
+          carbsGrams: m.carbsGrams ?? 0,
+          fatsGrams: m.fatsGrams ?? 0,
+          notes: m.notes || null,
+        },
+      ],
+    }));
 
-  updateDietPlan: (id, patch) =>
+    const created = await fitnessService.createDietPlan({
+      name: plan.name,
+      description: plan.description || null,
+      preference: plan.preference,
+      goal: plan.goal,
+      calories: plan.calories,
+      proteinGrams: plan.proteinGrams,
+      carbsGrams: plan.carbsGrams,
+      fatsGrams: plan.fatsGrams,
+      instructions: plan.trainerNotes || null,
+      isTemplate: false,
+      meals: mealsPayload,
+    });
+    const orgId = useAuthStore.getState().organization?.id || plan.gymId;
+    const mapped = mapDietPlan(created, orgId);
     set((s) => ({
-      dietPlans: s.dietPlans.map((d) => (d.id === id ? { ...d, ...patch } : d)),
-    })),
+      dietPlans: [mapped, ...s.dietPlans],
+    }));
+    return mapped;
+  },
 
-  deleteDietPlan: (id) =>
+  updateDietPlan: async (id, patch) => {
+    const existing = get().dietPlans.find((d) => d.id === id);
+    const mealsPayload = patch.meals
+      ? patch.meals.map((m, idx) => ({
+          mealName: m.slot,
+          mealTiming: m.time || null,
+          orderIndex: idx,
+          notes: m.notes || null,
+          foodItems: [
+            {
+              foodName: m.foodName || m.items || m.slot,
+              portionSize: m.quantity || "1 serving",
+              calories: m.calories || 0,
+              proteinGrams: m.proteinGrams ?? 0,
+              carbsGrams: m.carbsGrams ?? 0,
+              fatsGrams: m.fatsGrams ?? 0,
+              notes: m.notes || null,
+            },
+          ],
+        }))
+      : undefined;
+
+    const updated = await fitnessService.updateDietPlan(id, {
+      ...(patch.name !== undefined ? { name: patch.name } : {}),
+      ...(patch.description !== undefined ? { description: patch.description || null } : {}),
+      ...(patch.preference !== undefined ? { preference: patch.preference } : {}),
+      ...(patch.goal !== undefined ? { goal: patch.goal } : {}),
+      ...(patch.calories !== undefined ? { calories: patch.calories } : {}),
+      ...(patch.proteinGrams !== undefined ? { proteinGrams: patch.proteinGrams } : {}),
+      ...(patch.carbsGrams !== undefined ? { carbsGrams: patch.carbsGrams } : {}),
+      ...(patch.fatsGrams !== undefined ? { fatsGrams: patch.fatsGrams } : {}),
+      ...(patch.trainerNotes !== undefined ? { instructions: patch.trainerNotes || null } : {}),
+      ...(mealsPayload ? { meals: mealsPayload } : {}),
+    });
+    const orgId = useAuthStore.getState().organization?.id || existing?.gymId || "";
+    const mapped = mapDietPlan(updated, orgId);
+    set((s) => ({
+      dietPlans: s.dietPlans.map((d) => (d.id === id ? mapped : d)),
+    }));
+    return mapped;
+  },
+
+  deleteDietPlan: async (id) => {
+    await fitnessService.deleteDietPlan(id);
     set((s) => ({
       dietPlans: s.dietPlans.filter((d) => d.id !== id),
-    })),
+    }));
+  },
 
-  duplicateDietPlan: (id) =>
-    set((s) => {
-      const target = s.dietPlans.find((d) => d.id === id);
-      if (!target) return s;
-      return {
-        dietPlans: [
-          {
-            ...target,
-            id: uid("dp"),
-            name: `${target.name} (Copy)`,
-            assignedMemberCount: 0,
-          },
-          ...s.dietPlans,
-        ],
-      };
-    }),
+  duplicateDietPlan: async (id) => {
+    const target = get().dietPlans.find((d) => d.id === id);
+    if (!target) return null;
+    return get().addDietPlan({
+      gymId: target.gymId,
+      name: `${target.name} (Copy)`,
+      description: target.description,
+      preference: target.preference,
+      goal: target.goal,
+      calories: target.calories,
+      proteinGrams: target.proteinGrams,
+      carbsGrams: target.carbsGrams,
+      fatsGrams: target.fatsGrams,
+      trainerNotes: target.trainerNotes,
+      disclaimer: target.disclaimer,
+      meals: target.meals,
+    });
+  },
 
-  assignFitnessPlanToMember: (memberId, workoutPlanId, dietPlanId) =>
+  assignFitnessPlanToMember: async (memberId, workoutPlanId, dietPlanId) => {
+    if (workoutPlanId) {
+      await fitnessService.assignWorkoutPlan(workoutPlanId, { memberId });
+    }
+    if (dietPlanId) {
+      await fitnessService.assignDietPlan(dietPlanId, { memberId });
+    }
     set((s) => ({
       members: s.members.map((m) =>
         m.id === memberId
@@ -3250,12 +3332,18 @@ export const useGymStore = create<GymState>((set, get) => ({
             }
           : m
       ),
+      workoutPlans: workoutPlanId
+        ? s.workoutPlans.map((w) =>
+            w.id === workoutPlanId ? { ...w, assignedMemberCount: w.assignedMemberCount + 1 } : w
+          )
+        : s.workoutPlans,
       dietPlans: dietPlanId
         ? s.dietPlans.map((d) =>
             d.id === dietPlanId ? { ...d, assignedMemberCount: d.assignedMemberCount + 1 } : d
           )
         : s.dietPlans,
-    })),
+    }));
+  },
 
   updateMeasurement: (memberId, measurementId, patch) =>
     set((s) => ({

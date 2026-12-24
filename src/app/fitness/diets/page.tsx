@@ -154,7 +154,7 @@ export default function DietPlansPage() {
     setMeals((prev) => prev.map((m, i) => (i === idx ? { ...m, ...patch } : m)));
   };
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
     const payload = {
@@ -172,14 +172,18 @@ export default function DietPlansPage() {
         items: m.foodName ? `${m.foodName}${m.quantity ? ` (${m.quantity})` : ""}` : m.items,
       })),
     };
-    if (editingPlan) {
-      updateDietPlan(editingPlan.id, payload);
-      toast.success(`Updated diet plan "${name}"`);
-    } else {
-      addDietPlan(payload);
-      toast.success(`Created Indian diet plan "${name}"`);
+    try {
+      if (editingPlan) {
+        await updateDietPlan(editingPlan.id, payload);
+        toast.success(`Saved changes to "${name}" in database`);
+      } else {
+        await addDietPlan(payload);
+        toast.success(`Saved diet plan "${name}" to database`);
+      }
+      setEditorOpen(false);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to save diet plan");
     }
-    setEditorOpen(false);
   };
 
   return (
@@ -471,11 +475,15 @@ export default function DietPlansPage() {
                 Cancel
               </Button>
               <Button
-                onClick={() => {
+                onClick={async () => {
                   if (!assignTarget || !selectedMemberId) return;
-                  assignFitnessPlanToMember(selectedMemberId, undefined, assignTarget.id);
-                  toast.success(`Assigned "${assignTarget.name}" to member`);
-                  setAssignTarget(null);
+                  try {
+                    await assignFitnessPlanToMember(selectedMemberId, undefined, assignTarget.id);
+                    toast.success(`Assigned "${assignTarget.name}" to member`);
+                    setAssignTarget(null);
+                  } catch (err) {
+                    toast.error(err instanceof Error ? err.message : "Failed to assign diet plan");
+                  }
                 }}
               >
                 Assign Plan
@@ -500,11 +508,14 @@ export default function DietPlansPage() {
             </Button>
             <Button
               variant="destructive"
-              onClick={() => {
-                if (deleteTarget) {
-                  deleteDietPlan(deleteTarget.id);
+              onClick={async () => {
+                if (!deleteTarget) return;
+                try {
+                  await deleteDietPlan(deleteTarget.id);
                   toast.success(`Deleted "${deleteTarget.name}"`);
                   setDeleteTarget(null);
+                } catch (err) {
+                  toast.error(err instanceof Error ? err.message : "Failed to delete diet plan");
                 }
               }}
             >

@@ -328,6 +328,10 @@ export const memberApi = {
     return memberRequest<MemberWorkoutsResponse>("/member-portal/workouts");
   },
 
+  getDiet() {
+    return memberRequest<MemberDietsResponse>("/member-portal/diet");
+  },
+
   recordWorkoutProgress(payload: {
     workoutPlanId: string;
     workoutDayId?: string;
@@ -427,5 +431,47 @@ export interface MemberWorkoutsResponse {
     durationMinutes: number | null;
     progressDate: string | null;
     loggedAt: string;
+  }>;
+}
+
+export interface MemberDietsResponse {
+  assignments: Array<{
+    id: string;
+    status: string;
+    assignedAt: string;
+    startDate: string;
+    endDate: string | null;
+    notes: string | null;
+    trainerName: string | null;
+    dietPlan: {
+      id: string;
+      name: string;
+      description: string | null;
+      preference: string;
+      goal: string;
+      calories: number;
+      proteinGrams: number;
+      carbsGrams: number;
+      fatsGrams: number;
+      instructions: string | null;
+      disclaimer: string;
+      meals: Array<{
+        id: string;
+        mealName: string;
+        mealTiming: string | null;
+        orderIndex: number;
+        notes: string | null;
+        foodItems: Array<{
+          id: string;
+          foodName: string;
+          portionSize: string;
+          calories: number;
+          proteinGrams: number;
+          carbsGrams: number;
+          fatsGrams: number;
+          notes: string | null;
+        }>;
+      }>;
+    };
   }>;
 }

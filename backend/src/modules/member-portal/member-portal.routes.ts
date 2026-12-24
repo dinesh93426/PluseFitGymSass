@@ -249,6 +249,15 @@ router.get("/workouts", authenticateMemberPortal, async (req, res, next) => {
   }
 });
 
+router.get("/diet", authenticateMemberPortal, async (req, res, next) => {
+  try {
+    const data = await mpService.getMemberDiets(req.memberAuth!);
+    return sendSuccess(res, "Member diet plan loaded", data);
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.post(
   "/workouts/progress",
   authenticateMemberPortal,

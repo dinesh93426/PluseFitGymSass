@@ -20,12 +20,14 @@ import {
   ShieldCheck,
   Sparkles,
   User,
+  Utensils,
 } from "lucide-react";
 import { VyqoraLogoMark } from "@/components/vyqora-logo";
 import { ExerciseDetailModal, ExerciseModalItem } from "@/components/exercise-animation-modal";
 import {
   MemberDashboardData,
   memberApi,
+  MemberDietsResponse,
   MemberWorkoutsResponse,
   WhatsAppPaymentRequestResult,
 } from "@/lib/api";
@@ -33,6 +35,7 @@ import {
 type NavKey =
   | "dashboard"
   | "workouts"
+  | "diet"
   | "profile"
   | "membership"
   | "payments"
@@ -42,6 +45,7 @@ type NavKey =
 const NAV_ITEMS: Array<{ key: NavKey; label: string; shortLabel: string; icon: React.ElementType }> = [
   { key: "dashboard", label: "Dashboard", shortLabel: "Home", icon: LayoutDashboard },
   { key: "workouts", label: "My Workouts", shortLabel: "Workouts", icon: Dumbbell },
+  { key: "diet", label: "My Diet", shortLabel: "Diet", icon: Utensils },
   { key: "membership", label: "My Membership", shortLabel: "Plan", icon: CreditCard },
   { key: "payments", label: "Payment History", shortLabel: "Payments", icon: IndianRupee },
   { key: "attendance", label: "Attendance", shortLabel: "Visits", icon: Calendar },
@@ -49,7 +53,7 @@ const NAV_ITEMS: Array<{ key: NavKey; label: string; shortLabel: string; icon: R
   { key: "profile", label: "My Profile", shortLabel: "Profile", icon: User },
 ];
 
-const MOBILE_BAR_KEYS: NavKey[] = ["dashboard", "workouts", "membership", "payments", "profile"];
+const MOBILE_BAR_KEYS: NavKey[] = ["dashboard", "workouts", "diet", "membership", "profile"];
 
 function formatINR(amount: number) {
   return `₹${Math.round(amount).toLocaleString("en-IN")}`;
@@ -101,6 +105,8 @@ export function MemberPortalDashboard({
   const [attendanceDays, setAttendanceDays] = useState<string[]>([]);
   const [workoutsData, setWorkoutsData] = useState<MemberWorkoutsResponse | null>(null);
   const [workoutsLoading, setWorkoutsLoading] = useState(true);
+  const [dietsData, setDietsData] = useState<MemberDietsResponse | null>(null);
+  const [dietsLoading, setDietsLoading] = useState(true);
   const [selectedDayNum, setSelectedDayNum] = useState<number | null>(null);
   const [savingWorkoutProgress, setSavingWorkoutProgress] = useState(false);
   const [workoutStartedAt, setWorkoutStartedAt] = useState<number | null>(null);
@@ -132,8 +138,21 @@ export function MemberPortalDashboard({
     }
   }
 
+  async function loadDiets() {
+    setDietsLoading(true);
+    try {
+      const res = await memberApi.getDiet();
+      setDietsData(res);
+    } catch {
+      setDietsData(null);
+    } finally {
+      setDietsLoading(false);
+    }
+  }
+
   useEffect(() => {
     void loadWorkouts();
+    void loadDiets();
   }, []);
 
   useEffect(() => {
@@ -152,7 +171,7 @@ export function MemberPortalDashboard({
   async function handleRefresh() {
     setRefreshing(true);
     try {
-      await Promise.all([onRefresh(), loadWorkouts()]);
+      await Promise.all([onRefresh(), loadWorkouts(), loadDiets()]);
     } finally {
       setRefreshing(false);
     }
@@ -782,6 +801,138 @@ export function MemberPortalDashboard({
                             </div>
                           ))}
                         </div>
+                      )}
+                    </>
+                  );
+                })()
+              )}
+            </div>
+          )}
+
+          {/* 2C. MY DIET */}
+          {activeNav === "diet" && (
+            <div className="space-y-4">
+              {dietsLoading ? (
+                <div className="rounded-2xl border border-[#E4EAE5] bg-white p-6 text-center text-sm text-[#84918D]">
+                  Loading your assigned diet plan...
+                </div>
+              ) : !dietsData || dietsData.assignments.length === 0 ? (
+                <div className="rounded-2xl border border-[#E4EAE5] bg-white p-6 text-center">
+                  <Utensils className="mx-auto h-8 w-8 text-[#075B55]" />
+                  <h2 className="mt-2 text-base font-bold text-[#202C2B]">No Diet Plan Assigned Yet</h2>
+                  <p className="mt-1 text-xs text-[#6B7A74]">
+                    Ask your gym trainer or owner to assign a nutrition plan to your profile.
+                  </p>
+                </div>
+              ) : (
+                (() => {
+                  const activeDiet = dietsData.assignments[0]!;
+                  const plan = activeDiet.dietPlan;
+                  return (
+                    <>
+                      <div className="rounded-2xl border border-[#E4EAE5] bg-white p-5 space-y-4">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#075B55]">
+                              {plan.preference} • {plan.goal}
+                            </p>
+                            <h2 className="text-lg font-extrabold text-[#202C2B]">{plan.name}</h2>
+                            {activeDiet.trainerName && (
+                              <p className="text-xs text-[#6B7A74]">Assigned by {activeDiet.trainerName}</p>
+                            )}
+                          </div>
+                          <StatusPill label={activeDiet.status} tone="success" />
+                        </div>
+
+                        {plan.description && (
+                          <p className="text-xs text-[#51605A]">{plan.description}</p>
+                        )}
+
+                        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                          <div className="rounded-xl border border-[#E4EAE5] bg-[#F8FAF7] p-3 text-center">
+                            <p className="text-[10px] font-bold uppercase text-[#6B7A74]">Daily Calories</p>
+                            <p className="mt-1 text-base font-extrabold text-[#075B55]">{plan.calories} kcal</p>
+                          </div>
+                          <div className="rounded-xl border border-[#E4EAE5] bg-[#F8FAF7] p-3 text-center">
+                            <p className="text-[10px] font-bold uppercase text-[#6B7A74]">Protein</p>
+                            <p className="mt-1 text-base font-extrabold text-[#202C2B]">{plan.proteinGrams}g</p>
+                          </div>
+                          <div className="rounded-xl border border-[#E4EAE5] bg-[#F8FAF7] p-3 text-center">
+                            <p className="text-[10px] font-bold uppercase text-[#6B7A74]">Carbs</p>
+                            <p className="mt-1 text-base font-extrabold text-[#202C2B]">{plan.carbsGrams}g</p>
+                          </div>
+                          <div className="rounded-xl border border-[#E4EAE5] bg-[#F8FAF7] p-3 text-center">
+                            <p className="text-[10px] font-bold uppercase text-[#6B7A74]">Fats</p>
+                            <p className="mt-1 text-base font-extrabold text-[#202C2B]">{plan.fatsGrams}g</p>
+                          </div>
+                        </div>
+
+                        {(activeDiet.notes || plan.instructions) && (
+                          <div className="rounded-xl border border-[#CBE0D6] bg-[#EEF6F2] p-3 text-xs text-[#075B55]">
+                            <p className="font-bold">Trainer Notes</p>
+                            <p className="mt-0.5">{activeDiet.notes || plan.instructions}</p>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="space-y-3 rounded-2xl border border-[#E4EAE5] bg-white p-5">
+                        <h3 className="text-sm font-bold text-[#202C2B]">Daily Meal Schedule</h3>
+                        {plan.meals.length === 0 ? (
+                          <p className="text-xs text-[#84918D]">No meal slots configured yet.</p>
+                        ) : (
+                          <div className="space-y-2.5">
+                            {plan.meals.map((meal) => {
+                              const mealCalories = meal.foodItems.reduce((sum, fi) => sum + fi.calories, 0);
+                              return (
+                                <div
+                                  key={meal.id}
+                                  className="rounded-xl border border-[#E4EAE5] bg-[#FAFBF7] p-3.5 space-y-2"
+                                >
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div>
+                                      <p className="text-sm font-bold text-[#202C2B]">{meal.mealName}</p>
+                                      {meal.mealTiming && (
+                                        <p className="text-[11px] text-[#6B7A74]">{meal.mealTiming}</p>
+                                      )}
+                                    </div>
+                                    {mealCalories > 0 && (
+                                      <span className="rounded-full bg-[#E8F3EF] px-2.5 py-0.5 text-[11px] font-bold text-[#075B55]">
+                                        ~{mealCalories} kcal
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  {meal.foodItems.length > 0 && (
+                                    <div className="space-y-1">
+                                      {meal.foodItems.map((fi) => (
+                                        <div
+                                          key={fi.id}
+                                          className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#202C2B]"
+                                        >
+                                          <span>
+                                            {fi.foodName}{" "}
+                                            <span className="text-[#6B7A74]">({fi.portionSize})</span>
+                                          </span>
+                                          <span className="text-[11px] text-[#6B7A74]">
+                                            P {fi.proteinGrams}g • C {fi.carbsGrams}g • F {fi.fatsGrams}g
+                                          </span>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
+
+                                  {meal.notes && (
+                                    <p className="text-[11px] text-[#6B7A74]">{meal.notes}</p>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+
+                      {plan.disclaimer && (
+                        <p className="px-1 text-[11px] text-[#84918D]">{plan.disclaimer}</p>
                       )}
                     </>
                   );

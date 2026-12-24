@@ -689,30 +689,46 @@ export function mapWorkoutPlan(w: AnyRec, orgId: string): WorkoutPlan {
 }
 
 export function mapDietPlan(d: AnyRec, orgId: string): DietPlan {
+  const meals = Array.isArray(d.meals)
+    ? (d.meals as AnyRec[]).map((m) => {
+        const items = Array.isArray(m.foodItems) ? (m.foodItems as AnyRec[]) : [];
+        const first = items[0];
+        return {
+          slot: (str(m.mealName || "Breakfast") as DietPlan["meals"][number]["slot"]),
+          time: str(m.mealTiming || m.mealTime || "08:00 AM"),
+          foodName: first ? str(first.foodName || first.name || "") : str(m.mealName || ""),
+          quantity: first ? str(first.portionSize || first.quantity || "1 serving") : "1 serving",
+          items:
+            items.length > 0
+              ? items.map((fi) => `${str(fi.foodName || fi.name)} (${str(fi.portionSize || fi.quantity || "1")})`).join(", ")
+              : str(m.mealName || "Meal"),
+          calories:
+            items.length > 0
+              ? items.reduce((s, fi) => s + num(fi.calories), 0)
+              : 400,
+          proteinGrams: items.reduce((s, fi) => s + num(fi.proteinGrams), 0),
+          carbsGrams: items.reduce((s, fi) => s + num(fi.carbsGrams), 0),
+          fatsGrams: items.reduce((s, fi) => s + num(fi.fatsGrams), 0),
+          notes: str(m.notes || first?.notes || ""),
+        };
+      })
+    : [];
+
   return {
     id: str(d.id),
     gymId: str(d.organizationId || orgId),
     name: str(d.name),
     description: str(d.description || ""),
-    preference: "Non-Vegetarian",
-    goal: "Muscle Gain",
-    calories: num(d.dailyCalories, 2200),
+    preference: (str(d.preference || "Vegetarian") as DietPlan["preference"]),
+    goal: (str(d.goal || "General Fitness") as DietPlan["goal"]),
+    calories: num(d.calories ?? d.dailyCalories, 2200),
     proteinGrams: num(d.proteinGrams, 150),
     carbsGrams: num(d.carbsGrams, 220),
     fatsGrams: num(d.fatsGrams, 70),
+    trainerNotes: str(d.instructions || ""),
+    disclaimer: str(d.disclaimer || ""),
     assignedMemberCount: num((d._count as AnyRec | undefined)?.assignments, 0),
-    meals: Array.isArray(d.meals)
-      ? (d.meals as AnyRec[]).map((m) => ({
-          slot: "Breakfast",
-          time: str(m.mealTime || "08:00 AM"),
-          items: Array.isArray(m.foodItems)
-            ? (m.foodItems as AnyRec[]).map((fi) => `${str(fi.name)} (${str(fi.quantity || "1")})`).join(", ")
-            : str(m.title || "Meal"),
-          calories: Array.isArray(m.foodItems)
-            ? (m.foodItems as AnyRec[]).reduce((s, fi) => s + num(fi.calories), 0)
-            : 400,
-        }))
-      : [],
+    meals,
   };
 }
 

@@ -980,6 +980,28 @@ export async function updateDietPlan(
   });
 }
 
+export async function deleteDietPlan(
+  caller: AuthenticatedContext,
+  planId: string,
+  ipAddress?: string
+) {
+  const existing = await getDietPlanById(caller, planId);
+  await prisma.dietPlan.update({
+    where: { id: existing.id },
+    data: { deletedAt: new Date() },
+  });
+  await recordAuditLog({
+    organizationId: caller.organizationId,
+    actorUserId: caller.userId,
+    action: "DIET_PLAN_DELETED",
+    targetType: "DietPlan",
+    targetId: existing.id,
+    metadata: { name: existing.name },
+    ipAddress,
+  });
+  return { id: existing.id, deleted: true };
+}
+
 export async function assignDietPlanToMember(
   caller: AuthenticatedContext,
   planId: string,
