@@ -122,6 +122,20 @@ router.get(
 );
 
 router.get(
+  "/assignments",
+  requireAnyPermission("workouts.view", "fitness.view"),
+  async (req, res, next) => {
+    try {
+      const branchId = typeof req.query.branchId === "string" ? req.query.branchId : undefined;
+      const items = await fitnessService.listWorkoutAssignments(req.auth!, branchId);
+      return sendSuccess(res, "Workout assignments retrieved", items);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.get(
   "/:id",
   requireAnyPermission("workouts.view", "fitness.view"),
   validateRequest({ params: idParamSchema }),

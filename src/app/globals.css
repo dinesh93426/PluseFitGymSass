@@ -362,6 +362,10 @@ body {
   color: #f5f7fa;
 }
 
+.app-shell .app-data-table tbody td [class*="202C2B"] {
+  color: #f5f7fa !important;
+}
+
 .app-shell .app-data-table tbody td:first-child {
   border-radius: 16px 0 0 16px;
 }

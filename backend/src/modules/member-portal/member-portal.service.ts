@@ -69,6 +69,10 @@ function getEffectiveWhatsAppNumber(org: {
     const validated = validateWhatsAppNumber(org.whatsappConnection.displayPhoneNumber);
     if (validated) return validated;
   }
+  if (org.phone) {
+    const validated = validateWhatsAppNumber(org.phone);
+    if (validated) return validated;
+  }
   return null;
 }
 

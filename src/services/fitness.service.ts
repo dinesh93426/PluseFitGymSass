@@ -34,6 +34,11 @@ export const fitnessService = {
     return Array.isArray(res.data) ? res.data : res.data.items ?? [];
   },
 
+  async listWorkoutAssignments() {
+    const res = await apiClient.get<Array<Record<string, unknown>>>(API_ENDPOINTS.FITNESS.WORKOUT_ASSIGNMENTS);
+    return Array.isArray(res.data) ? res.data : [];
+  },
+
   async createWorkoutPlan(payload: Record<string, unknown>) {
     const res = await apiClient.post<Record<string, unknown>>(API_ENDPOINTS.FITNESS.WORKOUT_PLANS, payload);
     return res.data;

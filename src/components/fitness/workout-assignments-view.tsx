@@ -71,7 +71,7 @@ export function WorkoutAssignmentsView() {
       sortable: true,
       sortValue: (a) => a.memberName,
       render: (a) => (
-        <Link href={`/members/${a.memberId}`} className="font-medium text-[#202C2B] hover:text-[#075B55]">
+        <Link href={`/members/${a.memberId}`} className="font-medium text-white hover:text-[#A8D5C8]">
           {a.memberName}
         </Link>
       ),
@@ -81,15 +81,15 @@ export function WorkoutAssignmentsView() {
       header: "Assigned Plan",
       render: (a) => (
         <div>
-          <p className="text-xs font-medium text-[#202C2B]">{a.workoutPlanName}</p>
-          <p className="text-[11px] text-[#84918D]">{a.frequencyPerWeek} days / week</p>
+          <p className="text-xs font-medium text-white">{a.workoutPlanName}</p>
+          <p className="text-[11px] text-white/65">{a.frequencyPerWeek} days / week</p>
         </div>
       ),
     },
     {
       key: "trainer",
       header: "Assigned Trainer",
-      render: (a) => <span className="text-xs text-[#202C2B]">{a.trainerName}</span>,
+      render: (a) => <span className="text-xs text-white/90">{a.trainerName}</span>,
     },
     {
       key: "dates",

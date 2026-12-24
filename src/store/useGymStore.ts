@@ -676,6 +676,7 @@ export const useGymStore = create<GymState>((set, get) => ({
         trainersRes,
         exercisesRes,
         workoutRes,
+        workoutAssignRes,
         dietRes,
         assessRes,
         classesRes,
@@ -697,6 +698,9 @@ export const useGymStore = create<GymState>((set, get) => ({
           : Promise.resolve(null),
         auth.hasPermission("fitness.view")
           ? fitnessService.listWorkoutPlans({ limit: 50 })
+          : Promise.resolve(null),
+        auth.hasPermission("fitness.view")
+          ? fitnessService.listWorkoutAssignments()
           : Promise.resolve(null),
         auth.hasPermission("fitness.view")
           ? fitnessService.listDietPlans({ limit: 50 })
@@ -795,6 +799,31 @@ export const useGymStore = create<GymState>((set, get) => ({
       }
       if (workoutRes.status === "fulfilled" && workoutRes.value) {
         patch.workoutPlans = workoutRes.value.map((w) => mapWorkoutPlan(w, orgId));
+      }
+      if (workoutAssignRes.status === "fulfilled" && workoutAssignRes.value) {
+        patch.workoutAssignments = workoutAssignRes.value.map((a) => ({
+          id: String(a.id || ""),
+          gymId: String(a.organizationId || orgId),
+          memberId: String(a.memberId || ""),
+          memberName: String((a.member as Record<string, unknown> | undefined)?.fullName || "Member"),
+          workoutPlanId: String(a.workoutPlanId || ""),
+          workoutPlanName: String((a.workoutPlan as Record<string, unknown> | undefined)?.name || "Workout Plan"),
+          trainerId: String(a.trainerId || ""),
+          trainerName: String((a.trainer as Record<string, unknown> | undefined)?.fullName || "Coach"),
+          startDate: String(a.startDate || "").slice(0, 10),
+          endDate: String(a.endDate || "").slice(0, 10),
+          frequencyPerWeek: Number((a.workoutPlan as Record<string, unknown> | undefined)?.daysPerWeek || 4),
+          completionPct: Number(a.completionPct || 0),
+          status:
+            String(a.status || "ACTIVE").toUpperCase() === "COMPLETED"
+              ? "Completed"
+              : String(a.status || "ACTIVE").toUpperCase() === "PAUSED"
+                ? "Paused"
+                : String(a.status || "ACTIVE").toUpperCase() === "REPLACED"
+                  ? "Completed"
+                  : "Active",
+          personalInstructions: String(a.notes || ""),
+        }));
       }
       if (dietRes.status === "fulfilled" && dietRes.value) {
         patch.dietPlans = dietRes.value.map((d) => mapDietPlan(d, orgId));

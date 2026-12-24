@@ -182,6 +182,7 @@ export const API_ENDPOINTS = {
     DASHBOARD: "/fitness/dashboard",
     EXERCISES: "/workout-plans/exercises",
     WORKOUT_PLANS: "/workout-plans",
+    WORKOUT_ASSIGNMENTS: "/workout-plans/assignments",
     WORKOUT_PLAN_BY_ID: (id: string) => `/workout-plans/${id}`,
     WORKOUT_PLAN_ASSIGN: (id: string) => `/workout-plans/${id}/assign`,
     DIET_PLANS: "/diet-plans",

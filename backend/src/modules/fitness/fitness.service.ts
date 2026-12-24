@@ -611,6 +611,23 @@ export async function updateWorkoutPlan(
   return savedPlan;
 }
 
+export async function listWorkoutAssignments(caller: AuthenticatedContext, branchId?: string) {
+  return prisma.workoutPlanAssignment.findMany({
+    where: {
+      organizationId: caller.organizationId,
+      ...(branchId ? { branchId } : {}),
+      ...(!caller.allBranchesAccess && !branchId ? { branchId: { in: caller.branchIds } } : {}),
+    },
+    orderBy: { assignedAt: "desc" },
+    take: 100,
+    include: {
+      workoutPlan: { select: { id: true, name: true, daysPerWeek: true } },
+      member: { select: { id: true, fullName: true, memberCode: true } },
+      trainer: { select: { id: true, fullName: true } },
+    },
+  });
+}
+
 export async function assignWorkoutPlanToMember(
   caller: AuthenticatedContext,
   planId: string,
