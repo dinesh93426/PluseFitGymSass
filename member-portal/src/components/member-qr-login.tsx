@@ -4,11 +4,14 @@ import React, { useEffect, useState } from "react";
 import {
   ArrowRight,
   Building2,
+  CalendarCheck,
+  CheckCircle2,
+  Dumbbell,
   MapPin,
   Phone,
   QrCode,
-  ShieldAlert,
   Sparkles,
+  Utensils,
 } from "lucide-react";
 import { BranchQrPublicInfo, memberApi } from "@/lib/api";
 import { VyqoraLogoMark, VyqoraWordmark } from "@/components/vyqora-logo";
@@ -105,56 +108,66 @@ export function MemberQrLogin({
           </span>
         </div>
 
-        <div className="overflow-hidden rounded-2xl border border-[#E4EAE5] bg-white shadow-[0_12px_32px_rgba(7,91,85,0.06)]">
-          <div className="h-1.5 w-full bg-gradient-to-r from-[#075B55] via-[#0B7168] to-[#A8D5C8]" />
-
-          <div className="p-6">
-            {loadingQr ? (
-              <div className="space-y-3 py-8 text-center">
-                <div className="mx-auto h-10 w-10 animate-spin rounded-full border-2 border-[#E4EAE5] border-t-[#075B55]" />
-                <p className="text-sm font-medium text-[#84918D]">Verifying branch QR code...</p>
+        <div className="overflow-hidden rounded-3xl border border-[#DCE5DF] bg-white shadow-[0_20px_50px_rgba(7,91,85,0.10)]">
+          {loadingQr ? (
+            <div className="space-y-3 px-6 py-12 text-center">
+              <div className="mx-auto h-10 w-10 animate-spin rounded-full border-2 border-[#E4EAE5] border-t-[#075B55]" />
+              <p className="text-sm font-medium text-[#84918D]">Verifying branch QR code...</p>
+            </div>
+          ) : !qrToken || qrError ? (
+            <div className="space-y-4 px-6 py-10 text-center">
+              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-[#E8F3EF] text-[#075B55] shadow-inner">
+                <QrCode className="h-8 w-8" />
               </div>
-            ) : !qrToken || qrError ? (
-              <div className="space-y-4 py-6 text-center">
-                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#E8F3EF] text-[#075B55]">
-                  <QrCode className="h-7 w-7" />
-                </div>
-                <div className="space-y-1.5">
-                  <h1 className="text-lg font-bold text-[#202C2B]">
-                    {qrError ? "Invalid or Expired Branch QR" : "Scan Your Gym Branch QR"}
-                  </h1>
-                  <p className="text-xs leading-relaxed text-[#84918D]">
-                    {qrError ||
-                      "Please scan the unique QR code displayed at your gym branch reception to view your membership, attendance, and pending payments."}
-                  </p>
-                </div>
+              <div className="space-y-1.5">
+                <h1 className="text-lg font-bold text-[#202C2B]">
+                  {qrError ? "Invalid or Expired Branch QR" : "Scan Your Gym Branch QR"}
+                </h1>
+                <p className="text-xs leading-relaxed text-[#84918D]">
+                  {qrError ||
+                    "Please scan the unique QR code displayed at your gym branch reception to view your membership, workouts, diet plan, and payments."}
+                </p>
               </div>
-            ) : (
-              <div className="space-y-5">
-                {/* Verified Gym & Branch Banner */}
-                <div className="rounded-xl border border-[#A8D5C8] bg-[#E8F3EF] p-3.5 text-xs text-[#075B55]">
-                  <p className="flex items-center gap-1.5 font-bold">
-                    <Building2 className="h-4 w-4 shrink-0" />
-                    {branchInfo?.gymName}
-                  </p>
-                  <p className="mt-1 flex items-center gap-1.5 text-[#0B7168]">
-                    <MapPin className="h-3.5 w-3.5 shrink-0" />
-                    {branchInfo?.branchName} ({branchInfo?.branchCode}) · {branchInfo?.city}
-                  </p>
-                </div>
-
-                <div>
-                  <h1 className="text-xl font-bold tracking-tight text-[#202C2B]">Member Sign In</h1>
-                  <p className="mt-1 text-xs text-[#84918D]">
-                    Enter your registered mobile number for <strong>{branchInfo?.branchName}</strong>.
-                  </p>
-                </div>
-
-                <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] text-amber-900">
-                  <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
-                  <span>
-                    Quick mobile-number lookup (low-security read access). Only members registered at this branch can sign in.
+            </div>
+          ) : (
+            <>
+              {/* Hero Branch Header */}
+              <div className="bg-gradient-to-br from-[#075B55] via-[#0B7168] to-[#0E8378] px-6 py-5 text-white">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-semibold backdrop-blur-xs">
+                    <CheckCircle2 className="h-3.5 w-3.5 text-[#A8D5C8]" />
+                    Verified Branch Access
                   </span>
+                  <span className="text-[11px] font-medium text-[#A8D5C8]">
+                    {branchInfo?.branchCode}
+                  </span>
+                </div>
+                <div className="mt-3 flex items-start gap-2.5">
+                  <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15">
+                    <Building2 className="h-4.5 w-4.5 text-white" />
+                  </div>
+                  <div className="min-w-0">
+                    <h2 className="truncate text-base font-extrabold tracking-tight">
+                      {branchInfo?.gymName}
+                    </h2>
+                    <p className="mt-0.5 flex items-center gap-1 text-xs text-white/85">
+                      <MapPin className="h-3.5 w-3.5 shrink-0 text-[#A8D5C8]" />
+                      <span className="truncate">
+                        {branchInfo?.branchName} · {branchInfo?.city}
+                      </span>
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-5 p-6">
+                <div>
+                  <h1 className="text-xl font-extrabold tracking-tight text-[#202C2B]">
+                    Member Sign In
+                  </h1>
+                  <p className="mt-1 text-xs text-[#6B7A74]">
+                    Enter your registered mobile number to access your personalized dashboard.
+                  </p>
                 </div>
 
                 {errorMsg && (
@@ -168,20 +181,23 @@ export function MemberQrLogin({
                     <label htmlFor="memberPhone" className="block text-xs font-semibold text-[#202C2B]">
                       Registered Mobile Number
                     </label>
-                    <div className="relative">
-                      <Phone className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-[#84918D]" />
+                    <div className="flex items-center overflow-hidden rounded-xl border border-[#D9E3DD] bg-[#FAFBF8] transition focus-within:border-[#075B55] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#075B55]/15">
+                      <div className="flex h-12 items-center gap-1.5 border-r border-[#E4EAE5] bg-[#F1F5F0] px-3 text-xs font-bold text-[#075B55]">
+                        <Phone className="h-3.5 w-3.5" />
+                        <span>+91</span>
+                      </div>
                       <input
                         id="memberPhone"
                         type="tel"
                         inputMode="tel"
-                        placeholder="e.g. 9876543210"
+                        placeholder="Enter 10-digit mobile number"
                         value={phone}
                         onChange={(e) => {
                           setPhone(e.target.value);
                           setRequiresSelection(false);
                           setErrorMsg(null);
                         }}
-                        className="h-11 w-full rounded-xl border border-[#E4EAE5] bg-white pl-10 pr-3.5 text-sm text-[#202C2B] outline-none transition focus:border-[#075B55] focus:ring-2 focus:ring-[#075B55]/15"
+                        className="h-12 w-full bg-transparent px-3.5 text-sm font-medium text-[#202C2B] outline-none placeholder:text-[#98A6A0]"
                         required
                       />
                     </div>
@@ -217,15 +233,31 @@ export function MemberQrLogin({
                   <button
                     type="submit"
                     disabled={busy || (requiresSelection && !memberCode)}
-                    className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#075B55] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-[#0B7168] disabled:opacity-50"
+                    className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#075B55] to-[#0B7168] px-4 text-sm font-bold text-white shadow-[0_8px_20px_rgba(7,91,85,0.22)] transition hover:brightness-105 disabled:opacity-50"
                   >
-                    {busy ? "Checking..." : "View My Membership"}
+                    {busy ? "Signing in..." : "Continue to My Portal"}
                     <ArrowRight className="h-4 w-4" />
                   </button>
                 </form>
+
+                {/* Feature Preview Strip */}
+                <div className="grid grid-cols-3 gap-2 border-t border-[#EEF2EA] pt-4 text-center">
+                  <div className="rounded-xl bg-[#F8FAF7] px-2 py-2.5">
+                    <Dumbbell className="mx-auto h-4 w-4 text-[#075B55]" />
+                    <p className="mt-1 text-[10px] font-semibold text-[#51605A]">Workouts</p>
+                  </div>
+                  <div className="rounded-xl bg-[#F8FAF7] px-2 py-2.5">
+                    <Utensils className="mx-auto h-4 w-4 text-[#075B55]" />
+                    <p className="mt-1 text-[10px] font-semibold text-[#51605A]">Diet Plan</p>
+                  </div>
+                  <div className="rounded-xl bg-[#F8FAF7] px-2 py-2.5">
+                    <CalendarCheck className="mx-auto h-4 w-4 text-[#075B55]" />
+                    <p className="mt-1 text-[10px] font-semibold text-[#51605A]">Visits &amp; Pay</p>
+                  </div>
+                </div>
               </div>
-            )}
-          </div>
+            </>
+          )}
         </div>
       </div>
     </div>

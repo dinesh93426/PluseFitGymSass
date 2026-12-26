@@ -282,20 +282,20 @@ export function MemberPortalDashboard({
           : "warning";
 
   return (
-    <div className="flex min-h-screen bg-[#F4F5E9] text-[#202C2B]">
-      {/* Desktop SaaS Sidebar */}
-      <aside className="hidden lg:flex lg:w-[252px] lg:shrink-0 lg:flex-col bg-[#064943] text-white">
+    <div className="flex min-h-screen text-[#182321]">
+      {/* Desktop Athletic Club Sidebar */}
+      <aside className="hidden lg:flex lg:w-[264px] lg:shrink-0 lg:flex-col bg-gradient-to-b from-[#06453F] via-[#053A35] to-[#042B27] text-white shadow-xl">
         <div className="flex h-16 items-center gap-3 border-b border-white/10 px-5">
           <VyqoraLogoMark className="h-9 w-9 shrink-0 shadow-sm" />
           <div className="min-w-0">
-            <p className="truncate text-sm font-bold leading-tight">{data.profile.gymName}</p>
-            <p className="truncate text-[11px] text-[#A8D5C8]">{data.profile.branchName}</p>
+            <p className="truncate text-sm font-extrabold tracking-tight">{data.profile.gymName}</p>
+            <p className="truncate text-[11px] font-medium text-[#A8D5C8]">{data.profile.branchName}</p>
           </div>
         </div>
 
         <nav className="flex-1 space-y-1 px-3 py-5">
-          <p className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#A8D5C8]/75">
-            Member Portal
+          <p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-[0.18em] text-[#A8D5C8]/70">
+            Member Pass
           </p>
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
@@ -305,13 +305,13 @@ export function MemberPortalDashboard({
                 key={item.key}
                 type="button"
                 onClick={() => setActiveNav(item.key)}
-                className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition ${
+                className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-sm font-semibold transition-all ${
                   active
-                    ? "bg-white/15 text-white shadow-sm"
-                    : "text-white/75 hover:bg-white/10 hover:text-white"
+                    ? "border border-[#A8D5C8]/25 bg-white/15 text-white shadow-sm"
+                    : "text-white/70 hover:bg-white/10 hover:text-white"
                 }`}
               >
-                <Icon className={`h-4 w-4 ${active ? "text-[#A8D5C8]" : "text-white/70"}`} />
+                <Icon className={`h-4 w-4 ${active ? "text-[#A8D5C8]" : "text-white/60"}`} />
                 <span>{item.label}</span>
               </button>
             );
@@ -319,33 +319,48 @@ export function MemberPortalDashboard({
         </nav>
 
         <div className="border-t border-white/10 p-4 space-y-3">
-          <div className="rounded-xl bg-white/10 p-3">
-            <p className="truncate text-xs font-semibold">{data.profile.fullName}</p>
-            <p className="mt-0.5 font-mono text-[11px] text-[#A8D5C8]">{data.profile.memberCode}</p>
+          <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/10 p-3 backdrop-blur-xs">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#A8D5C8] text-xs font-extrabold text-[#042B27]">
+              {data.profile.fullName
+                .split(" ")
+                .map((p) => p[0])
+                .join("")
+                .slice(0, 2)
+                .toUpperCase()}
+            </div>
+            <div className="min-w-0">
+              <p className="truncate text-xs font-bold text-white">{data.profile.fullName}</p>
+              <p className="mt-0.5 font-mono text-[10px] text-[#A8D5C8]">{data.profile.memberCode}</p>
+            </div>
           </div>
           <button
             type="button"
             onClick={() => void onLogout()}
-            className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-white/80 hover:bg-white/10 hover:text-white"
+            className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-white/75 transition hover:bg-white/10 hover:text-white"
           >
             <LogOut className="h-4 w-4" />
-            Logout
+            Sign Out
           </button>
         </div>
       </aside>
 
       {/* Main Content Column */}
-      <div className="flex min-w-0 flex-1 flex-col pb-20 lg:pb-6">
+      <div className="flex min-w-0 flex-1 flex-col pb-24 lg:pb-8">
         {/* Top Bar */}
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-[#E4EAE5] bg-white/95 px-4 backdrop-blur lg:px-8">
+        <header className="sticky top-0 z-20 flex h-15 items-center justify-between border-b border-[#E2E9E4]/80 bg-white/85 px-4 backdrop-blur-md lg:px-8">
           <div className="flex items-center gap-2.5">
             <VyqoraLogoMark className="h-8 w-8 shrink-0 lg:hidden" />
             <div>
-              <p className="text-xs font-bold text-[#202C2B] lg:hidden">{data.profile.gymName}</p>
-              <p className="text-[11px] text-[#84918D] lg:hidden">{data.profile.branchName}</p>
-              <p className="hidden text-sm font-semibold text-[#202C2B] lg:block">
-                {NAV_ITEMS.find((i) => i.key === activeNav)?.label}
-              </p>
+              <p className="text-xs font-extrabold tracking-tight text-[#182321] lg:hidden">{data.profile.gymName}</p>
+              <p className="text-[11px] font-medium text-[#6C7B75] lg:hidden">{data.profile.branchName}</p>
+              <div className="hidden items-center gap-2 lg:flex">
+                <span className="text-sm font-extrabold tracking-tight text-[#182321]">
+                  {NAV_ITEMS.find((i) => i.key === activeNav)?.label}
+                </span>
+                <span className="rounded-full bg-[#E8F3EF] px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#075B55]">
+                  {data.profile.memberCode}
+                </span>
+              </div>
             </div>
           </div>
 
@@ -354,15 +369,15 @@ export function MemberPortalDashboard({
               type="button"
               onClick={() => void handleRefresh()}
               disabled={refreshing}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#E4EAE5] bg-white px-3 text-xs font-semibold text-[#202C2B] hover:bg-[#EEF2EA]"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#DCE5DF] bg-white px-3 text-xs font-semibold text-[#182321] shadow-2xs transition hover:bg-[#F2F6F3]"
             >
               <RefreshCw className={`h-3.5 w-3.5 text-[#075B55] ${refreshing ? "animate-spin" : ""}`} />
-              <span className="hidden sm:inline">Refresh</span>
+              <span className="hidden sm:inline">Sync</span>
             </button>
             <button
               type="button"
               onClick={() => void onLogout()}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#E4EAE5] bg-white px-3 text-xs font-semibold text-[#202C2B] hover:bg-red-50 hover:text-red-700 lg:hidden"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#DCE5DF] bg-white px-3 text-xs font-semibold text-[#182321] shadow-2xs transition hover:bg-red-50 hover:text-red-700 lg:hidden"
             >
               <LogOut className="h-3.5 w-3.5" />
               <span>Logout</span>
@@ -379,62 +394,99 @@ export function MemberPortalDashboard({
               className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
                 activeNav === "history"
                   ? "border-[#075B55] bg-[#075B55] text-white"
-                  : "border-[#E4EAE5] bg-white text-[#202C2B]"
+                  : "border-[#DCE5DF] bg-white text-[#182321] shadow-2xs"
               }`}
             >
               <History className="h-3.5 w-3.5" />
-              Membership History ({data.membershipHistory.length})
+              History ({data.membershipHistory.length})
             </button>
-            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#84918D]">
-              <ShieldCheck className="h-3.5 w-3.5 text-[#075B55]" />
+            <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 font-mono text-[11px] font-semibold text-[#075B55] border border-[#DCE5DF]">
+              <ShieldCheck className="h-3.5 w-3.5" />
               {data.profile.memberCode}
             </span>
           </div>
 
           {toastMsg && (
-            <div className="rounded-xl border border-[#A8D5C8] bg-[#E8F3EF] px-4 py-2.5 text-xs font-semibold text-[#075B55]">
+            <div className="rounded-2xl border border-[#A8D5C8] bg-[#E8F3EF] px-4 py-3 text-xs font-semibold text-[#075B55] shadow-2xs">
               {toastMsg}
             </div>
           )}
 
-          {/* VYQORA SaaS Hero Banner */}
-          <div className="rounded-2xl bg-gradient-to-br from-[#075B55] to-[#043D38] p-5 text-white shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="flex items-center gap-1.5 text-[11px] font-medium text-[#A8D5C8]">
-                  <MapPin className="h-3.5 w-3.5" />
-                  {data.profile.gymName} · {data.profile.branchName}
-                </p>
-                <h1 className="mt-1 text-xl font-bold tracking-tight">
-                  Welcome, {data.profile.fullName}
-                </h1>
-                <p className="mt-0.5 text-xs text-white/80">
-                  Member ID: <span className="font-mono font-semibold text-[#A8D5C8]">{data.profile.memberCode}</span> ·{" "}
-                  {data.currentMembership
-                    ? `${data.currentMembership.planName} (${data.currentMembership.remainingDays} days left)`
-                    : "No active membership"}
-                </p>
+          {/* Digital Membership Pass Hero (Home Tab) */}
+          {activeNav === "dashboard" && (
+            <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#075B55] via-[#064A45] to-[#032D2A] p-6 text-white shadow-[0_18px_40px_rgba(7,91,85,0.20)]">
+              <div className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-[#A8D5C8]/15 blur-2xl" />
+              <div className="pointer-events-none absolute -bottom-10 left-1/3 h-32 w-32 rounded-full bg-emerald-400/10 blur-xl" />
+              <div className="relative flex flex-wrap items-start justify-between gap-4">
+                <div className="flex items-center gap-3.5">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/15 text-base font-extrabold text-[#A8D5C8] ring-1 ring-white/25">
+                    {data.profile.fullName
+                      .split(" ")
+                      .map((p) => p[0])
+                      .join("")
+                      .slice(0, 2)
+                      .toUpperCase()}
+                  </div>
+                  <div>
+                    <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#A8D5C8]">
+                      <MapPin className="h-3.5 w-3.5" />
+                      {data.profile.gymName} · {data.profile.branchName}
+                    </p>
+                    <h1 className="mt-0.5 text-2xl font-extrabold tracking-tight">
+                      {data.profile.fullName}
+                    </h1>
+                  </div>
+                </div>
+                <StatusPill label={mStatus} tone={statusTone} />
               </div>
-              <StatusPill label={mStatus} tone={statusTone} />
-            </div>
-          </div>
 
-          {/* Prominent Pay Now / Renew Banner */}
+              <div className="relative mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-white/15 pt-4 text-xs">
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-white/65">
+                    Active Membership
+                  </p>
+                  <p className="mt-0.5 font-bold text-white">
+                    {data.currentMembership
+                      ? `${data.currentMembership.planName} · ${data.currentMembership.remainingDays} days left`
+                      : "No active membership"}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setActiveNav("workouts")}
+                    className="rounded-xl bg-white/15 px-3 py-1.5 text-[11px] font-bold text-white ring-1 ring-white/20 transition hover:bg-white/25"
+                  >
+                    Today&apos;s Workout →
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveNav("diet")}
+                    className="rounded-xl bg-[#A8D5C8] px-3 py-1.5 text-[11px] font-bold text-[#032D2A] transition hover:bg-white"
+                  >
+                    Diet Plan →
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Actionable Payment / Renewal Strip */}
           {data.paymentsSummary.needsPaymentAction && (
-            <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
+            <div className="rounded-2xl border border-amber-200/90 bg-gradient-to-r from-amber-50 to-orange-50/60 p-4 shadow-2xs">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-start gap-2.5">
                   <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
                   <div className="text-xs">
-                    <p className="font-semibold text-amber-900">
+                    <p className="font-bold text-amber-950">
                       {data.paymentsSummary.pendingAmountInr > 0
                         ? `Pending Balance: ${formatINR(data.paymentsSummary.pendingAmountInr)}`
                         : mStatus === "Expired"
                           ? "Your membership has expired"
                           : "Your membership is expiring soon"}
                     </p>
-                    <p className="text-amber-800">
-                      Tap Pay Now to send your payment request to {data.profile.gymName} on WhatsApp. Payments remain Pending until verified by the gym.
+                    <p className="mt-0.5 text-amber-800">
+                      Tap Pay Now to send your payment request to {data.profile.gymName} on WhatsApp.
                     </p>
                   </div>
                 </div>
@@ -442,7 +494,7 @@ export function MemberPortalDashboard({
                   type="button"
                   disabled={creatingWa || !data.paymentsSummary.whatsappPaymentAvailable}
                   onClick={() => void handleStartWhatsAppPayment(data.currentMembership?.id)}
-                  className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#075B55] px-4 text-xs font-semibold text-white shadow-sm hover:bg-[#0B7168] disabled:opacity-50"
+                  className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#075B55] to-[#0B7168] px-4 text-xs font-bold text-white shadow-sm transition hover:brightness-105 disabled:opacity-50"
                 >
                   <MessageSquareText className="h-4 w-4" />
                   {data.paymentsSummary.pendingAmountInr > 0 ? "Pay Now" : "Renew Membership"}
@@ -1123,8 +1175,8 @@ export function MemberPortalDashboard({
         </main>
       </div>
 
-      {/* Fixed Bottom Mobile Tab Bar (Android / iOS optimized) */}
-      <nav className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-[#E4EAE5] bg-white/95 px-1 py-1.5 backdrop-blur lg:hidden">
+      {/* Floating Mobile Dock */}
+      <nav className="fixed inset-x-3 bottom-3 z-30 flex items-center justify-around rounded-2xl border border-[#DCE5DF] bg-white/95 px-1.5 py-1.5 shadow-[0_12px_32px_rgba(7,91,85,0.14)] backdrop-blur-md lg:hidden">
         {NAV_ITEMS.filter((i) => MOBILE_BAR_KEYS.includes(i.key)).map((item) => {
           const Icon = item.icon;
           const active = activeNav === item.key;
@@ -1133,13 +1185,11 @@ export function MemberPortalDashboard({
               key={item.key}
               type="button"
               onClick={() => setActiveNav(item.key)}
-              className={`flex min-w-[56px] flex-col items-center gap-0.5 rounded-xl px-2 py-1 text-[10px] font-semibold transition ${
-                active ? "text-[#075B55]" : "text-[#84918D]"
+              className={`flex min-w-[54px] flex-col items-center gap-0.5 rounded-xl px-2 py-1 text-[10px] font-bold transition ${
+                active ? "bg-[#075B55] text-white shadow-xs" : "text-[#6C7B75] hover:text-[#182321]"
               }`}
             >
-              <div className={`rounded-lg p-1 ${active ? "bg-[#E8F3EF]" : ""}`}>
-                <Icon className="h-4 w-4" />
-              </div>
+              <Icon className="h-4 w-4" />
               <span>{item.shortLabel}</span>
             </button>
           );

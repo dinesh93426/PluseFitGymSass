@@ -12,10 +12,10 @@
 
 :root {
   color-scheme: light;
-  --background: #F4F5E9;
-  --foreground: #202C2B;
-  --border: #E4EAE5;
-  --muted: #84918D;
+  --background: #F5F7F4;
+  --foreground: #182321;
+  --border: #E2E9E4;
+  --muted: #6C7B75;
 }
 
 * {
@@ -25,7 +25,10 @@
 html,
 body {
   min-height: 100%;
-  background: var(--background);
+  background-color: var(--background);
+  background-image:
+    radial-gradient(circle at 85% 0%, rgba(168, 213, 200, 0.24), transparent 45%),
+    radial-gradient(circle at 0% 100%, rgba(7, 91, 85, 0.06), transparent 40%);
   color: var(--foreground);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
