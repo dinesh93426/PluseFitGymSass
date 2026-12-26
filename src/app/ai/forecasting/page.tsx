@@ -58,6 +58,7 @@ function formatCompactInr(v: number): string {
 export default function RevenueForecastingPage() {
   const { activeBranchId, filterByScope } = useTenantContext();
   const payments = useGymStore((s) => s.payments);
+  const invoices = useGymStore((s) => s.invoices);
   const members = useGymStore((s) => s.members);
   const plans = useGymStore((s) => s.plans);
 
@@ -87,13 +88,26 @@ export default function RevenueForecastingPage() {
     void loadForecast();
   }, [loadForecast]);
 
-  const pendingCollections = useMemo(
-    () =>
-      filterByScope(payments)
-        .filter((p) => p.status === "Pending" || p.status === "Overdue" || p.status === "Partially Paid")
-        .reduce((s, p) => s + Math.max(0, p.amount - (p.amountPaid ?? 0)), 0),
-    [filterByScope, payments]
-  );
+  const pendingCollections = useMemo(() => {
+    const openInvoices = filterByScope(invoices).filter((inv) => {
+      if (inv.status === "Paid") return false;
+      const bal = inv.balanceDue ?? Math.max(0, inv.total - (inv.amountPaid ?? 0));
+      return bal > 0;
+    });
+    const openMemberIds = new Set(openInvoices.map((inv) => inv.memberId));
+    const invoiceTotal = openInvoices.reduce(
+      (s, inv) => s + (inv.balanceDue ?? Math.max(0, inv.total - (inv.amountPaid ?? 0))),
+      0
+    );
+    const paymentTotal = filterByScope(payments)
+      .filter(
+        (p) =>
+          (p.status === "Pending" || p.status === "Overdue" || p.status === "Partially Paid") &&
+          !openMemberIds.has(p.memberId)
+      )
+      .reduce((s, p) => s + Math.max(0, p.amount - (p.amountPaid ?? 0)), 0);
+    return invoiceTotal + paymentTotal;
+  }, [filterByScope, invoices, payments]);
 
   const expiringRenewals = useMemo(() => {
     const now = Date.now();

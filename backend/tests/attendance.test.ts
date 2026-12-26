@@ -3,6 +3,7 @@ import http from "node:http";
 import test, { after, before } from "node:test";
 import { createApp } from "../src/app";
 import { prisma } from "../src/config/database";
+import { grantProPlanForTest } from "./test-utils";
 
 interface ApiResponse {
   status: number;
@@ -129,6 +130,7 @@ before(async () => {
   assert.equal(regA.status, 201);
   const aData = regA.body.data as { organization: { id: string }; branch: { id: string } };
   orgAId = aData.organization.id;
+  await grantProPlanForTest(orgAId);
   orgABranch1Id = aData.branch.id;
 
   const loginA = await apiRequest(server, "POST", "/api/v1/auth/login", {

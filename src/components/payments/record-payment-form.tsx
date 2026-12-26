@@ -13,7 +13,7 @@ import { SelectField } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { useGymStore } from "@/store/useGymStore";
-import { Member, MembershipPlan } from "@/types/gym";
+import { Invoice, Member, MembershipPlan } from "@/types/gym";
 import { formatINR } from "@/lib/format";
 import { paymentsService } from "@/services/payments.service";
 import { toast } from "sonner";
@@ -35,16 +35,19 @@ type RecordPaymentValues = z.infer<typeof recordPaymentSchema>;
 export function RecordPaymentForm({
   members,
   plans,
+  invoices = [],
   onSuccess,
 }: {
   members: Member[];
   plans: MembershipPlan[];
+  invoices?: Invoice[];
   onSuccess?: () => void;
 }) {
   const hydrateFromBackend = useGymStore((s) => s.hydrateFromBackend);
   const [isPartial, setIsPartial] = useState(false);
   const [partialPaid, setPartialPaid] = useState(2000);
   const [isSaving, setIsSaving] = useState(false);
+  const [selectedInvoiceId, setSelectedInvoiceId] = useState("");
 
   const {
     register,
@@ -68,10 +71,35 @@ export function RecordPaymentForm({
     },
   });
 
+  const selectedMemberId = useWatch({ control, name: "memberId" });
   const totalAmount = Number(useWatch({ control, name: "totalAmount" }) || 0);
   const discountAmount = Number(useWatch({ control, name: "discountAmount" }) || 0);
   const taxPct = Number(useWatch({ control, name: "taxPct" }) || 0);
   const selectedMethod = useWatch({ control, name: "method" });
+
+  const memberOpenInvoices = React.useMemo(
+    () =>
+      invoices.filter(
+        (inv) =>
+          inv.memberId === selectedMemberId &&
+          inv.status !== "Paid" &&
+          (inv.balanceDue ?? Math.max(0, inv.total - (inv.amountPaid ?? 0))) > 0
+      ),
+    [invoices, selectedMemberId]
+  );
+
+  React.useEffect(() => {
+    if (memberOpenInvoices.length > 0) {
+      const firstInv = memberOpenInvoices[0]!;
+      const bal = firstInv.balanceDue ?? Math.max(0, firstInv.total - (firstInv.amountPaid ?? 0));
+      setSelectedInvoiceId(firstInv.id);
+      setValue("totalAmount", bal);
+      setValue("taxPct", 0);
+      setValue("discountAmount", 0);
+    } else {
+      setSelectedInvoiceId("");
+    }
+  }, [memberOpenInvoices, setValue]);
 
   const afterDiscount = Math.max(0, totalAmount - discountAmount);
   const taxComponent = Math.round((afterDiscount * taxPct) / (100 + taxPct));
@@ -103,6 +131,7 @@ export function RecordPaymentForm({
       await paymentsService.createPayment({
         memberId: member.id,
         branchId: member.branchId,
+        ...(selectedInvoiceId ? { invoiceId: selectedInvoiceId } : {}),
         membershipId:
           member.membershipHistory.find((record) => record.status === "Active")?.id ?? null,
         amountInr: amountPaid,
@@ -150,6 +179,36 @@ export function RecordPaymentForm({
                   }))}
                 />
               </div>
+
+              {memberOpenInvoices.length > 0 && (
+                <div className="space-y-1.5">
+                  <Label>Settle Open Invoice</Label>
+                  <SelectField
+                    value={selectedInvoiceId}
+                    onChange={(e) => {
+                      const nextId = e.target.value;
+                      setSelectedInvoiceId(nextId);
+                      const inv = memberOpenInvoices.find((item) => item.id === nextId);
+                      if (inv) {
+                        const bal = inv.balanceDue ?? Math.max(0, inv.total - (inv.amountPaid ?? 0));
+                        setValue("totalAmount", bal);
+                        setValue("discountAmount", 0);
+                        setValue("taxPct", 0);
+                      }
+                    }}
+                    options={[
+                      ...memberOpenInvoices.map((inv) => {
+                        const bal = inv.balanceDue ?? Math.max(0, inv.total - (inv.amountPaid ?? 0));
+                        return {
+                          label: `${inv.invoiceNo} — Due ${formatINR(bal)}`,
+                          value: inv.id,
+                        };
+                      }),
+                      { label: "Standalone payment (no invoice link)", value: "" },
+                    ]}
+                  />
+                </div>
+              )}
 
               <div className="space-y-1.5">
                 <Label>Membership / Service *</Label>

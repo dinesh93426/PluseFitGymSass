@@ -314,7 +314,8 @@ export async function getBranchPerformanceAnalytics(
             where: {
               organizationId: caller.organizationId,
               branchId: b.id,
-              status: { in: ["ISSUED", "PARTIALLY_PAID", "OVERDUE"] },
+              status: { in: ["ISSUED", "PARTIALLY_PAID", "PENDING", "OVERDUE"] },
+              balanceDueInr: { gt: 0 },
             },
             _sum: { balanceDueInr: true },
           }),

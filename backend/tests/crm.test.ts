@@ -3,6 +3,7 @@ import http from "node:http";
 import test, { after, before } from "node:test";
 import { createApp } from "../src/app";
 import { prisma } from "../src/config/database";
+import { grantProPlanForTest } from "./test-utils";
 import { calculateLeadScore } from "../src/modules/crm/crm.scoring";
 
 interface ApiResponse {
@@ -122,6 +123,7 @@ before(async () => {
   assert.equal(regA.status, 201);
   const aData = regA.body.data as { organization: { id: string }; branch: { id: string } };
   orgAId = aData.organization.id;
+  await grantProPlanForTest(orgAId);
   orgABranch1Id = aData.branch.id;
 
   const loginA = await apiRequest(server, "POST", "/api/v1/auth/login", {
@@ -236,6 +238,8 @@ before(async () => {
     },
   });
   assert.equal(regB.status, 201);
+  const bData = regB.body.data as { organization: { id: string } };
+  await grantProPlanForTest(bData.organization.id);
   const loginB = await apiRequest(server, "POST", "/api/v1/auth/login", {
     body: { email: emailB, password: "StrongPassword1" },
   });

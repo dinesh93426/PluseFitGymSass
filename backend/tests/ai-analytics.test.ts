@@ -3,6 +3,7 @@ import http from "node:http";
 import test, { after, before } from "node:test";
 import { createApp } from "../src/app";
 import { prisma } from "../src/config/database";
+import { grantProPlanForTest } from "./test-utils";
 import { setAiProviderAdapter } from "../src/modules/ai/ai.provider";
 import {
   computeBusinessHealthScore,
@@ -127,6 +128,7 @@ before(async () => {
     branch: { id: string };
   };
   orgAId = regAData.organization.id;
+  await grantProPlanForTest(orgAId);
   orgABranch1Id = regAData.branch.id;
 
   const loginA = await apiRequest(server, "POST", "/api/v1/auth/login", {
@@ -179,6 +181,7 @@ before(async () => {
   assert.equal(regB.status, 201);
   const regBData = regB.body.data as { organization: { id: string } };
   orgBId = regBData.organization.id;
+  await grantProPlanForTest(orgBId);
 
   const loginB = await apiRequest(server, "POST", "/api/v1/auth/login", {
     body: { email: ownerBEmail, password: "Password123!" },

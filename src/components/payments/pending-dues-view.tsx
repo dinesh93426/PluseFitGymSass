@@ -17,64 +17,193 @@ import { Label } from "@/components/ui/label";
 import { SelectField } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { StatusBadge } from "@/components/shared/status-badge";
+import { useAuthStore } from "@/store/useAuthStore";
 import { useGymStore } from "@/store/useGymStore";
-import { Member, PaymentTransaction } from "@/types/gym";
+import { paymentsService } from "@/services/payments.service";
+import { Invoice, Member, PaymentTransaction } from "@/types/gym";
 import { formatDate, formatINR } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
-const TODAY = new Date("2026-12-11");
+interface DueItem {
+  key: string;
+  kind: "invoice" | "payment";
+  invoiceId?: string;
+  paymentId?: string;
+  memberId: string;
+  branchId: string;
+  memberName: string;
+  planName: string;
+  referenceLabel?: string;
+  totalAmount: number;
+  paidAmount: number;
+  remaining: number;
+  dueDate: string;
+  status: string;
+}
+
+const METHOD_MAP: Record<PaymentTransaction["method"], string> = {
+  UPI: "UPI",
+  Cash: "CASH",
+  "Credit/Debit Card": "CARD",
+  "Bank Transfer": "BANK_TRANSFER",
+  Razorpay: "RAZORPAY",
+};
 
 function getDaysOverdue(dueDateIso: string): number {
   const d = new Date(dueDateIso);
   if (Number.isNaN(d.getTime())) return 0;
-  return Math.floor((TODAY.getTime() - d.getTime()) / (1000 * 60 * 60 * 24));
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  d.setHours(0, 0, 0, 0);
+  return Math.floor((today.getTime() - d.getTime()) / (1000 * 60 * 60 * 24));
 }
 
 export function PendingDuesView({
   payments,
+  invoices = [],
   members,
+  onSettled,
 }: {
   payments: PaymentTransaction[];
+  invoices?: Invoice[];
   members: Member[];
+  onSettled?: () => void;
 }) {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const hydrateFromBackend = useGymStore((s) => s.hydrateFromBackend);
   const collectPendingDue = useGymStore((s) => s.collectPendingDue);
   const sendQuickWhatsApp = useGymStore((s) => s.sendQuickWhatsApp);
 
   const [filterMode, setFilterMode] = useState<"all" | "overdue" | "upcoming">("all");
   const [sortBy, setSortBy] = useState<"dueDate" | "balance">("dueDate");
-  const [collectTarget, setCollectTarget] = useState<PaymentTransaction | null>(null);
+  const [collectTarget, setCollectTarget] = useState<DueItem | null>(null);
   const [collectMode, setCollectMode] = useState<"full" | "partial">("full");
   const [payAmount, setPayAmount] = useState(0);
   const [payMethod, setPayMethod] = useState<PaymentTransaction["method"]>("UPI");
+  const [isSaving, setIsSaving] = useState(false);
 
   const memberMap = useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
 
   const duesList = useMemo(() => {
-    const raw = payments.filter(
-      (p) => p.status === "Pending" || p.status === "Overdue" || p.status === "Partially Paid"
-    );
-    const filtered = raw.filter((p) => {
-      const overdueDays = getDaysOverdue(p.dueDate ?? p.date);
-      if (filterMode === "overdue") return p.status === "Overdue" || overdueDays > 0;
-      if (filterMode === "upcoming") return p.status !== "Overdue" && overdueDays <= 0;
+    const openInvoices = invoices.filter((inv) => {
+      if (inv.status === "Paid") return false;
+      const bal = inv.balanceDue ?? Math.max(0, inv.total - (inv.amountPaid ?? 0));
+      return bal > 0;
+    });
+    const openInvoiceMemberIds = new Set(openInvoices.map((inv) => inv.memberId));
+
+    const invoiceItems: DueItem[] = openInvoices.map((inv) => {
+      const paidAmount = inv.amountPaid ?? Math.max(0, inv.total - (inv.balanceDue ?? 0));
+      const remaining = inv.balanceDue ?? Math.max(0, inv.total - paidAmount);
+      return {
+        key: `inv-${inv.id}`,
+        kind: "invoice",
+        invoiceId: inv.id,
+        memberId: inv.memberId,
+        branchId: inv.branchId,
+        memberName: inv.memberName,
+        planName: inv.planName,
+        referenceLabel: inv.invoiceNo,
+        totalAmount: inv.total,
+        paidAmount,
+        remaining,
+        dueDate: inv.dueDate || inv.issueDate,
+        status: inv.status,
+      };
+    });
+
+    const paymentItems: DueItem[] = payments
+      .filter(
+        (p) =>
+          (p.status === "Pending" || p.status === "Overdue" || p.status === "Partially Paid") &&
+          !openInvoiceMemberIds.has(p.memberId)
+      )
+      .map((p) => {
+        const paidAmount = p.amountPaid ?? 0;
+        const remaining = Math.max(0, p.amount - paidAmount);
+        return {
+          key: `pay-${p.id}`,
+          kind: "payment",
+          paymentId: p.id,
+          memberId: p.memberId,
+          branchId: p.branchId,
+          memberName: p.memberName,
+          planName: p.planName,
+          referenceLabel: p.receiptNo,
+          totalAmount: p.amount,
+          paidAmount,
+          remaining,
+          dueDate: p.dueDate ?? p.date,
+          status: p.status,
+        };
+      });
+
+    const combined = [...invoiceItems, ...paymentItems];
+    const filtered = combined.filter((item) => {
+      const overdueDays = getDaysOverdue(item.dueDate);
+      if (filterMode === "overdue") return item.status === "Overdue" || overdueDays > 0;
+      if (filterMode === "upcoming") return item.status !== "Overdue" && overdueDays <= 0;
       return true;
     });
     return filtered.sort((a, b) => {
       if (sortBy === "balance") {
-        const ba = a.amount - (a.amountPaid ?? 0);
-        const bb = b.amount - (b.amountPaid ?? 0);
-        return bb - ba;
+        return b.remaining - a.remaining;
       }
-      return (a.dueDate ?? a.date).localeCompare(b.dueDate ?? b.date);
+      return a.dueDate.localeCompare(b.dueDate);
     });
-  }, [payments, filterMode, sortBy]);
+  }, [invoices, payments, filterMode, sortBy]);
 
-  const openCollect = (p: PaymentTransaction, mode: "full" | "partial") => {
-    const rem = Math.max(0, p.amount - (p.amountPaid ?? 0));
-    setCollectTarget(p);
+  const openCollect = (item: DueItem, mode: "full" | "partial") => {
+    setCollectTarget(item);
     setCollectMode(mode);
-    setPayAmount(mode === "full" ? rem : Math.max(500, Math.round(rem / 2)));
+    setPayAmount(mode === "full" ? item.remaining : Math.max(1, Math.round(item.remaining / 2)));
+  };
+
+  const handleConfirmSettlement = async () => {
+    if (!collectTarget) return;
+    if (payAmount <= 0 || payAmount > collectTarget.remaining) {
+      toast.error(`Enter a valid amount between ₹1 and ${formatINR(collectTarget.remaining)}.`);
+      return;
+    }
+
+    if (isAuthenticated) {
+      setIsSaving(true);
+      try {
+        await paymentsService.createPayment({
+          memberId: collectTarget.memberId,
+          branchId: collectTarget.branchId,
+          ...(collectTarget.invoiceId ? { invoiceId: collectTarget.invoiceId } : {}),
+          amountInr: payAmount,
+          method: METHOD_MAP[payMethod],
+          status: payMethod === "Razorpay" ? "PENDING" : "SUCCESS",
+          paidAt: new Date().toISOString(),
+          referenceId: `${METHOD_MAP[payMethod]}-${Date.now()}`,
+          notes: `${collectMode === "full" ? "Full" : "Partial"} due settlement`,
+          idempotencyKey: `due-settle-${crypto.randomUUID()}`,
+        });
+        await hydrateFromBackend();
+        onSettled?.();
+        toast.success(`Collected ${formatINR(payAmount)} from ${collectTarget.memberName}`);
+        setCollectTarget(null);
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Could not record due settlement.");
+      } finally {
+        setIsSaving(false);
+      }
+      return;
+    }
+
+    if (collectTarget.paymentId) {
+      collectPendingDue(
+        collectTarget.paymentId,
+        payAmount,
+        payMethod,
+        `${collectMode === "full" ? "Full" : "Partial"} due settlement`
+      );
+      toast.success(`Collected ${formatINR(payAmount)} from ${collectTarget.memberName}`);
+      setCollectTarget(null);
+    }
   };
 
   return (
@@ -122,17 +251,16 @@ export function PendingDuesView({
         </Card>
       ) : (
         <div className="space-y-3">
-          {duesList.map((p) => {
-            const mem = memberMap.get(p.memberId);
-            const paid = p.amountPaid ?? 0;
-            const remaining = Math.max(0, p.amount - paid);
-            const dueDate = p.dueDate ?? p.date;
-            const overdueDays = getDaysOverdue(dueDate);
-            const isOverdue = p.status === "Overdue" || overdueDays > 0;
+          {duesList.map((d) => {
+            const mem = memberMap.get(d.memberId);
+            const phone = mem?.phone ?? "";
+            const overdueDays = getDaysOverdue(d.dueDate);
+            const isOverdue = d.status === "Overdue" || overdueDays > 0;
+            const reminderText = `Hi ${d.memberName}, friendly reminder for your pending gym balance of ${formatINR(d.remaining)} (${d.planName}${d.referenceLabel ? ` · ${d.referenceLabel}` : ""}). Please complete payment at your earliest convenience.`;
 
             return (
               <Card
-                key={p.id}
+                key={d.key}
                 className={cn(
                   "p-4 border-l-4",
                   isOverdue ? "border-l-[#D96C6C]" : "border-l-[#D4A72C]"
@@ -141,14 +269,19 @@ export function PendingDuesView({
                 <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <Link href={`/members/${p.memberId}`} className="text-sm font-semibold text-[#202C2B] hover:text-[#075B55]">
-                        {p.memberName}
+                      <Link href={`/members/${d.memberId}`} className="text-sm font-semibold text-[#202C2B] hover:text-[#075B55]">
+                        {d.memberName}
                       </Link>
-                      <span className="inline-flex items-center gap-1 font-mono text-xs text-[#84918D]">
-                        <Phone className="h-3 w-3" />
-                        {mem?.phone ?? "+91 98450 00000"}
-                      </span>
-                      <StatusBadge status={p.status} />
+                      {phone && (
+                        <span className="inline-flex items-center gap-1 font-mono text-xs text-[#84918D]">
+                          <Phone className="h-3 w-3" />
+                          {phone}
+                        </span>
+                      )}
+                      {d.referenceLabel && (
+                        <span className="font-mono text-[11px] text-[#84918D]">{d.referenceLabel}</span>
+                      )}
+                      <StatusBadge status={d.status} />
                       {isOverdue ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-[#F9EBEB] px-2 py-0.5 text-[10px] font-semibold text-[#D96C6C]">
                           <AlertTriangle className="h-3 w-3" />
@@ -157,17 +290,17 @@ export function PendingDuesView({
                       ) : (
                         <span className="inline-flex items-center gap-1 rounded-full bg-[#FAF3D4] px-2 py-0.5 text-[10px] font-semibold text-[#B45309]">
                           <Clock className="h-3 w-3" />
-                          Due {formatDate(dueDate)}
+                          Due {formatDate(d.dueDate)}
                         </span>
                       )}
                     </div>
 
                     <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#84918D]">
-                      <span>Plan: <strong>{p.planName}</strong></span>
-                      <span>Total: <strong className="tabular-nums">{formatINR(p.amount)}</strong></span>
-                      <span>Paid: <strong className="text-[#27845C] tabular-nums">{formatINR(paid)}</strong></span>
+                      <span>Plan: <strong>{d.planName}</strong></span>
+                      <span>Total: <strong className="tabular-nums">{formatINR(d.totalAmount)}</strong></span>
+                      <span>Paid: <strong className="text-[#27845C] tabular-nums">{formatINR(d.paidAmount)}</strong></span>
                       <span>
-                        Balance: <strong className="text-[#D96C6C] tabular-nums">{formatINR(remaining)}</strong>
+                        Balance: <strong className="text-[#D96C6C] tabular-nums">{formatINR(d.remaining)}</strong>
                       </span>
                     </div>
                   </div>
@@ -177,13 +310,18 @@ export function PendingDuesView({
                       size="sm"
                       variant="outline"
                       onClick={() => {
-                        sendQuickWhatsApp(
-                          p.memberName,
-                          mem?.phone ?? "+91 98450 00000",
-                          `Hi ${p.memberName}, reminder for pending balance of ${formatINR(remaining)} (${p.planName}).`,
-                          "Payment Due Reminder"
-                        );
-                        toast.success(`Simulated WhatsApp reminder sent to ${p.memberName}`);
+                        const digits = phone.replace(/\D/g, "");
+                        sendQuickWhatsApp(d.memberName, phone, reminderText, "Payment Due Reminder");
+                        if (digits.length >= 10) {
+                          const waPhone = digits.length === 10 ? `91${digits}` : digits;
+                          window.open(
+                            `https://wa.me/${waPhone}?text=${encodeURIComponent(reminderText)}`,
+                            "_blank",
+                            "noopener,noreferrer"
+                          );
+                        } else {
+                          toast.info(`Reminder logged for ${d.memberName} (no valid WhatsApp phone number).`);
+                        }
                       }}
                     >
                       <MessageSquare className="h-3.5 w-3.5 text-[#27845C]" />
@@ -192,20 +330,26 @@ export function PendingDuesView({
                     <Button
                       size="sm"
                       variant="outline"
-                      onClick={() => toast.success(`Simulated SMS payment alert sent to ${p.memberName}`)}
+                      onClick={() => {
+                        if (phone) {
+                          window.location.href = `sms:${phone}?body=${encodeURIComponent(reminderText)}`;
+                        } else {
+                          toast.info("Member phone number is unavailable.");
+                        }
+                      }}
                     >
                       <Smartphone className="h-3.5 w-3.5 text-[#6D9FC4]" />
                       SMS
                     </Button>
-                    <Button size="sm" variant="outline" onClick={() => openCollect(p, "partial")}>
+                    <Button size="sm" variant="outline" onClick={() => openCollect(d, "partial")}>
                       Partial Pay
                     </Button>
-                    <Button size="sm" onClick={() => openCollect(p, "full")}>
+                    <Button size="sm" onClick={() => openCollect(d, "full")}>
                       <CheckCircle2 className="h-3.5 w-3.5" />
                       Full Pay
                     </Button>
-                    <Link href={`/payments/${p.id}`}>
-                      <Button size="sm" variant="ghost">History</Button>
+                    <Link href={d.kind === "invoice" ? "/invoices" : `/payments/${d.paymentId}`}>
+                      <Button size="sm" variant="ghost">{d.kind === "invoice" ? "Invoice" : "History"}</Button>
                     </Link>
                   </div>
                 </div>
@@ -225,8 +369,7 @@ export function PendingDuesView({
                   {collectMode === "full" ? "Record Full Settlement" : "Record Partial Payment"}
                 </DialogTitle>
                 <DialogDescription>
-                  {collectTarget.memberName} · Remaining balance{" "}
-                  {formatINR(Math.max(0, collectTarget.amount - (collectTarget.amountPaid ?? 0)))}
+                  {collectTarget.memberName} · Remaining balance {formatINR(collectTarget.remaining)}
                 </DialogDescription>
               </DialogHeader>
               <div className="space-y-3 text-xs">
@@ -234,8 +377,8 @@ export function PendingDuesView({
                   <Label>Amount Collecting Now (₹)</Label>
                   <Input
                     type="number"
-                    min={100}
-                    max={Math.max(0, collectTarget.amount - (collectTarget.amountPaid ?? 0))}
+                    min={1}
+                    max={collectTarget.remaining}
                     value={payAmount}
                     onChange={(e) => setPayAmount(Number(e.target.value))}
                   />
@@ -245,27 +388,16 @@ export function PendingDuesView({
                   <SelectField
                     value={payMethod}
                     onChange={(e) => setPayMethod(e.target.value as PaymentTransaction["method"])}
-                    options={["UPI", "Cash", "Credit/Debit Card", "Bank Transfer", "Razorpay"].map((m) => ({
+                    options={["UPI", "Cash", "Credit/Debit Card", "Bank Transfer"].map((m) => ({
                       label: m,
                       value: m,
                     }))}
                   />
                 </div>
                 <div className="flex justify-end gap-2 pt-2">
-                  <Button variant="outline" onClick={() => setCollectTarget(null)}>Cancel</Button>
-                  <Button
-                    onClick={() => {
-                      collectPendingDue(
-                        collectTarget.id,
-                        payAmount,
-                        payMethod,
-                        `${collectMode === "full" ? "Full" : "Partial"} due settlement`
-                      );
-                      toast.success(`Collected ${formatINR(payAmount)} from ${collectTarget.memberName}`);
-                      setCollectTarget(null);
-                    }}
-                  >
-                    Confirm Payment
+                  <Button variant="outline" disabled={isSaving} onClick={() => setCollectTarget(null)}>Cancel</Button>
+                  <Button disabled={isSaving} onClick={() => void handleConfirmSettlement()}>
+                    {isSaving ? "Saving..." : "Confirm Payment"}
                   </Button>
                 </div>
               </div>

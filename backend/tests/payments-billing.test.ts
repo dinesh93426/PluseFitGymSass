@@ -3,6 +3,7 @@ import http from "node:http";
 import test, { after, before } from "node:test";
 import { createApp } from "../src/app";
 import { prisma } from "../src/config/database";
+import { grantProPlanForTest } from "./test-utils";
 import {
   calculateInvoiceGstPaise,
   paiseToRupeeString,
@@ -133,6 +134,7 @@ before(async () => {
   assert.equal(regA.status, 201);
   const aData = regA.body.data as { organization: { id: string }; branch: { id: string } };
   orgAId = aData.organization.id;
+  await grantProPlanForTest(orgAId);
   orgABranch1Id = aData.branch.id;
 
   const loginA = await apiRequest(server, "POST", "/api/v1/auth/login", {
@@ -256,7 +258,7 @@ test("1. Unit Tests: Integer-paise GST calculations, inclusive vs exclusive, CGS
   assert.equal(toPaise("1000.005"), 100001);
   assert.equal(paiseToRupeeString(129850), "1298.50");
 
-  // Tax-exclusive intra-state (18% = 9% CGST + 9% SGST)
+  // Tax/GST disabled globally: CGST/SGST/IGST always 0
   const intraExcl = calculateInvoiceGstPaise({
     items: [{ description: "Plan", quantity: 1, unitPriceInr: 1000, discountInr: 0 }],
     defaultTaxRatePct: 18,
@@ -265,12 +267,12 @@ test("1. Unit Tests: Integer-paise GST calculations, inclusive vs exclusive, CGS
     isInterState: false,
   });
   assert.equal(intraExcl.taxableTotalPaise, 100000);
-  assert.equal(intraExcl.cgstPaise, 9000);
-  assert.equal(intraExcl.sgstPaise, 9000);
+  assert.equal(intraExcl.cgstPaise, 0);
+  assert.equal(intraExcl.sgstPaise, 0);
   assert.equal(intraExcl.igstPaise, 0);
-  assert.equal(intraExcl.totalPaise, 118000);
+  assert.equal(intraExcl.totalPaise, 100000);
 
-  // Tax-exclusive inter-state (IGST = 18%)
+  // Inter-state also produces 0 tax when GST is disabled
   const interExcl = calculateInvoiceGstPaise({
     items: [{ description: "Plan", quantity: 1, unitPriceInr: 1000, discountInr: 100 }],
     defaultTaxRatePct: 18,
@@ -279,12 +281,12 @@ test("1. Unit Tests: Integer-paise GST calculations, inclusive vs exclusive, CGS
     isInterState: true,
   });
   assert.equal(interExcl.taxableTotalPaise, 90000);
-  assert.equal(interExcl.igstPaise, 16200);
+  assert.equal(interExcl.igstPaise, 0);
   assert.equal(interExcl.cgstPaise, 0);
   assert.equal(interExcl.sgstPaise, 0);
-  assert.equal(interExcl.totalPaise, 106200);
+  assert.equal(interExcl.totalPaise, 90000);
 
-  // Tax-inclusive rounding: 1000.00 @ 18% -> taxable 847.46, tax 152.54, odd/even paise exact sum
+  // Tax-inclusive also returns 0 tax
   const incl = calculateInvoiceGstPaise({
     items: [{ description: "Inclusive Package", quantity: 1, unitPriceInr: 1000 }],
     defaultTaxRatePct: 18,
@@ -293,11 +295,11 @@ test("1. Unit Tests: Integer-paise GST calculations, inclusive vs exclusive, CGS
     isInterState: false,
   });
   assert.equal(incl.totalPaise, 100000);
-  assert.equal(incl.taxableTotalPaise, 84746);
-  assert.equal(incl.taxTotalPaise, 15254);
+  assert.equal(incl.taxableTotalPaise, 100000);
+  assert.equal(incl.taxTotalPaise, 0);
   assert.equal(incl.cgstPaise + incl.sgstPaise, incl.taxTotalPaise);
 
-  // Odd-paise split accuracy: 100.01 inclusive @ 5%
+  // Odd-paise split accuracy: 100.01
   const oddPaise = calculateInvoiceGstPaise({
     items: [{ description: "Odd Paise", quantity: 1, unitPriceInr: 100.01 }],
     defaultTaxRatePct: 5,
@@ -356,7 +358,7 @@ test("2. Invoice Generation, Concurrent Numbering, Draft Editing, Immutable Issu
   unpaidDraftInvoiceId = (concurrentResults[0]!.body.data as { id: string }).id;
   issuedInvoiceId = (concurrentResults[1]!.body.data as { id: string }).id;
 
-  // Edit DRAFT invoice -> permitted, recalculates totals (1000 + 18% = 1180)
+  // Edit DRAFT invoice -> permitted, recalculates totals (no GST -> 1000)
   const patchDraft = await apiRequest(server, "PATCH", `/api/v1/invoices/${issuedInvoiceId}`, {
     token: orgAOwnerToken,
     body: {
@@ -364,7 +366,7 @@ test("2. Invoice Generation, Concurrent Numbering, Draft Editing, Immutable Issu
     },
   });
   assert.equal(patchDraft.status, 200);
-  assert.equal((patchDraft.body.data as { totalInr: number }).totalInr, 1180);
+  assert.equal((patchDraft.body.data as { totalInr: number }).totalInr, 1000);
 
   // Issue invoice -> captures immutable snapshot
   const issueRes = await apiRequest(server, "POST", `/api/v1/invoices/${issuedInvoiceId}/issue`, {
@@ -426,7 +428,7 @@ test("3. Payments, Online Gateway Trust Guard, Idempotency, Partial Payments, Ov
     body: {
       memberId: memberB1Id,
       invoiceId: issuedInvoiceId,
-      amountInr: 1180,
+      amountInr: 1000,
       method: "ONLINE",
       status: "SUCCESS",
       referenceId: "FAKE-CLIENT-TXN",
@@ -437,11 +439,11 @@ test("3. Payments, Online Gateway Trust Guard, Idempotency, Partial Payments, Ov
   assert.equal(onlinePay.status, "PENDING");
   assert.equal(onlinePay.isVerifiedWebhook, false);
 
-  // Confirm invoice balance is STILL 1180 (not falsely paid by unverified ONLINE attempt!)
+  // Confirm invoice balance is STILL 1000 (not falsely paid by unverified ONLINE attempt!)
   const invCheck = await apiRequest(server, "GET", `/api/v1/invoices/${issuedInvoiceId}`, {
     token: orgAOwnerToken,
   });
-  assert.equal((invCheck.body.data as { balanceDueInr: number }).balanceDueInr, 1180);
+  assert.equal((invCheck.body.data as { balanceDueInr: number }).balanceDueInr, 1000);
 
   // 3c. First partial payment (CASH 600) with Idempotency-Key
   const p1Res = await apiRequest(server, "POST", "/api/v1/payments", {
@@ -472,25 +474,25 @@ test("3. Payments, Online Gateway Trust Guard, Idempotency, Partial Payments, Ov
   assert.equal(p1Replay.status, 200);
   assert.equal((p1Replay.body.data as { id: string }).id, partialPayment1Id);
 
-  // Verify invoice status = PARTIALLY_PAID, amountPaidInr = 600, balanceDueInr = 580
+  // Verify invoice status = PARTIALLY_PAID, amountPaidInr = 600, balanceDueInr = 400
   const invAfterP1 = await apiRequest(server, "GET", `/api/v1/invoices/${issuedInvoiceId}`, {
     token: orgAOwnerToken,
   });
   assert.equal((invAfterP1.body.data as { status: string }).status, "PARTIALLY_PAID");
   assert.equal((invAfterP1.body.data as { amountPaidInr: number }).amountPaidInr, 600);
-  assert.equal((invAfterP1.body.data as { balanceDueInr: number }).balanceDueInr, 580);
+  assert.equal((invAfterP1.body.data as { balanceDueInr: number }).balanceDueInr, 400);
 
-  // 3d. Overpayment (> 580) blocked when allowOverpaymentAdvance=false
+  // 3d. Overpayment (> 400) blocked when allowOverpaymentAdvance=false
   const overpay = await apiRequest(server, "POST", "/api/v1/payments", {
     token: orgAOwnerToken,
     body: { memberId: memberB1Id, invoiceId: issuedInvoiceId, amountInr: 700, method: "UPI" },
   });
   assert.equal(overpay.status, 400);
 
-  // 3e. Second partial payment (UPI 500) + third final payment (CARD 80) -> invoice becomes PAID
+  // 3e. Second partial payment (UPI 320) + third final payment (CARD 80) -> invoice becomes PAID
   const p2Res = await apiRequest(server, "POST", "/api/v1/payments", {
     token: orgAOwnerToken,
-    body: { memberId: memberB1Id, invoiceId: issuedInvoiceId, amountInr: 500, method: "UPI" },
+    body: { memberId: memberB1Id, invoiceId: issuedInvoiceId, amountInr: 320, method: "UPI" },
   });
   assert.equal(p2Res.status, 201);
 
@@ -523,8 +525,8 @@ test("3. Payments, Online Gateway Trust Guard, Idempotency, Partial Payments, Ov
     totalPaidInr: number;
     outstandingBalanceInr: number;
   };
-  assert.equal(bal.totalInvoicedInr, 1180);
-  assert.equal(bal.totalPaidInr, 1180);
+  assert.equal(bal.totalInvoicedInr, 1000);
+  assert.equal(bal.totalPaidInr, 1000);
   assert.equal(bal.outstandingBalanceInr, 0);
 
   // 3g. Partial Refund (200 on 600 CASH payment) preserves original payment.amountInr=600, updates invoice balanceDue=200
@@ -543,7 +545,7 @@ test("3. Payments, Online Gateway Trust Guard, Idempotency, Partial Payments, Ov
     token: orgAOwnerToken,
   });
   assert.equal((invAfterRefund.body.data as { status: string }).status, "PARTIALLY_PAID");
-  assert.equal((invAfterRefund.body.data as { amountPaidInr: number }).amountPaidInr, 980);
+  assert.equal((invAfterRefund.body.data as { amountPaidInr: number }).amountPaidInr, 800);
   assert.equal((invAfterRefund.body.data as { balanceDueInr: number }).balanceDueInr, 200);
 
   // Excess refund (> remaining 400) rejected (400)
@@ -558,7 +560,7 @@ test("3. Payments, Online Gateway Trust Guard, Idempotency, Partial Payments, Ov
   );
   assert.equal(excessRefund.status, 400);
 
-  // 3h. Dashboard & all 8 reports exclude PENDING online payments (netCollected = 1180 - 200 = 980!)
+  // 3h. Dashboard & all 8 reports exclude PENDING online payments (netCollected = 1000 - 200 = 800!)
   const dash = await apiRequest(server, "GET", "/api/v1/billing/dashboard", {
     token: orgAAccountantToken,
   });
@@ -568,7 +570,7 @@ test("3. Payments, Online Gateway Trust Guard, Idempotency, Partial Payments, Ov
     refundTotalsInr: number;
     outstandingDuesInr: number;
   };
-  assert.equal(dashData.netCollectedInr, 980);
+  assert.equal(dashData.netCollectedInr, 800);
   assert.equal(dashData.refundTotalsInr, 200);
   assert.equal(dashData.outstandingDuesInr, 200);
 

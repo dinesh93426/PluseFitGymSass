@@ -59,6 +59,7 @@ export default function DashboardClient() {
 
   const [dateRange, setDateRange] = useState<DateRangeKey>("30d");
   const [isRefreshing, setIsRefreshing] = useState(true);
+  const [refreshTick, setRefreshTick] = useState(0);
   const [backendOverview, setBackendOverview] = useState<Record<string, unknown> | null>(null);
 
   React.useEffect(() => {
@@ -82,10 +83,11 @@ export default function DashboardClient() {
     return () => {
       cancelled = true;
     };
-  }, [activeBranchId, dateRange]);
+  }, [activeBranchId, dateRange, refreshTick]);
 
   const triggerFilterRefresh = () => {
     setIsRefreshing(true);
+    setRefreshTick((t) => t + 1);
     void hydrateFromBackend(activeBranchId).finally(() => setIsRefreshing(false));
   };
 
@@ -97,6 +99,7 @@ export default function DashboardClient() {
   const gymPlans = useMemo(() => plans.filter((p) => p.gymId === activeGymId), [plans, activeGymId]);
 
   const revOverview = (backendOverview?.revenue as Record<string, unknown> | undefined) ?? {};
+  const revBilling = (revOverview.billingSummary as Record<string, unknown> | undefined) ?? {};
   const revComparisons = (revOverview.comparisons as Record<string, unknown> | undefined) ?? {};
   const retentionOverview = (backendOverview?.retention as Record<string, unknown> | undefined) ?? {};
   const attOverview = (backendOverview?.attendance as Record<string, unknown> | undefined) ?? {};
@@ -137,25 +140,44 @@ export default function DashboardClient() {
     (sum, inv) => sum + (inv.balanceDue ?? Math.max(0, inv.total - (inv.amountPaid ?? 0))),
     0
   );
-  const memberPendingAmount = scopedMembers.reduce((sum, m) => sum + Math.max(0, m.pendingDue ?? 0), 0);
-  const memberPendingCount = scopedMembers.filter((m) => (m.pendingDue ?? 0) > 0).length;
+  const memberIdsWithOpenInvoices = new Set(unpaidInvoices.map((inv) => inv.memberId));
+  const extraMemberPending = scopedMembers.filter(
+    (m) => (m.pendingDue ?? 0) > 0 && !memberIdsWithOpenInvoices.has(m.id)
+  );
+  const memberPendingAmount = extraMemberPending.reduce((sum, m) => sum + Math.max(0, m.pendingDue ?? 0), 0);
+  const memberPendingCount = extraMemberPending.length;
   const paymentPendingAmount = scopedPayments
-    .filter((p) => p.status === "Pending" || p.status === "Overdue")
-    .reduce((sum, p) => sum + p.amount, 0);
-  const paymentPendingCount = scopedPayments.filter((p) => p.status !== "Paid").length;
+    .filter(
+      (p) =>
+        (p.status === "Pending" || p.status === "Overdue" || p.status === "Partially Paid") &&
+        !memberIdsWithOpenInvoices.has(p.memberId)
+    )
+    .reduce((sum, p) => sum + Math.max(0, p.amount - (p.amountPaid ?? 0)), 0);
+  const paymentPendingCount = scopedPayments.filter(
+    (p) => p.status !== "Paid" && p.status !== "Refunded" && !memberIdsWithOpenInvoices.has(p.memberId)
+  ).length;
 
-  const pendingAmount =
+  const storePendingAmount =
     invoicePendingAmount > 0
-      ? invoicePendingAmount
+      ? invoicePendingAmount + memberPendingAmount
       : memberPendingAmount > 0
         ? memberPendingAmount
         : paymentPendingAmount;
-  const pendingCount =
+  const storePendingCount =
     unpaidInvoices.length > 0
-      ? unpaidInvoices.length
+      ? unpaidInvoices.length + memberPendingCount
       : memberPendingCount > 0
         ? memberPendingCount
         : paymentPendingCount;
+
+  const hasLiveBillingPending =
+    backendOverview !== null && typeof revBilling.outstandingDuesInr === "number";
+  const pendingAmount = hasLiveBillingPending
+    ? Math.max(0, Number(revBilling.outstandingDuesInr))
+    : storePendingAmount;
+  const pendingCount = hasLiveBillingPending
+    ? Math.max(0, Number(revBilling.outstandingInvoiceCount ?? 0))
+    : storePendingCount;
 
   const localTodayCheckIns = scopedAttendance.filter((a) => {
     if (a.status.startsWith("Denied")) return false;

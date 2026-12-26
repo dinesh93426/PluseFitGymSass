@@ -146,6 +146,7 @@ export async function getBillingDashboard(caller: AuthenticatedContext, query: B
     refundAgg,
     duesAgg,
     overdueAgg,
+    uninvoicedUnpaidMemberships,
     methodGroups,
     branchGroups,
     branches,
@@ -206,6 +207,29 @@ export async function getBillingDashboard(caller: AuthenticatedContext, query: B
       _sum: { balanceDueInr: true },
       _count: { _all: true },
     }),
+    prisma.membership.findMany({
+      where: {
+        organizationId: caller.organizationId,
+        ...branchScope,
+        status: { in: ["ACTIVE", "PENDING_PAYMENT", "FROZEN"] },
+        paymentStatus: { in: ["PENDING", "PARTIALLY_PAID", "OVERDUE"] },
+        invoices: {
+          none: {
+            status: { in: ["ISSUED", "PARTIALLY_PAID", "PENDING", "OVERDUE", "PAID"] },
+          },
+        },
+      },
+      select: {
+        id: true,
+        finalAmountInr: true,
+        paymentStatus: true,
+        endDate: true,
+        payments: {
+          where: { status: { in: ALL_REVENUE_ELIGIBLE_STATUSES } },
+          select: { amountInr: true, refundedAmountInr: true },
+        },
+      },
+    }),
     prisma.payment.groupBy({
       by: ["method"],
       where: basePaymentWhere,
@@ -262,6 +286,26 @@ export async function getBillingDashboard(caller: AuthenticatedContext, query: B
   const netCollected = (gross?: Prisma.Decimal | null, ref?: Prisma.Decimal | null) =>
     paiseToRupeeNumber(Math.max(0, toPaise(gross ?? 0) - toPaise(ref ?? 0)));
 
+  let extraMembershipDuesPaise = 0;
+  let extraMembershipDuesCount = 0;
+  let extraOverdueMembershipPaise = 0;
+  let extraOverdueMembershipCount = 0;
+  for (const ms of uninvoicedUnpaidMemberships) {
+    const settledPaise = ms.payments.reduce(
+      (sum, p) => sum + Math.max(0, toPaise(p.amountInr) - toPaise(p.refundedAmountInr)),
+      0
+    );
+    const remainingPaise = Math.max(0, toPaise(ms.finalAmountInr) - settledPaise);
+    if (remainingPaise > 0) {
+      extraMembershipDuesPaise += remainingPaise;
+      extraMembershipDuesCount += 1;
+      if (ms.paymentStatus === "OVERDUE" || ms.endDate < now) {
+        extraOverdueMembershipPaise += remainingPaise;
+        extraOverdueMembershipCount += 1;
+      }
+    }
+  }
+
   return {
     timezone: tz,
     todayRevenueInr: netCollected(todayAgg._sum.amountInr, todayAgg._sum.refundedAmountInr),
@@ -271,10 +315,14 @@ export async function getBillingDashboard(caller: AuthenticatedContext, query: B
       totalCollectedAgg._sum.amountInr,
       totalCollectedAgg._sum.refundedAmountInr
     ),
-    outstandingDuesInr: paiseToRupeeNumber(toPaise(duesAgg._sum.balanceDueInr ?? 0)),
-    outstandingInvoiceCount: duesAgg._count._all,
-    overduePaymentsInr: paiseToRupeeNumber(toPaise(overdueAgg._sum.balanceDueInr ?? 0)),
-    overdueInvoiceCount: overdueAgg._count._all,
+    outstandingDuesInr: paiseToRupeeNumber(
+      toPaise(duesAgg._sum.balanceDueInr ?? 0) + extraMembershipDuesPaise
+    ),
+    outstandingInvoiceCount: duesAgg._count._all + extraMembershipDuesCount,
+    overduePaymentsInr: paiseToRupeeNumber(
+      toPaise(overdueAgg._sum.balanceDueInr ?? 0) + extraOverdueMembershipPaise
+    ),
+    overdueInvoiceCount: overdueAgg._count._all + extraOverdueMembershipCount,
     refundTotalsInr: paiseToRupeeNumber(toPaise(refundAgg._sum.amountInr ?? 0)),
     refundCount: refundAgg._count._all,
     paymentMethodBreakdown: methodGroups.map((m) => ({

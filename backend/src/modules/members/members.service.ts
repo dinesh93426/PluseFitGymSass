@@ -317,8 +317,66 @@ export async function searchMembers(
     }),
   ]);
 
+  const memberIds = items.map((m) => m.id);
+  const [openInvoiceGroups, settledPaymentGroups] = memberIds.length
+    ? await Promise.all([
+        prisma.invoice.groupBy({
+          by: ["memberId"],
+          where: {
+            organizationId: caller.organizationId,
+            memberId: { in: memberIds },
+            status: { in: ["ISSUED", "PARTIALLY_PAID", "PENDING", "OVERDUE"] },
+            balanceDueInr: { gt: 0 },
+          },
+          _sum: { balanceDueInr: true },
+        }),
+        prisma.payment.groupBy({
+          by: ["memberId"],
+          where: {
+            organizationId: caller.organizationId,
+            memberId: { in: memberIds },
+            status: { in: ["SUCCESS", "PAID", "PARTIALLY_REFUNDED"] },
+          },
+          _sum: { amountInr: true, refundedAmountInr: true },
+        }),
+      ])
+    : [[], []];
+
+  const invoiceDueByMember = new Map<string, number>(
+    openInvoiceGroups.map((g) => [g.memberId, Math.max(0, Number(g._sum.balanceDueInr ?? 0))])
+  );
+  const paidByMember = new Map<string, number>(
+    settledPaymentGroups.map((g) => [
+      g.memberId,
+      Math.max(0, Number(g._sum.amountInr ?? 0) - Number(g._sum.refundedAmountInr ?? 0)),
+    ])
+  );
+
+  const enrichedItems = items.map((m) => {
+    const paidAmountInr = paidByMember.get(m.id) ?? 0;
+    const invoiceDueInr = invoiceDueByMember.get(m.id) ?? 0;
+    const activeMs = m.memberships[0];
+    const uninvoicedDueInr =
+      invoiceDueInr === 0 &&
+      activeMs &&
+      ["PENDING", "PARTIALLY_PAID", "OVERDUE"].includes(activeMs.paymentStatus) &&
+      ["ACTIVE", "PENDING_PAYMENT", "FROZEN"].includes(activeMs.status)
+        ? Math.max(0, Number(activeMs.finalAmountInr) - paidAmountInr)
+        : 0;
+    const dueAmountInr = Math.round((invoiceDueInr + uninvoicedDueInr) * 100) / 100;
+    const enrichedMemberships = m.memberships.map((ms, idx) =>
+      idx === 0 ? { ...ms, dueAmountInr, paidAmountInr } : ms
+    );
+    return {
+      ...m,
+      memberships: enrichedMemberships,
+      pendingDueInr: dueAmountInr,
+      totalPaidInr: paidAmountInr,
+    };
+  });
+
   return {
-    items: items.map((m) => serializeMember(m, canSensitive)),
+    items: enrichedItems.map((m) => serializeMember(m, canSensitive)),
     pagination: {
       page: query.page,
       limit: query.limit,

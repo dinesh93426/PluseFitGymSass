@@ -67,9 +67,9 @@ test("GET /health, /ready, /api/v1/health, /api/docs.json and standardized respo
     assert.ok(swaggerUi.text?.includes("Swagger UI"));
 
     const stub = await requestJson(server, "/api/v1/expenses");
-    assert.equal(stub.status, 501);
+    assert.equal(stub.status, 401);
     assert.equal(stub.body.success, false);
-    assert.equal((stub.body.error as { code: string }).code, "NOT_IMPLEMENTED");
+    assert.equal((stub.body.error as { code: string }).code, "UNAUTHORIZED");
 
     const unauthNotifications = await requestJson(server, "/api/v1/notifications");
     assert.equal(unauthNotifications.status, 401);

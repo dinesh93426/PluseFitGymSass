@@ -130,6 +130,8 @@ export function serializeMember(
     branch?: { id: string; name: string; code: string } | null;
     assignedTrainer?: { id: string; fullName: string; specialty: string; employeeCode: string } | null;
     memberships?: unknown[];
+    pendingDueInr?: number;
+    totalPaidInr?: number;
   },
   canViewSensitive: boolean
 ) {
@@ -173,6 +175,8 @@ export function serializeMember(
     joinDate: member.joinDate,
     lastVisitAt: member.lastVisitAt,
     notes: member.notes,
+    ...(member.pendingDueInr !== undefined ? { pendingDueInr: member.pendingDueInr } : {}),
+    ...(member.totalPaidInr !== undefined ? { totalPaidInr: member.totalPaidInr } : {}),
     ...(member.memberships ? { memberships: member.memberships } : {}),
     createdAt: member.createdAt,
     updatedAt: member.updatedAt,

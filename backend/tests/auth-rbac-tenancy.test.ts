@@ -4,6 +4,7 @@ import http from "node:http";
 import jwt from "jsonwebtoken";
 import { createApp } from "../src/app";
 import { prisma } from "../src/config/database";
+import { grantProPlanForTest } from "./test-utils";
 import { env } from "../src/config/env";
 import { clearTestEmailOutbox, getTestEmailOutbox } from "../src/services/email.service";
 
@@ -167,6 +168,7 @@ test("1. Organization registration creates Org A + Branch + Owner, rejects dupli
     user: { id: string; emailVerified: boolean };
   };
   orgAId = data.organization.id;
+  await grantProPlanForTest(orgAId);
   orgABranch1Id = data.branch.id;
   orgAOwnerId = data.user.id;
   assert.equal(data.user.emailVerified, false);
@@ -232,7 +234,7 @@ test("2. Login, incorrect password, expired access token, refresh rotation & reu
     permissions: string[];
     refreshToken?: string;
   };
-  assert.equal(data.refreshToken, undefined, "Raw refresh token must not appear in JSON body");
+  assert.ok(typeof data.refreshToken === "string" && data.refreshToken.length > 10, "Refresh token is returned for native/mobile fallback alongside HttpOnly cookie");
   assert.equal(data.user.emailVerified, true);
   assert.ok(data.roles.includes("GYM_OWNER"));
   assert.ok(data.permissions.includes("members.view"));
@@ -510,16 +512,14 @@ test("4. Role-Based Access Control across Owner, Branch Manager, Trainer, Recept
   const scopedUsers = await apiRequest(server, "GET", "/api/v1/users", {
     token: orgAManagerToken,
   });
-  assert.equal(scopedUsers.status, 200);
-  const visibleUsers = (scopedUsers.body.data as { users: Array<{ id: string }> }).users;
-  assert.equal(visibleUsers.some((user) => user.id === branch2Trainer.id), false);
+  assert.equal(scopedUsers.status, 403);
   const hiddenBranchUser = await apiRequest(
     server,
     "GET",
     `/api/v1/users/${branch2Trainer.id}`,
     { token: orgAManagerToken }
   );
-  assert.equal(hiddenBranchUser.status, 404);
+  assert.equal(hiddenBranchUser.status, 403);
 
   const rec = await createRoleUser("RECEPTIONIST", "rec", [orgABranch1Id]);
   orgAReceptionistToken = rec.token;

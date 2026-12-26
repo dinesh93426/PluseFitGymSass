@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { FileText, Plus, RotateCcw } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
@@ -20,14 +20,17 @@ import {
 } from "@/components/payments/refunds-and-reports";
 import { ReceiptPreviewDialog } from "@/components/payments/receipt-preview-dialog";
 import { WhatsAppPaymentRequestsCard } from "@/components/payments/whatsapp-payment-requests-card";
+import { useAuthStore } from "@/store/useAuthStore";
 import { useGymStore } from "@/store/useGymStore";
 import { useTenantContext } from "@/hooks/useFilteredData";
+import { paymentsService } from "@/services/payments.service";
 import { Invoice, PaymentTransaction } from "@/types/gym";
 import { formatINR } from "@/lib/format";
 import { toast } from "sonner";
 
 export default function PaymentsPage() {
-  const { activeGym, activeGymId, filterByScope, getBranchName } = useTenantContext();
+  const { activeGym, activeGymId, activeBranchId, filterByScope, getBranchName } = useTenantContext();
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const payments = useGymStore((s) => s.payments);
   const invoices = useGymStore((s) => s.invoices);
   const refunds = useGymStore((s) => s.refunds);
@@ -40,6 +43,23 @@ export default function PaymentsPage() {
   const [refundTarget, setRefundTarget] = useState<PaymentTransaction | null>(null);
   const [refundAmt, setRefundAmt] = useState(0);
   const [refundReason, setRefundReason] = useState("Member cancellation / billing adjustment");
+  const [billingSummary, setBillingSummary] = useState<Record<string, unknown> | null>(null);
+
+  const refreshBilling = useCallback(async () => {
+    if (!isAuthenticated) return;
+    try {
+      const summary = await paymentsService.getBillingDashboard(
+        activeBranchId === "all" ? undefined : activeBranchId
+      );
+      setBillingSummary(summary);
+    } catch {
+      // ignore if user lacks billing.reports permission
+    }
+  }, [activeBranchId, isAuthenticated]);
+
+  useEffect(() => {
+    void refreshBilling();
+  }, [refreshBilling]);
 
   const scopedPayments = useMemo(() => filterByScope(payments), [filterByScope, payments]);
   const scopedInvoices = useMemo(() => filterByScope(invoices), [filterByScope, invoices]);
@@ -47,9 +67,28 @@ export default function PaymentsPage() {
   const scopedMembers = useMemo(() => filterByScope(members), [filterByScope, members]);
   const gymPlans = useMemo(() => plans.filter((p) => p.gymId === activeGymId), [plans, activeGymId]);
 
-  const duesCount = scopedPayments.filter(
-    (p) => p.status === "Pending" || p.status === "Overdue" || p.status === "Partially Paid"
+  const openInvoices = useMemo(
+    () =>
+      scopedInvoices.filter((inv) => {
+        if (inv.status === "Paid") return false;
+        const due = inv.balanceDue ?? Math.max(0, inv.total - (inv.amountPaid ?? 0));
+        return due > 0;
+      }),
+    [scopedInvoices]
+  );
+  const openInvoiceMemberIds = useMemo(
+    () => new Set(openInvoices.map((inv) => inv.memberId)),
+    [openInvoices]
+  );
+  const extraPaymentDuesCount = scopedPayments.filter(
+    (p) =>
+      (p.status === "Pending" || p.status === "Overdue" || p.status === "Partially Paid") &&
+      !openInvoiceMemberIds.has(p.memberId)
   ).length;
+  const duesCount =
+    billingSummary && typeof billingSummary.outstandingInvoiceCount === "number"
+      ? Math.max(Number(billingSummary.outstandingInvoiceCount), openInvoices.length + extraPaymentDuesCount)
+      : openInvoices.length + extraPaymentDuesCount;
 
   const openReceiptForPayment = (p: PaymentTransaction) => {
     const subtotal = p.subtotal ?? Math.round(p.amount / 1.18);
@@ -103,7 +142,7 @@ export default function PaymentsPage() {
         }
       />
 
-      <WhatsAppPaymentRequestsCard />
+      <WhatsAppPaymentRequestsCard onUpdated={() => void refreshBilling()} />
 
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="w-full justify-start overflow-x-auto">
@@ -118,7 +157,9 @@ export default function PaymentsPage() {
         <TabsContent value="dashboard">
           <PaymentsDashboardView
             payments={scopedPayments}
+            invoices={scopedInvoices}
             refunds={scopedRefunds}
+            billingSummary={billingSummary}
             onOpenDues={() => setTab("dues")}
           />
         </TabsContent>
@@ -138,12 +179,21 @@ export default function PaymentsPage() {
           <RecordPaymentForm
             members={scopedMembers}
             plans={gymPlans}
-            onSuccess={() => setTab("transactions")}
+            invoices={scopedInvoices}
+            onSuccess={() => {
+              void refreshBilling();
+              setTab("transactions");
+            }}
           />
         </TabsContent>
 
         <TabsContent value="dues">
-          <PendingDuesView payments={scopedPayments} members={scopedMembers} />
+          <PendingDuesView
+            payments={scopedPayments}
+            invoices={scopedInvoices}
+            members={scopedMembers}
+            onSettled={() => void refreshBilling()}
+          />
         </TabsContent>
 
         <TabsContent value="refunds">

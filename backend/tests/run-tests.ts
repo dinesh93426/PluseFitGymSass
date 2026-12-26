@@ -24,6 +24,44 @@ function toTestSchemaUrl(rawUrl: string | undefined): string {
 const testDbUrl = toTestSchemaUrl(process.env.DATABASE_URL);
 const testDirectUrl = toTestSchemaUrl(process.env.DIRECT_URL || process.env.DATABASE_URL);
 
+if (!testDbUrl.includes("schema=pulsefit_test")) {
+  throw new Error("Refusing to sync non-test schema in run-tests.ts");
+}
+
+const syncRes = spawnSync(
+  process.platform === "win32" ? "npx.cmd" : "npx",
+  ["prisma", "db", "push", "--skip-generate", "--accept-data-loss"],
+  {
+    stdio: "inherit",
+    shell: process.platform === "win32",
+    env: {
+      ...process.env,
+      DATABASE_URL: testDbUrl,
+      DIRECT_URL: testDirectUrl,
+    },
+  }
+);
+if (syncRes.status !== 0) {
+  process.exit(syncRes.status ?? 1);
+}
+
+const seedRes = spawnSync(
+  process.platform === "win32" ? "npx.cmd" : "npx",
+  ["tsx", "prisma/seed.ts"],
+  {
+    stdio: "inherit",
+    shell: process.platform === "win32",
+    env: {
+      ...process.env,
+      DATABASE_URL: testDbUrl,
+      DIRECT_URL: testDirectUrl,
+    },
+  }
+);
+if (seedRes.status !== 0) {
+  process.exit(seedRes.status ?? 1);
+}
+
 const res = spawnSync(
   process.execPath,
   [
@@ -43,6 +81,7 @@ const res = spawnSync(
     "tests/staff-fitness-classes.test.ts",
     "tests/ai-analytics.test.ts",
     "tests/pilot-launch.test.ts",
+    "tests/member-portal.test.ts",
   ],
   {
     stdio: "inherit",

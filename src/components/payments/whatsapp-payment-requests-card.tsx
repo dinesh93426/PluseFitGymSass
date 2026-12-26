@@ -8,8 +8,14 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { formatDate, formatINR } from "@/lib/format";
 import { memberPortalService } from "@/services/member-portal.service";
+import { useGymStore } from "@/store/useGymStore";
 
-export function WhatsAppPaymentRequestsCard() {
+export function WhatsAppPaymentRequestsCard({
+  onUpdated,
+}: {
+  onUpdated?: () => void;
+}) {
+  const hydrateFromBackend = useGymStore((s) => s.hydrateFromBackend);
   const [items, setItems] = useState<
     Array<{
       id: string;
@@ -50,7 +56,8 @@ export function WhatsAppPaymentRequestsCard() {
         notes: "Manually verified by gym owner after WhatsApp payment confirmation.",
       });
       toast.success(`Payment ${ref} verified & receipt generated.`);
-      await loadRequests();
+      await Promise.all([loadRequests(), hydrateFromBackend()]);
+      onUpdated?.();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to verify payment");
     } finally {
@@ -63,7 +70,8 @@ export function WhatsAppPaymentRequestsCard() {
     try {
       await memberPortalService.rejectPaymentRequest(id, "Payment not received / cancelled.");
       toast.success("Payment request rejected.");
-      await loadRequests();
+      await Promise.all([loadRequests(), hydrateFromBackend()]);
+      onUpdated?.();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to reject request");
     } finally {

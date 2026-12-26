@@ -29,7 +29,7 @@ import { KpiCard } from "@/components/shared/kpi-card";
 import { ChartCard } from "@/components/shared/chart-card";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { PaymentTransaction, RefundRecord } from "@/types/gym";
+import { Invoice, PaymentTransaction, RefundRecord } from "@/types/gym";
 import { formatDate, formatINR } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -52,11 +52,15 @@ function startOfWeek(date: Date) {
 
 export function PaymentsDashboardView({
   payments,
+  invoices = [],
   refunds,
+  billingSummary,
   onOpenDues,
 }: {
   payments: PaymentTransaction[];
+  invoices?: Invoice[];
   refunds: RefundRecord[];
+  billingSummary?: Record<string, unknown> | null;
   onOpenDues: () => void;
 }) {
   const [period, setPeriod] = useState<PeriodFilter>("monthly");
@@ -72,12 +76,43 @@ export function PaymentsDashboardView({
       return date >= monthStart && date < nextMonthStart;
     })
     .reduce((sum, payment) => sum + settledAmount(payment), 0);
-  const pendingSum = payments
-    .filter((p) => p.status === "Pending" || p.status === "Partially Paid")
+  const openInvoices = invoices.filter((inv) => {
+    if (inv.status === "Paid") return false;
+    const due = inv.balanceDue ?? Math.max(0, inv.total - (inv.amountPaid ?? 0));
+    return due > 0;
+  });
+  const openInvoiceMemberIds = new Set(openInvoices.map((inv) => inv.memberId));
+  const storeOverdueInvoiceSum = openInvoices
+    .filter((inv) => {
+      const dueDate = new Date(inv.dueDate);
+      return inv.status === "Overdue" || (!Number.isNaN(dueDate.getTime()) && dueDate < now);
+    })
+    .reduce((s, inv) => s + (inv.balanceDue ?? Math.max(0, inv.total - (inv.amountPaid ?? 0))), 0);
+  const storePendingInvoiceSum = openInvoices
+    .filter((inv) => {
+      const dueDate = new Date(inv.dueDate);
+      return !(inv.status === "Overdue" || (!Number.isNaN(dueDate.getTime()) && dueDate < now));
+    })
+    .reduce((s, inv) => s + (inv.balanceDue ?? Math.max(0, inv.total - (inv.amountPaid ?? 0))), 0);
+  const storePendingPaymentSum = payments
+    .filter(
+      (p) =>
+        (p.status === "Pending" || p.status === "Partially Paid") &&
+        !openInvoiceMemberIds.has(p.memberId)
+    )
     .reduce((s, p) => s + Math.max(0, p.amount - (p.amountPaid ?? 0)), 0);
-  const overdueSum = payments
-    .filter((p) => p.status === "Overdue")
+  const storeOverduePaymentSum = payments
+    .filter((p) => p.status === "Overdue" && !openInvoiceMemberIds.has(p.memberId))
     .reduce((s, p) => s + Math.max(0, p.amount - (p.amountPaid ?? 0)), 0);
+
+  const hasLiveBilling = billingSummary && typeof billingSummary.outstandingDuesInr === "number";
+  const overdueSum = hasLiveBilling
+    ? Math.max(0, Number(billingSummary.overduePaymentsInr ?? 0))
+    : storeOverdueInvoiceSum + storeOverduePaymentSum;
+  const totalOutstanding = hasLiveBilling
+    ? Math.max(0, Number(billingSummary.outstandingDuesInr ?? 0))
+    : storePendingInvoiceSum + storePendingPaymentSum + overdueSum;
+  const pendingSum = Math.max(0, totalOutstanding - overdueSum);
   const totalRefunds = refunds.reduce((s, r) => s + r.refundAmount, 0);
 
   const totalBilled = paidSum + pendingSum + overdueSum || 1;
@@ -155,9 +190,30 @@ export function PaymentsDashboardView({
     { label: "Overdue", amount: overdueSum, color: "bg-[#D96C6C]", pct: Math.round((overdueSum / totalBilled) * 100) },
   ];
 
-  const upcomingDues = payments.filter(
-    (p) => p.status === "Pending" || p.status === "Overdue" || p.status === "Partially Paid"
-  );
+  const upcomingDues = [
+    ...openInvoices.map((inv) => ({
+      id: inv.id,
+      memberName: inv.memberName,
+      planName: `${inv.invoiceNo} · ${inv.planName}`,
+      dueDate: inv.dueDate || inv.issueDate,
+      remaining: inv.balanceDue ?? Math.max(0, inv.total - (inv.amountPaid ?? 0)),
+      status: inv.status,
+    })),
+    ...payments
+      .filter(
+        (p) =>
+          (p.status === "Pending" || p.status === "Overdue" || p.status === "Partially Paid") &&
+          !openInvoiceMemberIds.has(p.memberId)
+      )
+      .map((p) => ({
+        id: p.id,
+        memberName: p.memberName,
+        planName: p.planName,
+        dueDate: p.dueDate ?? p.date,
+        remaining: Math.max(0, p.amount - (p.amountPaid ?? 0)),
+        status: p.status,
+      })),
+  ];
 
   return (
     <div className="space-y-6">
@@ -353,23 +409,20 @@ export function PaymentsDashboardView({
             {upcomingDues.length === 0 ? (
               <p className="py-6 text-center text-xs text-[#84918D]">All member dues are cleared.</p>
             ) : (
-              upcomingDues.slice(0, 5).map((d) => {
-                const rem = Math.max(0, d.amount - (d.amountPaid ?? 0));
-                return (
+              upcomingDues.slice(0, 5).map((d) => (
                   <div key={d.id} className="flex items-center justify-between py-3 text-xs">
                     <div>
                       <p className="font-semibold text-[#202C2B]">{d.memberName}</p>
                       <p className="text-[#84918D]">
-                        {d.planName} · Due {formatDate(d.dueDate ?? d.date)}
+                        {d.planName} · Due {formatDate(d.dueDate)}
                       </p>
                     </div>
                     <div className="text-right">
-                      <p className="font-bold text-[#D96C6C] tabular-nums">{formatINR(rem)}</p>
+                      <p className="font-bold text-[#D96C6C] tabular-nums">{formatINR(d.remaining)}</p>
                       <StatusBadge status={d.status} />
                     </div>
                   </div>
-                );
-              })
+                ))
             )}
           </CardContent>
         </Card>

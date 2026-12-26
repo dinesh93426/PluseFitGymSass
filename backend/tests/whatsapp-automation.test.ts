@@ -3,6 +3,7 @@ import http from "node:http";
 import test, { after, before } from "node:test";
 import { createApp } from "../src/app";
 import { prisma } from "../src/config/database";
+import { grantProPlanForTest } from "./test-utils";
 import { env } from "../src/config/env";
 import {
   computeExponentialBackoffMs,
@@ -241,6 +242,7 @@ before(async () => {
   assert.equal(regA.status, 201);
   const aData = regA.body.data as { organization: { id: string }; branch: { id: string } };
   orgAId = aData.organization.id;
+  await grantProPlanForTest(orgAId);
   orgABranch1Id = aData.branch.id;
 
   const loginA = await apiRequest(server, "POST", "/api/v1/auth/login", {
@@ -341,6 +343,7 @@ before(async () => {
   assert.equal(regB.status, 201);
   const bData = regB.body.data as { organization: { id: string }; branch: { id: string } };
   orgBId = bData.organization.id;
+  await grantProPlanForTest(orgBId);
   orgBBranchId = bData.branch.id;
   const loginB = await apiRequest(server, "POST", "/api/v1/auth/login", {
     body: { email: emailB, password: "StrongPassword1" },
@@ -473,6 +476,16 @@ test("WhatsApp Connection & Templates: encrypts tokens, redacts responses, valid
   assert.ok(templatesBefore.length >= 10);
   const draftRenewal = templatesBefore.find((t) => t.name === "gym_membership_renewal_reminder")!;
   assert.equal(draftRenewal.approvalStatus, "DRAFT");
+
+  // Ensure transactional opt-in is recorded before testing DRAFT template rejection
+  await apiRequest(server, "POST", "/api/v1/whatsapp/consent", {
+    token: orgAOwnerToken,
+    body: {
+      memberId,
+      transactionalStatus: "OPTED_IN",
+      optInSource: "MEMBER_PORTAL",
+    },
+  });
 
   // Sending DRAFT template must fail (400) -> never bypass Meta approval
   const sendDraftFail = await apiRequest(server, "POST", "/api/v1/whatsapp/messages/send", {
