@@ -39,17 +39,18 @@ export async function getTaxSettings(caller: AuthenticatedContext) {
   if (org.taxSettings) {
     return {
       ...org.taxSettings,
-      defaultTaxRatePct: Number(org.taxSettings.defaultTaxRatePct),
+      gstEnabled: false,
+      defaultTaxRatePct: 0,
     };
   }
 
   return {
     organizationId: org.id,
-    gstEnabled: true,
+    gstEnabled: false,
     gstin: org.gstin,
     legalName: org.legalName,
     state: org.state,
-    defaultTaxRatePct: 18,
+    defaultTaxRatePct: 0,
     defaultTaxMode: "EXCLUSIVE" as const,
     allowOverpaymentAdvance: false,
     invoicePrefix: "INV",

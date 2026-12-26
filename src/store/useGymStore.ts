@@ -1427,9 +1427,9 @@ export const useGymStore = create<GymState>((set, get) => ({
                 memberName: member.fullName,
                 memberPhone: member.phone,
                 planName: `${payload.planName} (Renewal)`,
-                subtotal: Math.round(payload.finalAmount / 1.18),
-                cgst: Math.round((payload.finalAmount - Math.round(payload.finalAmount / 1.18)) / 2),
-                sgst: Math.round((payload.finalAmount - Math.round(payload.finalAmount / 1.18)) / 2),
+                subtotal: payload.finalAmount,
+                cgst: 0,
+                sgst: 0,
                 total: payload.finalAmount,
                 amountPaid: paidNow,
                 balanceDue: pendingDelta,
@@ -2180,10 +2180,10 @@ export const useGymStore = create<GymState>((set, get) => ({
     const status: PaymentTransaction["status"] =
       balance === 0 ? "Paid" : paidNow > 0 ? "Partially Paid" : "Pending";
 
-    const taxableBase = Math.round(payload.finalAmount / (1 + payload.taxPct / 100));
-    const gstAmount = Math.max(0, payload.finalAmount - taxableBase);
-    const cgst = Math.round(gstAmount / 2);
-    const sgst = gstAmount - cgst;
+    const taxableBase = payload.finalAmount;
+    const gstAmount = 0;
+    const cgst = 0;
+    const sgst = 0;
 
     const newTxn: PaymentTransaction = {
       id: uid("pay"),
@@ -2195,7 +2195,7 @@ export const useGymStore = create<GymState>((set, get) => ({
       planName: payload.planName,
       subtotal: taxableBase,
       discountAmount: payload.discountAmount,
-      taxPct: payload.taxPct,
+      taxPct: 0,
       amount: payload.finalAmount,
       amountPaid: paidNow,
       gstAmount,

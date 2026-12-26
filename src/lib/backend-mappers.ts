@@ -259,7 +259,7 @@ export function mapPlan(p: AnyRec, orgId: string): MembershipPlan {
     priceInr: Math.max(0, basePriceInr - discountInr),
     originalPriceInr: basePriceInr,
     discountInr,
-    gstPct: num(p.gstPct ?? p.taxRatePct, 18),
+    gstPct: 0,
     setupFeeInr: num(p.registrationFeeInr ?? p.setupFeeInr),
     freezeLimitDays: num(p.freezeLimitDays ?? p.freezeMaxDays, 30),
     maxAttendancePerDay: num(p.maxAttendancePerDay ?? p.maxCheckInsPerDay, 1),

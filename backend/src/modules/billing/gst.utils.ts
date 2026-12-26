@@ -156,9 +156,7 @@ export function calculateInvoiceGstPaise(params: {
       );
     }
 
-    const taxRateBps = params.gstEnabled
-      ? toBasisPoints(item.taxRatePct ?? params.defaultTaxRatePct)
-      : 0;
+    const taxRateBps = 0;
     if (taxRateBps < 0 || taxRateBps > 10000) {
       throw new AppError("Tax rate must be between 0% and 100%", 400);
     }
