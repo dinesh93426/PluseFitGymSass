@@ -595,23 +595,6 @@ export function MemberPortalDashboard({
                 </div>
               </div>
 
-              {data.pendingPaymentRequests.length > 0 && (
-                <div className="space-y-2.5 rounded-2xl border border-[#E4EAE5] bg-white p-5">
-                  <h3 className="text-sm font-bold">Pending WhatsApp Payment Requests</h3>
-                  {data.pendingPaymentRequests.map((req) => (
-                    <div
-                      key={req.id}
-                      className="flex items-center justify-between rounded-xl bg-[#EEF2EA] px-3.5 py-2.5 text-xs"
-                    >
-                      <span>
-                        <span className="font-mono font-semibold">{req.referenceNo}</span> ·{" "}
-                        {req.planName || "Membership"} · {formatINR(req.amountInr)}
-                      </span>
-                      <StatusPill label={req.status} tone="warning" />
-                    </div>
-                  ))}
-                </div>
-              )}
             </div>
           )}
 
