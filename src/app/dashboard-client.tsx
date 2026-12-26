@@ -50,6 +50,7 @@ export default function DashboardClient() {
   const members = useGymStore((s) => s.members);
   const plans = useGymStore((s) => s.plans);
   const payments = useGymStore((s) => s.payments);
+  const invoices = useGymStore((s) => s.invoices);
   const attendance = useGymStore((s) => s.attendance);
   const leads = useGymStore((s) => s.leads);
   const setActiveBranch = useGymStore((s) => s.setActiveBranch);
@@ -90,6 +91,7 @@ export default function DashboardClient() {
 
   const scopedMembers = useMemo(() => filterByScope(members), [filterByScope, members]);
   const scopedPayments = useMemo(() => filterByScope(payments), [filterByScope, payments]);
+  const scopedInvoices = useMemo(() => filterByScope(invoices), [filterByScope, invoices]);
   const scopedAttendance = useMemo(() => filterByScope(attendance), [filterByScope, attendance]);
   const scopedLeads = useMemo(() => filterByScope(leads), [filterByScope, leads]);
   const gymPlans = useMemo(() => plans.filter((p) => p.gymId === activeGymId), [plans, activeGymId]);
@@ -126,15 +128,44 @@ export default function DashboardClient() {
   );
   const prevMonthRevenue = Number(revComparisons.previousMonthNetRevenueInr ?? 0);
 
-  const pendingAmount = scopedPayments
+  const unpaidInvoices = scopedInvoices.filter((inv) => {
+    if (inv.status === "Paid") return false;
+    const due = inv.balanceDue ?? Math.max(0, inv.total - (inv.amountPaid ?? 0));
+    return due > 0;
+  });
+  const invoicePendingAmount = unpaidInvoices.reduce(
+    (sum, inv) => sum + (inv.balanceDue ?? Math.max(0, inv.total - (inv.amountPaid ?? 0))),
+    0
+  );
+  const memberPendingAmount = scopedMembers.reduce((sum, m) => sum + Math.max(0, m.pendingDue ?? 0), 0);
+  const memberPendingCount = scopedMembers.filter((m) => (m.pendingDue ?? 0) > 0).length;
+  const paymentPendingAmount = scopedPayments
     .filter((p) => p.status === "Pending" || p.status === "Overdue")
     .reduce((sum, p) => sum + p.amount, 0);
-  const pendingCount = scopedPayments.filter((p) => p.status !== "Paid").length;
+  const paymentPendingCount = scopedPayments.filter((p) => p.status !== "Paid").length;
 
-  const todayCheckIns = Number(
-    attOverview.todayTotalCheckIns ??
-      scopedAttendance.filter((a) => a.status === "Granted").length
-  );
+  const pendingAmount =
+    invoicePendingAmount > 0
+      ? invoicePendingAmount
+      : memberPendingAmount > 0
+        ? memberPendingAmount
+        : paymentPendingAmount;
+  const pendingCount =
+    unpaidInvoices.length > 0
+      ? unpaidInvoices.length
+      : memberPendingCount > 0
+        ? memberPendingCount
+        : paymentPendingCount;
+
+  const localTodayCheckIns = scopedAttendance.filter((a) => {
+    if (a.status.startsWith("Denied")) return false;
+    const d = new Date(a.checkInTime);
+    if (Number.isNaN(d.getTime())) return false;
+    const rowKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    return rowKey === todayKey;
+  }).length;
+
+  const todayCheckIns = Number(attOverview.todayTotalCheckIns ?? localTodayCheckIns);
 
   const openLeadsCount = Number(
     leadOverview.openLeads ??
