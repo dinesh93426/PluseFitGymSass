@@ -225,9 +225,13 @@ export function MemberPortalDashboard({
     setCreatingWa(true);
     try {
       const res = await memberApi.createWhatsAppPaymentRequest(membershipId);
-      setWaModal(res);
-      notify(`Payment request ${res.referenceNo} created (Pending verification).`);
-      await onRefresh();
+      setWaModal(null);
+      notify(`Opening WhatsApp for payment request ${res.referenceNo}...`);
+      const opened = window.open(res.whatsappUrl, "_blank", "noopener,noreferrer");
+      if (!opened) {
+        window.location.href = res.whatsappUrl;
+      }
+      void onRefresh();
     } catch (err) {
       notify(err instanceof Error ? err.message : "Could not create WhatsApp payment request");
     } finally {

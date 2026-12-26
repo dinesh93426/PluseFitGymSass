@@ -40,7 +40,13 @@ export function extractLocal10Digits(raw: string): string {
  */
 export function validateWhatsAppNumber(raw: string | null | undefined): string | null {
   if (!raw) return null;
-  const digits = raw.replace(/[^0-9]/g, "");
+  let digits = raw.replace(/[^0-9]/g, "");
+  if (digits.startsWith("00")) {
+    digits = digits.slice(2);
+  }
+  if (digits.length === 11 && digits.startsWith("0")) {
+    digits = digits.slice(1);
+  }
   if (digits.length === 10) {
     return `91${digits}`;
   }
