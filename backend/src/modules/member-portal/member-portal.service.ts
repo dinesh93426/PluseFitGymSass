@@ -56,9 +56,37 @@ export function clearTestMemberOtpOutbox() {
   }
 }
 
+async function resolveEffectiveWhatsAppNumber(params: {
+  organizationId: string;
+  org: {
+    whatsappBusinessNumber?: string | null;
+    phone?: string | null;
+    whatsappConnection?: { displayPhoneNumber?: string | null; status?: string } | null;
+  };
+  branchPhone?: string | null;
+}): Promise<string | null> {
+  const direct = getEffectiveWhatsAppNumber({
+    ...params.org,
+    branchPhone: params.branchPhone,
+  });
+  if (direct) return direct;
+
+  const ownerWithPhone = await prisma.user.findFirst({
+    where: {
+      organizationId: params.organizationId,
+      deletedAt: null,
+      phone: { not: null },
+    },
+    orderBy: { createdAt: "asc" },
+    select: { phone: true },
+  });
+  return validateWhatsAppNumber(ownerWithPhone?.phone);
+}
+
 function getEffectiveWhatsAppNumber(org: {
   whatsappBusinessNumber?: string | null;
   phone?: string | null;
+  branchPhone?: string | null;
   whatsappConnection?: { displayPhoneNumber?: string | null; status?: string } | null;
 }): string | null {
   if (org.whatsappBusinessNumber) {
@@ -71,6 +99,10 @@ function getEffectiveWhatsAppNumber(org: {
   }
   if (org.phone) {
     const validated = validateWhatsAppNumber(org.phone);
+    if (validated) return validated;
+  }
+  if (org.branchPhone) {
+    const validated = validateWhatsAppNumber(org.branchPhone);
     if (validated) return validated;
   }
   return null;
@@ -1087,7 +1119,13 @@ export async function getMemberDashboard(auth: MemberPortalAuthContext) {
         ? Math.max(0, totalMembershipAmount - amountPaidInr)
         : 0;
 
-  const whatsappConfigured = Boolean(getEffectiveWhatsAppNumber(org));
+  const whatsappConfigured = Boolean(
+    await resolveEffectiveWhatsAppNumber({
+      organizationId: auth.organizationId,
+      org,
+      branchPhone: branch.phone,
+    })
+  );
 
   return {
     profile: {
@@ -1246,6 +1284,7 @@ export async function createWhatsAppPaymentRequest(
       where: { id: auth.organizationId, deletedAt: null },
       select: {
         name: true,
+        phone: true,
         currency: true,
         whatsappBusinessNumber: true,
         whatsappPaymentTemplate: true,
@@ -1254,7 +1293,7 @@ export async function createWhatsAppPaymentRequest(
     }),
     prisma.branch.findFirst({
       where: { id: auth.branchId, organizationId: auth.organizationId, deletedAt: null },
-      select: { name: true },
+      select: { name: true, phone: true },
     }),
     prisma.invoice.findMany({
       where: {
@@ -1291,10 +1330,14 @@ export async function createWhatsAppPaymentRequest(
     throw new AppError("Member account or branch details not found", 404);
   }
 
-  const whatsappNumber = getEffectiveWhatsAppNumber(org);
+  const whatsappNumber = await resolveEffectiveWhatsAppNumber({
+    organizationId: auth.organizationId,
+    org,
+    branchPhone: branch.phone,
+  });
   if (!whatsappNumber) {
     throw new AppError(
-      "This gym has not configured its WhatsApp Business number yet. Please pay at reception.",
+      "This gym does not have a valid registered mobile or WhatsApp number yet. Please pay at reception.",
       400,
       [],
       "WHATSAPP_NOT_CONFIGURED"
