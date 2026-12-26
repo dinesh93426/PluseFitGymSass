@@ -240,6 +240,24 @@ router.get("/attendance", authenticateMemberPortal, async (req, res, next) => {
   }
 });
 
+router.post("/attendance/check-in", authenticateMemberPortal, async (req, res, next) => {
+  try {
+    const data = await mpService.memberPortalCheckIn(req.memberAuth!);
+    return sendSuccess(res, "Checked in successfully", data, 201);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post("/attendance/check-out", authenticateMemberPortal, async (req, res, next) => {
+  try {
+    const data = await mpService.memberPortalCheckOut(req.memberAuth!);
+    return sendSuccess(res, "Checked out successfully", data);
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get("/workouts", authenticateMemberPortal, async (req, res, next) => {
   try {
     const data = await mpService.getMemberWorkouts(req.memberAuth!);

@@ -1220,6 +1220,11 @@ export async function getMemberDashboard(auth: MemberPortalAuthContext) {
     attendance: {
       totalVisits: attendanceCount,
       lastVisitedAt: member.lastVisitAt ?? recentAttendance[0]?.checkInTime ?? null,
+      isCheckedIn: Boolean(recentAttendance[0] && recentAttendance[0].status === "CHECKED_IN" && !recentAttendance[0].checkOutTime),
+      activeCheckIn:
+        recentAttendance[0] && recentAttendance[0].status === "CHECKED_IN" && !recentAttendance[0].checkOutTime
+          ? { id: recentAttendance[0].id, checkInAt: recentAttendance[0].checkInTime }
+          : null,
       recentCheckIns: recentAttendance.map((a) => ({
         id: a.id,
         checkInAt: a.checkInTime,
@@ -1268,6 +1273,97 @@ export async function getMemberAttendanceDetails(auth: MemberPortalAuthContext) 
       method: r.method,
       status: r.status,
     })),
+  };
+}
+
+export async function memberPortalCheckIn(auth: MemberPortalAuthContext) {
+  const openRecord = await prisma.attendance.findFirst({
+    where: {
+      organizationId: auth.organizationId,
+      branchId: auth.branchId,
+      memberId: auth.memberId,
+      status: "CHECKED_IN",
+      checkOutTime: null,
+    },
+    orderBy: { checkInTime: "desc" },
+  });
+
+  if (openRecord) {
+    return {
+      alreadyCheckedIn: true,
+      record: {
+        id: openRecord.id,
+        checkInAt: openRecord.checkInTime,
+        status: openRecord.status,
+      },
+    };
+  }
+
+  const now = new Date();
+  const created = await prisma.$transaction(async (tx) => {
+    const rec = await tx.attendance.create({
+      data: {
+        organizationId: auth.organizationId,
+        branchId: auth.branchId,
+        memberId: auth.memberId,
+        attendanceDate: now,
+        checkInTime: now,
+        method: "QR_CODE",
+        deviceLabel: "Member Portal",
+        status: "CHECKED_IN",
+      },
+    });
+    await tx.member.update({
+      where: { id: auth.memberId },
+      data: { lastVisitAt: now },
+    });
+    return rec;
+  });
+
+  return {
+    alreadyCheckedIn: false,
+    record: {
+      id: created.id,
+      checkInAt: created.checkInTime,
+      status: created.status,
+    },
+  };
+}
+
+export async function memberPortalCheckOut(auth: MemberPortalAuthContext) {
+  const openRecord = await prisma.attendance.findFirst({
+    where: {
+      organizationId: auth.organizationId,
+      branchId: auth.branchId,
+      memberId: auth.memberId,
+      status: "CHECKED_IN",
+      checkOutTime: null,
+    },
+    orderBy: { checkInTime: "desc" },
+  });
+
+  if (!openRecord) {
+    throw new AppError("You are not currently checked in.", 400);
+  }
+
+  const now = new Date();
+  const durationMinutes = Math.max(1, Math.round((now.getTime() - openRecord.checkInTime.getTime()) / 60000));
+  const updated = await prisma.attendance.update({
+    where: { id: openRecord.id },
+    data: {
+      checkOutTime: now,
+      checkOutMethod: "QR_CODE",
+      durationMinutes,
+      status: "CHECKED_OUT",
+    },
+  });
+
+  return {
+    id: updated.id,
+    checkInAt: updated.checkInTime,
+    checkOutAt: updated.checkOutTime,
+    durationMinutes: updated.durationMinutes,
+    status: updated.status,
   };
 }
 

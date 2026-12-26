@@ -226,6 +226,8 @@ export interface MemberDashboardData {
   attendance: {
     totalVisits: number;
     lastVisitedAt: string | null;
+    isCheckedIn?: boolean;
+    activeCheckIn?: { id: string; checkInAt: string } | null;
     recentCheckIns: Array<{
       id: string;
       checkInAt: string;
@@ -311,6 +313,23 @@ export const memberApi = {
         status: string;
       }>;
     }>("/member-portal/attendance");
+  },
+
+  checkIn() {
+    return memberRequest<{
+      alreadyCheckedIn: boolean;
+      record: { id: string; checkInAt: string; status: string };
+    }>("/member-portal/attendance/check-in", { method: "POST" });
+  },
+
+  checkOut() {
+    return memberRequest<{
+      id: string;
+      checkInAt: string;
+      checkOutAt: string;
+      durationMinutes: number;
+      status: string;
+    }>("/member-portal/attendance/check-out", { method: "POST" });
   },
 
   createWhatsAppPaymentRequest(membershipId?: string) {

@@ -101,6 +101,7 @@ export function MemberPortalDashboard({
   const [waModal, setWaModal] = useState<WhatsAppPaymentRequestResult | null>(null);
   const [creatingWa, setCreatingWa] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [attendanceBusy, setAttendanceBusy] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [attendanceDays, setAttendanceDays] = useState<string[]>([]);
   const [workoutsData, setWorkoutsData] = useState<MemberWorkoutsResponse | null>(null);
@@ -174,6 +175,24 @@ export function MemberPortalDashboard({
       await Promise.all([onRefresh(), loadWorkouts(), loadDiets()]);
     } finally {
       setRefreshing(false);
+    }
+  }
+
+  async function handleAttendanceAction(action: "in" | "out") {
+    setAttendanceBusy(true);
+    try {
+      if (action === "in") {
+        const res = await memberApi.checkIn();
+        notify(res.alreadyCheckedIn ? "You are already checked in." : "Checked in! Have a great workout.");
+      } else {
+        const res = await memberApi.checkOut();
+        notify(`Checked out! Session duration: ${res.durationMinutes} min.`);
+      }
+      await onRefresh();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Could not update attendance");
+    } finally {
+      setAttendanceBusy(false);
     }
   }
 
@@ -595,6 +614,49 @@ export function MemberPortalDashboard({
                 </div>
               </div>
 
+              {/* Gym Attendance Check-In / Check-Out Card */}
+              <div className="rounded-3xl border border-[#DCE5DF] bg-white p-5 shadow-[0_6px_24px_rgba(7,91,85,0.06)]">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <h2 className="text-sm font-extrabold text-[#182321]">Gym Attendance</h2>
+                      <StatusPill
+                        label={data.attendance.isCheckedIn ? "Checked In" : "Not Checked In"}
+                        tone={data.attendance.isCheckedIn ? "success" : "neutral"}
+                      />
+                    </div>
+                    <p className="text-xs text-[#6C7B75]">
+                      {data.attendance.isCheckedIn && data.attendance.activeCheckIn
+                        ? `Checked in at ${new Date(data.attendance.activeCheckIn.checkInAt).toLocaleTimeString("en-IN", {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}`
+                        : "Tap I'm In when you arrive at the gym, and I'm Out when you finish."}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2.5">
+                    <button
+                      type="button"
+                      disabled={attendanceBusy || Boolean(data.attendance.isCheckedIn)}
+                      onClick={() => void handleAttendanceAction("in")}
+                      className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#075B55] to-[#0B7168] px-4 text-xs font-bold text-white shadow-sm transition hover:brightness-105 disabled:opacity-45"
+                    >
+                      <CheckCircle2 className="h-4 w-4" />
+                      I&apos;m In
+                    </button>
+                    <button
+                      type="button"
+                      disabled={attendanceBusy || !data.attendance.isCheckedIn}
+                      onClick={() => void handleAttendanceAction("out")}
+                      className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[#DCE5DF] bg-[#F8FAF7] px-4 text-xs font-bold text-[#182321] transition hover:bg-red-50 hover:text-red-700 disabled:opacity-45"
+                    >
+                      <LogOut className="h-4 w-4" />
+                      I&apos;m Out
+                    </button>
+                  </div>
+                </div>
+              </div>
             </div>
           )}
 
