@@ -63,8 +63,11 @@ export function AttendanceHistoryView({
 }) {
   const [query, setQuery] = useState("");
   const [dateRange, setDateRange] = useState("all");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
   const [planFilter, setPlanFilter] = useState("all");
   const [methodFilter, setMethodFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
   const [sortKey, setSortKey] = useState<SortKey>("checkInTime");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const [page, setPage] = useState(1);
@@ -72,21 +75,80 @@ export function AttendanceHistoryView({
 
   const memberMap = useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
 
+  const planOptions = useMemo(() => {
+    const names = new Set<string>(plans.map((p) => p.name).filter(Boolean));
+    for (const m of members) {
+      if (m.currentPlanName) names.add(m.currentPlanName);
+    }
+    for (const a of attendance) {
+      if (a.planName && a.planName !== "Membership") names.add(a.planName);
+    }
+    return Array.from(names).sort((a, b) => a.localeCompare(b));
+  }, [plans, members, attendance]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const now = new Date();
+    const toLocalDateStr = (d: Date) => {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    };
+    const todayStr = toLocalDateStr(now);
+    const yesterdayStr = toLocalDateStr(new Date(now.getTime() - 86400000));
+    const sevenDaysAgoStr = toLocalDateStr(new Date(now.getTime() - 6 * 86400000));
+    const thirtyDaysAgoStr = toLocalDateStr(new Date(now.getTime() - 29 * 86400000));
+
     return attendance.filter((a) => {
       const mem = memberMap.get(a.memberId);
-      const pName = a.planName ?? mem?.currentPlanName ?? "Standard";
+      const pName =
+        (a.planName && a.planName !== "Membership" ? a.planName : undefined) ??
+        mem?.currentPlanName ??
+        "Standard";
+      const rowDate = toLocalDateStr(new Date(a.checkInTime));
+
       if (planFilter !== "all" && pName !== planFilter) return false;
       if (methodFilter !== "all" && a.method !== methodFilter) return false;
-      if (dateRange === "today" && !a.checkInTime.startsWith("2026-12-11")) return false;
-      if (dateRange === "7d" && a.checkInTime.slice(0, 10) < "2026-12-05") return false;
+
+      if (statusFilter === "inside" && a.checkOutTime) return false;
+      else if (statusFilter === "checked_out" && !a.checkOutTime) return false;
+      else if (statusFilter === "granted" && !a.status.toLowerCase().includes("grant")) return false;
+      else if (statusFilter === "denied" && !a.status.toLowerCase().includes("den")) return false;
+
+      if (dateRange === "today" && rowDate !== todayStr) return false;
+      if (dateRange === "yesterday" && rowDate !== yesterdayStr) return false;
+      if (dateRange === "7d" && rowDate < sevenDaysAgoStr) return false;
+      if (dateRange === "30d" && rowDate < thirtyDaysAgoStr) return false;
+      if (dateRange === "custom") {
+        if (fromDate && rowDate < fromDate) return false;
+        if (toDate && rowDate > toDate) return false;
+      }
+
       if (q && !a.memberName.toLowerCase().includes(q) && !a.memberCode.toLowerCase().includes(q)) {
         return false;
       }
       return true;
     });
-  }, [attendance, memberMap, query, dateRange, planFilter, methodFilter]);
+  }, [attendance, memberMap, query, dateRange, fromDate, toDate, planFilter, methodFilter, statusFilter]);
+
+  const hasActiveFilters =
+    Boolean(query.trim()) ||
+    dateRange !== "all" ||
+    planFilter !== "all" ||
+    methodFilter !== "all" ||
+    statusFilter !== "all";
+
+  const clearFilters = () => {
+    setQuery("");
+    setDateRange("all");
+    setFromDate("");
+    setToDate("");
+    setPlanFilter("all");
+    setMethodFilter("all");
+    setStatusFilter("all");
+    setPage(1);
+  };
 
   const sorted = useMemo(() => {
     return [...filtered].sort((a, b) => {
@@ -139,69 +201,130 @@ export function AttendanceHistoryView({
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 gap-2.5 rounded-xl border border-[#E4EAE5] bg-white p-4 sm:grid-cols-2 lg:grid-cols-12">
-        <div className="relative lg:col-span-4">
-          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[#A3ADA8]" />
-          <Input
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setPage(1);
-            }}
-            placeholder="Search by member name or ID..."
-            className="pl-9"
-          />
+      <div className="space-y-3 rounded-xl border border-[#E4EAE5] bg-white p-4">
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-12">
+          <div className="relative lg:col-span-3">
+            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[#A3ADA8]" />
+            <Input
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Search member name or ID..."
+              className="pl-9"
+            />
+          </div>
+          <div className="lg:col-span-2">
+            <SelectField
+              aria-label="Date range"
+              value={dateRange}
+              onChange={(e) => {
+                setDateRange(e.target.value);
+                setPage(1);
+              }}
+              options={[
+                { label: "All Dates", value: "all" },
+                { label: "Today", value: "today" },
+                { label: "Yesterday", value: "yesterday" },
+                { label: "Last 7 Days", value: "7d" },
+                { label: "Last 30 Days", value: "30d" },
+                { label: "Custom Range", value: "custom" },
+              ]}
+            />
+          </div>
+          <div className="lg:col-span-2">
+            <SelectField
+              aria-label="Membership plan"
+              value={planFilter}
+              onChange={(e) => {
+                setPlanFilter(e.target.value);
+                setPage(1);
+              }}
+              options={[
+                { label: "All Plans", value: "all" },
+                ...planOptions.map((name) => ({ label: name, value: name })),
+              ]}
+            />
+          </div>
+          <div className="lg:col-span-2">
+            <SelectField
+              aria-label="Check-in method"
+              value={methodFilter}
+              onChange={(e) => {
+                setMethodFilter(e.target.value);
+                setPage(1);
+              }}
+              options={[
+                { label: "All Methods", value: "all" },
+                { label: "QR Scan", value: "QR Scan" },
+                { label: "Biometric Face-ID", value: "Biometric Face-ID" },
+                { label: "Manual Desk", value: "Manual Desk" },
+                { label: "RFID Card", value: "RFID Card" },
+              ]}
+            />
+          </div>
+          <div className="lg:col-span-3 flex gap-2">
+            <SelectField
+              aria-label="Attendance status"
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value);
+                setPage(1);
+              }}
+              options={[
+                { label: "All Statuses", value: "all" },
+                { label: "Currently Inside", value: "inside" },
+                { label: "Checked Out", value: "checked_out" },
+                { label: "Granted", value: "granted" },
+                { label: "Denied", value: "denied" },
+              ]}
+              className="flex-1"
+            />
+            <Button variant="outline" size="icon" onClick={exportCsv} title="Export CSV">
+              <Download className="h-4 w-4" />
+            </Button>
+          </div>
         </div>
-        <div className="lg:col-span-2">
-          <SelectField
-            aria-label="Date range"
-            value={dateRange}
-            onChange={(e) => {
-              setDateRange(e.target.value);
-              setPage(1);
-            }}
-            options={[
-              { label: "All Dates", value: "all" },
-              { label: "Today (11 Dec)", value: "today" },
-              { label: "Last 7 Days", value: "7d" },
-            ]}
-          />
-        </div>
-        <div className="lg:col-span-3">
-          <SelectField
-            aria-label="Membership plan"
-            value={planFilter}
-            onChange={(e) => {
-              setPlanFilter(e.target.value);
-              setPage(1);
-            }}
-            options={[
-              { label: "All Plans", value: "all" },
-              ...plans.map((p) => ({ label: p.name, value: p.name })),
-            ]}
-          />
-        </div>
-        <div className="lg:col-span-3 flex gap-2">
-          <SelectField
-            aria-label="Check-in method"
-            value={methodFilter}
-            onChange={(e) => {
-              setMethodFilter(e.target.value);
-              setPage(1);
-            }}
-            options={[
-              { label: "All Methods", value: "all" },
-              { label: "QR Scan", value: "QR Scan" },
-              { label: "Biometric Face-ID", value: "Biometric Face-ID" },
-              { label: "Manual Desk", value: "Manual Desk" },
-              { label: "RFID Card", value: "RFID Card" },
-            ]}
-            className="flex-1"
-          />
-          <Button variant="outline" size="icon" onClick={exportCsv} title="Export CSV">
-            <Download className="h-4 w-4" />
-          </Button>
-        </div>
+
+        {(dateRange === "custom" || hasActiveFilters) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#EEF2EA] pt-2.5 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              {dateRange === "custom" && (
+                <>
+                  <span className="font-medium text-[#6B7A74]">From:</span>
+                  <Input
+                    type="date"
+                    value={fromDate}
+                    onChange={(e) => {
+                      setFromDate(e.target.value);
+                      setPage(1);
+                    }}
+                    className="h-8 w-36 text-xs"
+                  />
+                  <span className="font-medium text-[#6B7A74]">To:</span>
+                  <Input
+                    type="date"
+                    value={toDate}
+                    onChange={(e) => {
+                      setToDate(e.target.value);
+                      setPage(1);
+                    }}
+                    className="h-8 w-36 text-xs"
+                  />
+                </>
+              )}
+              <span className="text-[#6B7A74]">
+                Showing <strong>{filtered.length}</strong> of {attendance.length} records
+              </span>
+            </div>
+            {hasActiveFilters && (
+              <Button type="button" variant="ghost" size="sm" onClick={clearFilters} className="h-7 px-2.5 text-xs text-[#075B55]">
+                Clear Filters
+              </Button>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="rounded-xl border border-[#E4EAE5] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)] overflow-hidden">
