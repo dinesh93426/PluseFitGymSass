@@ -12,7 +12,7 @@ import {
   RotateCcw,
   X,
 } from "lucide-react";
-import { ExerciseAnimation } from "./ExerciseAnimation";
+import { ExerciseAnimation, useExerciseVideo } from "./ExerciseAnimation";
 import { Realistic2DCharacterCanvas } from "./Realistic2DCharacterCanvas";
 
 export interface ExerciseModalItem {
@@ -845,6 +845,10 @@ export function ExerciseDetailModal({
   const [tab, setTab] = useState<"animation" | "muscles" | "howto">("animation");
 
   const current = exercises[index];
+  const { videoUrl, hasVideo, markVideoUnavailable } = useExerciseVideo(
+    current?.exerciseName,
+    current?.animationUrl
+  );
 
   const defaultDuration = current?.durationSeconds ?? (current?.durationMinutes ? current.durationMinutes * 60 : 30);
   const [durationSec, setDurationSec] = useState<number>(defaultDuration);
@@ -909,7 +913,7 @@ export function ExerciseDetailModal({
           <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-[#F4F5E9] p-1">
             {(
               [
-                { id: "animation", label: "2D Animation" },
+                { id: "animation", label: hasVideo ? "3D Animation" : "2D Animation" },
                 { id: "muscles", label: "Muscle Groups" },
                 { id: "howto", label: "How to Do" },
               ] as const
@@ -935,6 +939,9 @@ export function ExerciseDetailModal({
                 exerciseName={current.exerciseName}
                 animationKey={current.animationKey}
                 animationUrl={current.animationUrl}
+                resolvedVideoUrl={videoUrl}
+                videoProbeReady
+                onVideoUnavailable={markVideoUnavailable}
                 size="lg"
                 fallbackCanvas={
                   <Realistic2DCharacterCanvas
