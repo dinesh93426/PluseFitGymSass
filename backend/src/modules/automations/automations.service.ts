@@ -654,8 +654,11 @@ async function resolveTemplateParametersForExecution(params: {
     case "WELCOME_MEMBER":
       return [params.orgName, params.member?.fullName ?? "Member", planName, expiryStr || "Active"];
     case "RENEWAL_REMINDER":
+    case "RENEWAL_REMINDER_7D":
+    case "RENEWAL_REMINDER_3D":
     case "MEMBERSHIP_EXPIRING_NOTICE":
     case "MEMBERSHIP_EXPIRED_NOTICE":
+    case "POST_EXPIRY_FOLLOWUP_3D":
       return [params.member?.fullName ?? "Member", planName, params.orgName, expiryStr];
     case "PAYMENT_REMINDER":
       return [
@@ -775,7 +778,10 @@ export async function processAutomationExecutionJob(
     execution.membershipId
       ? prisma.membership.findUnique({
           where: { id: execution.membershipId },
-          include: { membershipPlan: { select: { name: true } } },
+          include: {
+            membershipPlan: { select: { name: true } },
+            renewedTo: { select: { id: true } },
+          },
         })
       : null,
     execution.paymentId
@@ -794,6 +800,15 @@ export async function processAutomationExecutionJob(
 
   if (execution.trialId && trial && (trial.status === "CANCELLED" || trial.status === "COMPLETED")) {
     return markSkipped("TRIAL_NO_LONGER_ACTIVE");
+  }
+
+  if (
+    membership &&
+    (execution.automation.triggerEvent === "MEMBERSHIP_EXPIRING" ||
+      execution.automation.triggerEvent === "MEMBERSHIP_EXPIRED") &&
+    membership.renewedTo.length > 0
+  ) {
+    return markSkipped("MEMBERSHIP_ALREADY_RENEWED");
   }
 
   await prisma.automationExecution.update({
@@ -943,7 +958,10 @@ export async function runAutomationSweeps(
           organizationId: rule.organizationId,
           ...(rule.branchId ? { branchId: rule.branchId } : {}),
           ...(input.branchId ? { branchId: input.branchId } : {}),
-          status: rule.triggerEvent === "MEMBERSHIP_EXPIRING" ? "ACTIVE" : "EXPIRED",
+          status:
+            rule.triggerEvent === "MEMBERSHIP_EXPIRING"
+              ? "ACTIVE"
+              : { in: ["EXPIRED", "ACTIVE"] },
           endDate: { gte: dayStart, lte: dayEnd },
           renewedTo: { none: {} }, // Skip if member already has a renewal record
         },
@@ -1246,4 +1264,81 @@ export async function getAutomationDashboard(
     renewalReminderStats: renewalExecutions.map((r) => ({ status: r.status, count: r._count._all })),
     leadFollowUpStats: leadExecutions.map((r) => ({ status: r.status, count: r._count._all })),
   };
+}
+
+/**
+ * Cancels pending/queued/scheduled expiry and renewal WhatsApp reminders when a membership is renewed.
+ */
+export async function cancelPendingMembershipReminders(params: {
+  organizationId: string;
+  memberId: string;
+  previousMembershipId: string;
+}) {
+  const now = new Date();
+  const pendingExecutions = await prisma.automationExecution.findMany({
+    where: {
+      organizationId: params.organizationId,
+      memberId: params.memberId,
+      membershipId: params.previousMembershipId,
+      status: { in: ["PENDING", "SCHEDULED"] },
+      automation: {
+        triggerEvent: { in: ["MEMBERSHIP_EXPIRING", "MEMBERSHIP_EXPIRED"] },
+      },
+    },
+    select: { id: true },
+  });
+
+  const execIds = pendingExecutions.map((e) => e.id);
+  const jobIdsToCancel: string[] = [];
+
+  if (execIds.length > 0) {
+    const notifications = await prisma.scheduledNotification.findMany({
+      where: {
+        organizationId: params.organizationId,
+        automationExecutionId: { in: execIds },
+        status: "PENDING",
+      },
+      select: { jobRecordId: true },
+    });
+    for (const n of notifications) {
+      if (n.jobRecordId) jobIdsToCancel.push(n.jobRecordId);
+    }
+
+    await prisma.$transaction([
+      prisma.automationExecution.updateMany({
+        where: { id: { in: execIds }, status: { in: ["PENDING", "SCHEDULED"] } },
+        data: {
+          status: AutomationExecutionStatus.CANCELLED,
+          skipReason: "MEMBERSHIP_RENEWED",
+          executedAt: now,
+        },
+      }),
+      prisma.scheduledNotification.updateMany({
+        where: {
+          organizationId: params.organizationId,
+          automationExecutionId: { in: execIds },
+          status: "PENDING",
+        },
+        data: { status: "CANCELLED", cancelledAt: now },
+      }),
+      prisma.whatsAppMessage.updateMany({
+        where: {
+          organizationId: params.organizationId,
+          automationExecutionId: { in: execIds },
+          status: { in: ["QUEUED", "SCHEDULED"] },
+        },
+        data: {
+          status: "CANCELLED",
+          errorCode: "MEMBERSHIP_RENEWED",
+          errorMessage: "Cancelled because member renewed their membership",
+        },
+      }),
+    ]);
+  }
+
+  for (const jobId of jobIdsToCancel) {
+    await cancelBackgroundJob(jobId).catch(() => undefined);
+  }
+
+  return { cancelledExecutions: execIds.length, cancelledJobs: jobIdsToCancel.length };
 }

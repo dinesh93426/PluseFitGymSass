@@ -13,6 +13,7 @@ import { requireFeature } from "../saas/entitlements.service";
 import { whatsappSendRateLimiter } from "../../middleware/rateLimiter";
 import * as waService from "./whatsapp.service";
 import {
+  confirmPhoneVerificationSchema,
   connectWhatsAppSchema,
   createWhatsAppCampaignSchema,
   listWhatsAppCampaignsQuerySchema,
@@ -22,6 +23,7 @@ import {
   listWhatsAppMessagesQuerySchema,
   ListWhatsAppTemplatesQuery,
   listWhatsAppTemplatesQuerySchema,
+  requestPhoneVerificationSchema,
   sendWhatsAppMessageSchema,
   updateWhatsAppTemplateSchema,
   upsertWhatsAppConsentSchema,
@@ -110,6 +112,62 @@ router.get(
     try {
       const data = await waService.listWhatsAppPhoneNumbers(req.auth!);
       return sendSuccess(res, "WhatsApp Business phone numbers retrieved", data);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.post(
+  "/verify-phone/request",
+  requirePermission("whatsapp.connect"),
+  validateRequest({ body: requestPhoneVerificationSchema }),
+  async (req, res, next) => {
+    try {
+      const data = await waService.requestPhoneVerification(req.auth!, req.body, req.ip);
+      return sendSuccess(res, "Verification code requested from Meta", data);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.post(
+  "/verify-phone/confirm",
+  requirePermission("whatsapp.connect"),
+  validateRequest({ body: confirmPhoneVerificationSchema }),
+  async (req, res, next) => {
+    try {
+      const data = await waService.confirmPhoneVerification(req.auth!, req.body, req.ip);
+      return sendSuccess(res, "WhatsApp Business phone number verified", data);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.get(
+  "/wallet",
+  requirePermission("whatsapp.view"),
+  async (req, res, next) => {
+    try {
+      const data = await waService.getWhatsAppWallet(req.auth!);
+      return sendSuccess(res, "WhatsApp credit wallet retrieved", data);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.get(
+  "/wallet/transactions",
+  requirePermission("whatsapp.view"),
+  async (req, res, next) => {
+    try {
+      const page = Math.max(1, Number(req.query.page ?? 1) || 1);
+      const limit = Math.min(100, Math.max(1, Number(req.query.limit ?? 20) || 20));
+      const data = await waService.listWhatsAppWalletTransactions(req.auth!, { page, limit });
+      return sendSuccess(res, "WhatsApp wallet transactions retrieved", data);
     } catch (err) {
       next(err);
     }

@@ -11,6 +11,7 @@ import { apiRateLimiter } from "./middleware/rateLimiter";
 import { requestLogger } from "./middleware/requestLogger";
 import { attachTenantContext } from "./middleware/tenantContext";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler";
+import { whatsappWebhookDirectRouter } from "./modules/whatsapp/webhooks.routes";
 import v1Router from "./routes/v1";
 
 export function createApp() {
@@ -45,6 +46,10 @@ export function createApp() {
   app.use(express.urlencoded({ extended: true, limit: env.REQUEST_BODY_LIMIT }));
   app.use(cookieParser());
   app.use(requestLogger);
+
+  // Meta WhatsApp Production Webhook endpoint (/api/whatsapp/webhook) — registered before rate-limiting and auth
+  app.use("/api/whatsapp", whatsappWebhookDirectRouter);
+
   app.use("/api", apiRateLimiter);
   app.use(attachTenantContext);
 

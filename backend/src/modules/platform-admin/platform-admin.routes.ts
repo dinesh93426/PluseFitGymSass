@@ -22,6 +22,7 @@ import authRoutes from "./platform-admin.auth.routes";
 import * as creditService from "./credits.service";
 import * as adminService from "./platform-admin.service";
 import customerManagementRoutes from "./customer-management.routes";
+import platformAdminWhatsappRoutes from "./platform-admin-whatsapp.routes";
 import salesRoutes from "../saas/sales.routes";
 
 const router = Router();
@@ -148,6 +149,7 @@ function csvCell(value: unknown) {
 router.use("/auth", authRoutes);
 router.use(authenticatePlatformAdmin, requirePlatformAdminSetupComplete);
 router.use("/sales", salesRoutes);
+router.use("/whatsapp", platformAdminWhatsappRoutes);
 router.use("/organizations", customerManagementRoutes);
 
 router.get(

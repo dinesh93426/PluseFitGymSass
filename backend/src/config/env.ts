@@ -47,8 +47,10 @@ const envSchema = z.object({
   META_APP_SECRET: z.string().optional().default(""),
   WHATSAPP_APP_SECRET: z.string().optional().default(""),
   META_WEBHOOK_VERIFY_TOKEN: z.string().optional().default(""),
+  WHATSAPP_WEBHOOK_VERIFY_TOKEN: z.string().optional().default(""),
   WHATSAPP_VERIFY_TOKEN: z.string().optional().default(""),
   META_GRAPH_API_VERSION: z.string().default("v27.0"),
+  WHATSAPP_API_VERSION: z.string().optional().default(""),
   META_GRAPH_BASE_URL: z.string().default("https://graph.facebook.com"),
   REDIS_URL: z.string().optional().default(""),
   REDIS_HOST: z.string().optional().default(""),
@@ -210,7 +212,9 @@ const resolvedAiBaseUrl =
 const resolvedAiModel =
   raw.AI_MODEL || (resolvedAiProvider === "groq" ? "openai/gpt-oss-120b" : "gpt-4o-mini");
 const resolvedMetaAppSecret = raw.META_APP_SECRET || raw.WHATSAPP_APP_SECRET;
-const resolvedWebhookVerifyToken = raw.META_WEBHOOK_VERIFY_TOKEN || raw.WHATSAPP_VERIFY_TOKEN;
+const resolvedWebhookVerifyToken =
+  raw.META_WEBHOOK_VERIFY_TOKEN || raw.WHATSAPP_WEBHOOK_VERIFY_TOKEN || raw.WHATSAPP_VERIFY_TOKEN;
+const resolvedMetaGraphApiVersion = raw.WHATSAPP_API_VERSION || raw.META_GRAPH_API_VERSION;
 const resolvedCorsOrigins = Array.from(
   new Set([
     ...[...raw.CORS_ORIGIN.split(","), ...raw.FRONTEND_URL.split(",")]
@@ -256,6 +260,10 @@ export const env = {
   AI_MODEL: resolvedAiModel,
   META_APP_SECRET: resolvedMetaAppSecret,
   META_WEBHOOK_VERIFY_TOKEN: resolvedWebhookVerifyToken,
+  META_GRAPH_API_VERSION: resolvedMetaGraphApiVersion,
+  WHATSAPP_APP_SECRET: resolvedMetaAppSecret,
+  WHATSAPP_WEBHOOK_VERIFY_TOKEN: resolvedWebhookVerifyToken,
+  WHATSAPP_API_VERSION: resolvedMetaGraphApiVersion,
   jwtAccessSecret,
   jwtRefreshSecret,
   platformAdminAccessSecret,

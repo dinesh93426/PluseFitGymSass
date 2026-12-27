@@ -31,6 +31,14 @@ import {
 import { seedDefaultWhatsAppTemplatesForOrg } from "./whatsapp.defaults";
 import { getWhatsAppProviderAdapter } from "./whatsapp.provider";
 import {
+  assertWhatsAppMessagingAllowed,
+  authorizeAndDebitWhatsAppMessage,
+  getGymWhatsAppWalletSummary,
+  listGymWhatsAppWalletTransactions,
+  reconcileMetaUsageFromWebhook,
+  refundWhatsAppMessageCharge,
+} from "./whatsapp-wallet.service";
+import {
   ConnectWhatsAppInput,
   CreateWhatsAppCampaignInput,
   CreateWhatsAppTemplateInput,
@@ -53,14 +61,22 @@ function serializeConnection(c: {
   id: string;
   organizationId: string;
   provider: string;
+  onboardingMode?: string;
+  coexistenceEnabled?: boolean;
+  businessId?: string | null;
   wabaId: string;
   phoneNumberId: string;
   displayPhoneNumber: string;
   verifiedBusinessName: string;
+  phoneVerified?: boolean;
+  verifiedAt?: Date | null;
   status: WhatsAppConnectionStatus;
   tokenHint: string;
   tokenExpiresAt: Date | null;
   webhookConfigured: boolean;
+  messagingPaused?: boolean;
+  pauseReason?: string | null;
+  pausedAt?: Date | null;
   lastTestedAt: Date | null;
   lastConnectedAt: Date | null;
   lastSyncedAt: Date | null;
@@ -73,14 +89,22 @@ function serializeConnection(c: {
     id: c.id,
     organizationId: c.organizationId,
     provider: c.provider,
+    onboardingMode: c.onboardingMode ?? "NEW_NUMBER",
+    coexistenceEnabled: Boolean(c.coexistenceEnabled),
+    businessId: c.businessId ?? null,
     wabaId: c.wabaId,
     phoneNumberId: c.phoneNumberId,
     displayPhoneNumber: c.displayPhoneNumber,
     verifiedBusinessName: c.verifiedBusinessName,
+    phoneVerified: Boolean(c.phoneVerified),
+    verifiedAt: c.verifiedAt ?? null,
     status: c.status,
     tokenHint: c.tokenHint,
     tokenExpiresAt: c.tokenExpiresAt,
     webhookConfigured: c.webhookConfigured,
+    messagingPaused: Boolean(c.messagingPaused),
+    pauseReason: c.pauseReason ?? null,
+    pausedAt: c.pausedAt ?? null,
     lastTestedAt: c.lastTestedAt,
     lastConnectedAt: c.lastConnectedAt,
     lastSyncedAt: c.lastSyncedAt,
@@ -162,10 +186,17 @@ export async function connectWhatsAppAccount(
       create: {
         organizationId: caller.organizationId,
         provider: provider.providerName,
+        onboardingMode: input.onboardingMode ?? "NEW_NUMBER",
+        coexistenceEnabled: Boolean(
+          input.coexistenceEnabled || input.onboardingMode === "COEXISTENCE"
+        ),
+        businessId: input.businessId ?? null,
         wabaId: input.wabaId,
         phoneNumberId: input.phoneNumberId,
         displayPhoneNumber: displayPhone,
         verifiedBusinessName: verifiedName,
+        phoneVerified: true,
+        verifiedAt: lastTestedAt,
         status,
         encryptedAccessToken,
         tokenHint,
@@ -180,10 +211,17 @@ export async function connectWhatsAppAccount(
       },
       update: {
         provider: provider.providerName,
+        onboardingMode: input.onboardingMode ?? "NEW_NUMBER",
+        coexistenceEnabled: Boolean(
+          input.coexistenceEnabled || input.onboardingMode === "COEXISTENCE"
+        ),
+        businessId: input.businessId ?? null,
         wabaId: input.wabaId,
         phoneNumberId: input.phoneNumberId,
         displayPhoneNumber: displayPhone,
         verifiedBusinessName: verifiedName,
+        phoneVerified: true,
+        verifiedAt: lastTestedAt,
         status,
         encryptedAccessToken,
         tokenHint,
@@ -205,6 +243,11 @@ export async function connectWhatsAppAccount(
   }
 
   await seedDefaultWhatsAppTemplatesForOrg(caller.organizationId);
+  await prisma.whatsAppWallet.upsert({
+    where: { organizationId: caller.organizationId },
+    create: { organizationId: caller.organizationId },
+    update: {},
+  });
 
   await recordAuditLog({
     organizationId: caller.organizationId,
@@ -221,7 +264,15 @@ export async function connectWhatsAppAccount(
 
 export async function connectWhatsAppWithEmbeddedSignup(
   caller: AuthenticatedContext,
-  input: { authorizationCode: string; wabaId: string; phoneNumberId: string; registrationPin: string },
+  input: {
+    authorizationCode: string;
+    wabaId: string;
+    phoneNumberId: string;
+    businessId?: string;
+    onboardingMode?: "NEW_NUMBER" | "EXISTING_NUMBER" | "COEXISTENCE";
+    enableCoexistence?: boolean;
+    registrationPin?: string;
+  },
   ipAddress?: string
 ) {
   if (
@@ -243,6 +294,11 @@ export async function connectWhatsAppWithEmbeddedSignup(
   if (!provider.completeEmbeddedSignup) {
     throw new AppError("The configured WhatsApp provider cannot subscribe and register the Meta account", 503);
   }
+  const effectiveMode =
+    input.enableCoexistence || input.onboardingMode === "COEXISTENCE"
+      ? "COEXISTENCE"
+      : input.onboardingMode ?? "NEW_NUMBER";
+
   const tokenResult = await provider.exchangeEmbeddedSignupCode({
     authorizationCode: input.authorizationCode,
   });
@@ -258,6 +314,7 @@ export async function connectWhatsAppWithEmbeddedSignup(
     phoneNumberId: input.phoneNumberId,
     accessToken: tokenResult.accessToken,
     registrationPin: input.registrationPin,
+    onboardingMode: effectiveMode,
   });
   const tokenExpiresAt = tokenResult.expiresInSeconds
     ? new Date(Date.now() + tokenResult.expiresInSeconds * 1000)
@@ -267,6 +324,9 @@ export async function connectWhatsAppWithEmbeddedSignup(
     {
       wabaId: input.wabaId,
       phoneNumberId: input.phoneNumberId,
+      businessId: input.businessId,
+      onboardingMode: effectiveMode,
+      coexistenceEnabled: effectiveMode === "COEXISTENCE",
       displayPhoneNumber: phoneNumbers.find((phone) => phone.phoneNumberId === input.phoneNumberId)?.displayPhoneNumber,
       accessToken: tokenResult.accessToken,
       tokenExpiresAt: tokenExpiresAt?.toISOString(),
@@ -276,6 +336,81 @@ export async function connectWhatsAppWithEmbeddedSignup(
     true,
     true
   );
+}
+
+export async function requestPhoneVerification(
+  caller: AuthenticatedContext,
+  input: { codeMethod: "SMS" | "VOICE"; language: string },
+  ipAddress?: string
+) {
+  const { conn, accessToken } = await getActiveConnectionWithDecryptedToken(caller.organizationId);
+  const provider = getWhatsAppProviderAdapter();
+  if (provider.requestVerificationCode) {
+    await provider.requestVerificationCode({
+      phoneNumberId: conn.phoneNumberId,
+      accessToken,
+      codeMethod: input.codeMethod,
+      language: input.language,
+    });
+  }
+  await recordAuditLog({
+    organizationId: caller.organizationId,
+    actorUserId: caller.userId,
+    action: "WHATSAPP_VERIFICATION_CODE_REQUESTED",
+    targetType: "WhatsAppConnection",
+    targetId: conn.id,
+    metadata: { codeMethod: input.codeMethod },
+    ipAddress,
+  });
+  return { sent: true, codeMethod: input.codeMethod, displayPhoneNumber: conn.displayPhoneNumber };
+}
+
+export async function confirmPhoneVerification(
+  caller: AuthenticatedContext,
+  input: { code: string },
+  ipAddress?: string
+) {
+  const { conn, accessToken } = await getActiveConnectionWithDecryptedToken(caller.organizationId);
+  const provider = getWhatsAppProviderAdapter();
+  if (provider.verifyCode) {
+    const res = await provider.verifyCode({
+      phoneNumberId: conn.phoneNumberId,
+      accessToken,
+      code: input.code,
+    });
+    if (!res.verified) {
+      throw new AppError("Meta verification code could not be confirmed", 400);
+    }
+  }
+  const updated = await prisma.whatsAppConnection.update({
+    where: { id: conn.id },
+    data: {
+      phoneVerified: true,
+      verifiedAt: new Date(),
+      status: WhatsAppConnectionStatus.CONNECTED,
+      lastError: null,
+    },
+  });
+  await recordAuditLog({
+    organizationId: caller.organizationId,
+    actorUserId: caller.userId,
+    action: "WHATSAPP_PHONE_VERIFIED",
+    targetType: "WhatsAppConnection",
+    targetId: conn.id,
+    ipAddress,
+  });
+  return serializeConnection(updated);
+}
+
+export async function getWhatsAppWallet(caller: AuthenticatedContext) {
+  return getGymWhatsAppWalletSummary(caller.organizationId);
+}
+
+export async function listWhatsAppWalletTransactions(
+  caller: AuthenticatedContext,
+  query: { page: number; limit: number }
+) {
+  return listGymWhatsAppWalletTransactions(caller.organizationId, query);
 }
 
 export async function getWhatsAppConnection(caller: AuthenticatedContext) {
@@ -1130,8 +1265,9 @@ export async function queueWhatsAppMessage(
     }
   }
 
-  // Active WhatsApp Business connection required
+  // Active WhatsApp Business connection & sufficient wallet balance required
   const { conn } = await getActiveConnectionWithDecryptedToken(caller.organizationId);
+  await assertWhatsAppMessagingAllowed(caller.organizationId);
 
   let recipientPhone = input.recipientPhone ? normalizePhone(input.recipientPhone) : "";
   let resolvedBranchId = input.branchId ?? null;
@@ -1310,6 +1446,14 @@ export async function processWhatsAppDeliveryJob(
       data: { status: WhatsAppMessageStatus.SENDING, attempts: { increment: 1 } },
     });
 
+    await authorizeAndDebitWhatsAppMessage({
+      organizationId: msg.organizationId,
+      whatsappMessageId: msg.id,
+      category: msg.template?.category ?? "UTILITY",
+      wabaId: conn.wabaId,
+      phoneNumberId: conn.phoneNumberId,
+    });
+
     const paramsArray = Array.isArray(msg.templateParamsJson)
       ? (msg.templateParamsJson as Array<string | number>)
       : [];
@@ -1343,6 +1487,11 @@ export async function processWhatsAppDeliveryJob(
       },
     });
 
+    await prisma.whatsAppUsageLedger.updateMany({
+      where: { whatsappMessageId: msg.id },
+      data: { metaMessageId: result.metaMessageId, deliveryStatus: WhatsAppMessageStatus.SENT },
+    });
+
     if (jobRecordId) {
       await markJobCompleted(jobRecordId, { metaMessageId: result.metaMessageId });
     }
@@ -1354,8 +1503,18 @@ export async function processWhatsAppDeliveryJob(
       if (jobRecordId) await markJobFailedOrRetry(jobRecordId, errMsg);
       throw err;
     }
-    // Policy errors (403 opt-out / unapproved) should cancel rather than endlessly retry
-    const isPolicyRejection = err instanceof AppError && (err.statusCode === 403 || err.statusCode === 400);
+
+    // Refund wallet deduction cleanly if Meta Graph API did not accept the message
+    await refundWhatsAppMessageCharge({
+      organizationId: msg.organizationId,
+      whatsappMessageId: msg.id,
+      reason: `Delivery refunded: ${errMsg.slice(0, 120)}`,
+    }).catch(() => undefined);
+
+    // Policy / billing errors (402 insufficient credits, 403 opt-out/suspended, 400 unapproved) should cancel rather than endlessly retry
+    const isPolicyRejection =
+      err instanceof AppError &&
+      (err.statusCode === 402 || err.statusCode === 403 || err.statusCode === 400);
 
     if (isPolicyRejection) {
       await prisma.whatsAppMessage.update({
@@ -1363,7 +1522,7 @@ export async function processWhatsAppDeliveryJob(
         data: {
           status: WhatsAppMessageStatus.CANCELLED,
           failedAt: new Date(),
-          errorCode: "POLICY_REJECTED",
+          errorCode: err.statusCode === 402 ? "INSUFFICIENT_CREDITS" : "POLICY_REJECTED",
           errorMessage: errMsg.slice(0, 500),
         },
       });
@@ -1638,6 +1797,13 @@ export async function processMetaWhatsAppWebhook(params: {
                 : {}),
             },
           });
+          const pricing = (st.pricing as { billable?: boolean; pricing_model?: string; category?: string } | undefined) ?? null;
+          await reconcileMetaUsageFromWebhook({
+            organizationId: conn.organizationId,
+            metaMessageId: metaMsgId,
+            status: targetStatus,
+            pricing,
+          }).catch(() => undefined);
           processedStatuses += 1;
         }
       }

@@ -355,6 +355,28 @@ enum WhatsAppProvider {
   SANDBOX
 }
 
+enum WhatsAppOnboardingMode {
+  NEW_NUMBER
+  EXISTING_NUMBER
+  COEXISTENCE
+}
+
+enum WhatsAppWalletTransactionType {
+  TOPUP
+  DEDUCTION
+  ADMIN_DEDUCT
+  REFUND
+  ADJUSTMENT
+  RECONCILIATION
+}
+
+enum WhatsAppReconciliationStatus {
+  PENDING
+  MATCHED
+  REFUNDED
+  FAILED
+}
+
 enum WhatsAppConnectionStatus {
   CONNECTED
   DISCONNECTED
@@ -777,6 +799,9 @@ model Organization {
   biometricEnrollments    BiometricEnrollment[]
   biometricEvents         BiometricEvent[]
   biometricAuditLogs      BiometricAuditLog[]
+  whatsAppWallet          WhatsAppWallet?
+  whatsAppWalletTxns      WhatsAppWalletTransaction[]
+  whatsAppUsageLedger     WhatsAppUsageLedger[]
 
   @@index([status])
   @@map("organizations")
@@ -2517,16 +2542,25 @@ model WhatsAppConnection {
   id                   String                   @id @default(uuid()) @db.Uuid
   organizationId       String                   @unique @db.Uuid
   provider             WhatsAppProvider         @default(META_CLOUD)
+  onboardingMode       WhatsAppOnboardingMode   @default(NEW_NUMBER)
+  coexistenceEnabled   Boolean                  @default(false)
+  businessId           String?
   wabaId               String
   phoneNumberId        String                   @unique
   displayPhoneNumber   String
   verifiedBusinessName String
+  phoneVerified        Boolean                  @default(false)
+  verifiedAt           DateTime?
   status               WhatsAppConnectionStatus @default(PENDING_VERIFICATION)
   encryptedAccessToken String
   tokenHint            String
   tokenExpiresAt       DateTime?
   webhookConfigured    Boolean                  @default(false)
   webhookVerifyHint    String?
+  messagingPaused      Boolean                  @default(false)
+  pauseReason          String?
+  pausedByAdminId      String?                  @db.Uuid
+  pausedAt             DateTime?
   lastTestedAt         DateTime?
   lastConnectedAt      DateTime?
   lastSyncedAt         DateTime?
@@ -2644,19 +2678,28 @@ model WhatsAppMessage {
   errorCode             String?
   errorMessage          String?
   providerResponseJson  Json?
+  creditsCharged        Int                      @default(0)
+  metaEstimatedCostInr  Decimal                  @default(0) @db.Decimal(10, 4)
+  metaActualCostInr     Decimal?                 @db.Decimal(10, 4)
+  metaPricingCategory   String?
+  metaPricingModel      String?
+  metaBillable          Boolean?
+  reconciledAt          DateTime?
   createdByUserId       String?                  @db.Uuid
   createdAt             DateTime                 @default(now())
   updatedAt             DateTime                 @default(now())
 
-  organization        Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  branch              Branch?              @relation(fields: [branchId], references: [id], onDelete: SetNull)
-  connection          WhatsAppConnection?  @relation(fields: [connectionId], references: [id], onDelete: SetNull)
-  campaign            WhatsAppCampaign?    @relation(fields: [campaignId], references: [id], onDelete: SetNull)
-  template            WhatsAppTemplate?    @relation(fields: [templateId], references: [id], onDelete: SetNull)
-  automationExecution AutomationExecution? @relation(fields: [automationExecutionId], references: [id], onDelete: SetNull)
-  member              Member?              @relation(fields: [memberId], references: [id], onDelete: SetNull)
-  lead                Lead?                @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  organization        Organization                @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch              Branch?                     @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  connection          WhatsAppConnection?         @relation(fields: [connectionId], references: [id], onDelete: SetNull)
+  campaign            WhatsAppCampaign?           @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  template            WhatsAppTemplate?           @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  automationExecution AutomationExecution?        @relation(fields: [automationExecutionId], references: [id], onDelete: SetNull)
+  member              Member?                     @relation(fields: [memberId], references: [id], onDelete: SetNull)
+  lead                Lead?                       @relation(fields: [leadId], references: [id], onDelete: SetNull)
   logs                AutomationLog[]
+  walletTransactions  WhatsAppWalletTransaction[]
+  usageLedger         WhatsAppUsageLedger?
 
   @@unique([organizationId, idempotencyKey])
   @@unique([organizationId, dedupKey])
@@ -2720,6 +2763,90 @@ model WhatsAppWebhookEvent {
   @@index([phoneNumberId])
   @@index([metaMessageId])
   @@map("whatsapp_webhook_events")
+}
+
+model WhatsAppWallet {
+  id                   String    @id @default(uuid()) @db.Uuid
+  organizationId       String    @unique @db.Uuid
+  balanceCredits       Int       @default(0)
+  totalCredited        Int       @default(0)
+  totalDebited         Int       @default(0)
+  totalMetaSpendInr    Decimal   @default(0) @db.Decimal(12, 4)
+  utilityCostCredits   Int       @default(1)
+  marketingCostCredits Int       @default(2)
+  authCostCredits      Int       @default(1)
+  lowBalanceThreshold  Int       @default(25)
+  autoPaused           Boolean   @default(false)
+  adminSuspended       Boolean   @default(false)
+  pauseReason          String?
+  suspendedByAdminId   String?   @db.Uuid
+  suspendedAt          DateTime?
+  lowBalanceNotifiedAt DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  organization Organization                @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  transactions WhatsAppWalletTransaction[]
+  usageEntries WhatsAppUsageLedger[]
+
+  @@index([autoPaused, adminSuspended])
+  @@map("whatsapp_wallets")
+}
+
+model WhatsAppWalletTransaction {
+  id                String                        @id @default(uuid()) @db.Uuid
+  walletId          String                        @db.Uuid
+  organizationId    String                        @db.Uuid
+  whatsappMessageId String?                       @db.Uuid
+  actorAdminId      String?                       @db.Uuid
+  type              WhatsAppWalletTransactionType
+  amountCredits     Int
+  previousBalance   Int
+  newBalance        Int
+  metaCostInr       Decimal?                      @db.Decimal(10, 4)
+  reason            String
+  idempotencyKey    String
+  metadataJson      Json                          @default("{}")
+  createdAt         DateTime                      @default(now())
+
+  wallet          WhatsAppWallet   @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  whatsappMessage WhatsAppMessage? @relation(fields: [whatsappMessageId], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, createdAt])
+  @@index([walletId, createdAt])
+  @@map("whatsapp_wallet_transactions")
+}
+
+model WhatsAppUsageLedger {
+  id                   String                       @id @default(uuid()) @db.Uuid
+  organizationId       String                       @db.Uuid
+  walletId             String                       @db.Uuid
+  whatsappMessageId    String                       @unique @db.Uuid
+  wabaId               String?
+  phoneNumberId        String?
+  metaMessageId        String?
+  category             String                       @default("UTILITY")
+  creditsCharged       Int                          @default(0)
+  metaPricingModel     String?
+  metaPricingCategory  String?
+  metaEstimatedCostInr Decimal                      @default(0) @db.Decimal(10, 4)
+  metaActualCostInr    Decimal?                     @db.Decimal(10, 4)
+  billable             Boolean?
+  deliveryStatus       WhatsAppMessageStatus        @default(QUEUED)
+  reconciliationStatus WhatsAppReconciliationStatus @default(PENDING)
+  reconciledAt         DateTime?
+  createdAt            DateTime                     @default(now())
+  updatedAt            DateTime                     @updatedAt
+
+  organization    Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  wallet          WhatsAppWallet  @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  whatsappMessage WhatsAppMessage @relation(fields: [whatsappMessageId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, createdAt])
+  @@index([reconciliationStatus])
+  @@map("whatsapp_usage_ledger")
 }
 
 model Automation {

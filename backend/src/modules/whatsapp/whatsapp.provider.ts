@@ -58,8 +58,20 @@ export interface WhatsAppProviderAdapter {
     wabaId: string;
     phoneNumberId: string;
     accessToken: string;
-    registrationPin: string;
+    registrationPin?: string;
+    onboardingMode?: "NEW_NUMBER" | "EXISTING_NUMBER" | "COEXISTENCE";
   }): Promise<void>;
+  requestVerificationCode?(input: {
+    phoneNumberId: string;
+    accessToken: string;
+    codeMethod: "SMS" | "VOICE";
+    language?: string;
+  }): Promise<void>;
+  verifyCode?(input: {
+    phoneNumberId: string;
+    accessToken: string;
+    code: string;
+  }): Promise<{ verified: boolean }>;
   fetchPhoneNumbers(input: { wabaId: string; accessToken: string }): Promise<ProviderPhoneNumber[]>;
   testConnection(input: {
     phoneNumberId: string;
@@ -183,18 +195,53 @@ export class MetaCloudWhatsAppProvider implements WhatsAppProviderAdapter {
     wabaId: string;
     phoneNumberId: string;
     accessToken: string;
-    registrationPin: string;
+    registrationPin?: string;
+    onboardingMode?: "NEW_NUMBER" | "EXISTING_NUMBER" | "COEXISTENCE";
   }): Promise<void> {
     await this.graphRequest(`${input.wabaId}/subscribed_apps`, input.accessToken, {
       method: "POST",
     });
-    await this.graphRequest(`${input.phoneNumberId}/register`, input.accessToken, {
+    // Coexistence numbers stay connected via the WhatsApp Business App and skip Cloud PIN overwrite unless explicitly supplied
+    if (input.onboardingMode !== "COEXISTENCE" && input.registrationPin) {
+      await this.graphRequest(`${input.phoneNumberId}/register`, input.accessToken, {
+        method: "POST",
+        body: JSON.stringify({
+          messaging_product: "whatsapp",
+          pin: input.registrationPin,
+        }),
+      });
+    }
+  }
+
+  async requestVerificationCode(input: {
+    phoneNumberId: string;
+    accessToken: string;
+    codeMethod: "SMS" | "VOICE";
+    language?: string;
+  }): Promise<void> {
+    await this.graphRequest(`${input.phoneNumberId}/request_code`, input.accessToken, {
       method: "POST",
       body: JSON.stringify({
-        messaging_product: "whatsapp",
-        pin: input.registrationPin,
+        code_method: input.codeMethod,
+        language: input.language ?? "en_US",
       }),
     });
+  }
+
+  async verifyCode(input: {
+    phoneNumberId: string;
+    accessToken: string;
+    code: string;
+  }): Promise<{ verified: boolean }> {
+    const res = await this.graphRequest<{ success?: boolean }>(
+      `${input.phoneNumberId}/verify_code`,
+      input.accessToken,
+      {
+        method: "POST",
+        body: JSON.stringify({ code: input.code }),
+      }
+    );
+    return { verified: res.success !== false };
   }
 
   async fetchPhoneNumbers(input: {

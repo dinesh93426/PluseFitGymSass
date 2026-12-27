@@ -26,4 +26,20 @@ export async function grantProPlanForTest(organizationId: string): Promise<void>
       status: "ACTIVE",
     },
   });
+
+  await prisma.whatsAppWallet.upsert({
+    where: { organizationId },
+    create: {
+      organizationId,
+      balanceCredits: 500,
+      totalCredited: 500,
+    },
+    update: {
+      balanceCredits: 500,
+      totalCredited: 500,
+      autoPaused: false,
+      adminSuspended: false,
+      pauseReason: null,
+    },
+  });
 }

@@ -25,6 +25,28 @@ export const DEFAULT_GYM_WHATSAPP_TEMPLATES: readonly DefaultGymTemplateSpec[] =
     sampleValuesJson: {},
   },
   {
+    templateKey: "RENEWAL_REMINDER_7D",
+    name: "gym_renewal_reminder_7d",
+    displayName: "7-Day Membership Expiry Reminder",
+    category: "UTILITY",
+    bodyText:
+      "Hi {{1}}, your {{2}} membership at {{3}} expires in 7 days ({{4}}). Renew early to avoid any interruption.",
+    footerText: "Reply STOP to opt out",
+    variables: ["member_name", "membership_plan", "gym_name", "expiry_date"],
+    sampleValuesJson: {},
+  },
+  {
+    templateKey: "RENEWAL_REMINDER_3D",
+    name: "gym_renewal_reminder_3d",
+    displayName: "3-Day Membership Expiry Reminder",
+    category: "UTILITY",
+    bodyText:
+      "Reminder {{1}}: only 3 days left on your {{2}} plan at {{3}} (expires {{4}}). Renew now to keep training seamlessly.",
+    footerText: "Reply STOP to opt out",
+    variables: ["member_name", "membership_plan", "gym_name", "expiry_date"],
+    sampleValuesJson: {},
+  },
+  {
     templateKey: "RENEWAL_REMINDER",
     name: "gym_membership_renewal_reminder",
     displayName: "Membership Renewal Reminder",
@@ -120,6 +142,17 @@ export const DEFAULT_GYM_WHATSAPP_TEMPLATES: readonly DefaultGymTemplateSpec[] =
     bodyText:
       "Hi {{1}}, your {{2}} membership at {{3}} expired on {{4}}. Renew anytime to regain gym check-in access.",
     footerText: "We look forward to welcoming you back",
+    variables: ["member_name", "membership_plan", "gym_name", "expiry_date"],
+    sampleValuesJson: {},
+  },
+  {
+    templateKey: "POST_EXPIRY_FOLLOWUP_3D",
+    name: "gym_post_expiry_followup_3d",
+    displayName: "3-Day Post-Expiry Follow-Up",
+    category: "UTILITY",
+    bodyText:
+      "We miss you at {{3}}, {{1}}! Your {{2}} plan expired on {{4}}. Message us to reactivate your membership today.",
+    footerText: "Reply STOP to opt out",
     variables: ["member_name", "membership_plan", "gym_name", "expiry_date"],
     sampleValuesJson: {},
   },

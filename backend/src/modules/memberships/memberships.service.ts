@@ -3,6 +3,7 @@ import { prisma } from "../../config/database";
 import { recordAuditLog } from "../../services/audit.service";
 import { AuthenticatedContext } from "../../middleware/tenantContext";
 import { AppError } from "../../utils/apiResponse";
+import { cancelPendingMembershipReminders } from "../automations/automations.service";
 import { resolveTrainerScopeId } from "../members/members.utils";
 import {
   addCalendarDaysInZone,
@@ -924,6 +925,12 @@ export async function renewMembership(
         },
         ipAddress,
       });
+
+      await cancelPendingMembershipReminders({
+        organizationId: caller.organizationId,
+        memberId: outcome.created.memberId,
+        previousMembershipId: sourceMembershipId,
+      }).catch(() => undefined);
     }
 
     return {

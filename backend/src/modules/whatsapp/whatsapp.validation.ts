@@ -16,6 +16,9 @@ const phoneSchema = z
 export const connectWhatsAppSchema = z.object({
   wabaId: z.string().trim().min(5, "WhatsApp Business Account ID is required").max(80),
   phoneNumberId: z.string().trim().min(5, "Phone Number ID is required").max(80),
+  businessId: z.string().trim().max(80).optional(),
+  onboardingMode: z.enum(["NEW_NUMBER", "EXISTING_NUMBER", "COEXISTENCE"]).default("NEW_NUMBER"),
+  coexistenceEnabled: z.boolean().default(false),
   displayPhoneNumber: phoneSchema.optional(),
   verifiedBusinessName: z.string().trim().min(2).max(120).optional(),
   accessToken: z.string().trim().min(16, "Valid Meta access token is required").max(2048),
@@ -27,11 +30,31 @@ export const connectWhatsAppSchema = z.object({
   verifyWithProvider: z.boolean().default(true),
 });
 
-export const embeddedSignupSchema = z.object({
-  authorizationCode: z.string().trim().min(20).max(4096),
-  wabaId: z.string().trim().min(5).max(80),
-  phoneNumberId: z.string().trim().min(5).max(80),
-  registrationPin: z.string().regex(/^\d{6}$/, "WhatsApp Cloud API PIN must be six digits"),
+export const embeddedSignupSchema = z
+  .object({
+    authorizationCode: z.string().trim().min(20).max(4096),
+    wabaId: z.string().trim().min(5).max(80),
+    phoneNumberId: z.string().trim().min(5).max(80),
+    businessId: z.string().trim().max(80).optional(),
+    onboardingMode: z.enum(["NEW_NUMBER", "EXISTING_NUMBER", "COEXISTENCE"]).default("NEW_NUMBER"),
+    enableCoexistence: z.boolean().default(false),
+    registrationPin: z
+      .string()
+      .regex(/^\d{6}$/, "WhatsApp Cloud API PIN must be six digits")
+      .optional(),
+  })
+  .refine(
+    (d) => d.onboardingMode === "COEXISTENCE" || Boolean(d.registrationPin),
+    { message: "Six-digit Cloud API PIN is required for standard number registration", path: ["registrationPin"] }
+  );
+
+export const requestPhoneVerificationSchema = z.object({
+  codeMethod: z.enum(["SMS", "VOICE"]).default("SMS"),
+  language: z.string().trim().min(2).max(16).default("en_US"),
+});
+
+export const confirmPhoneVerificationSchema = z.object({
+  code: z.string().trim().regex(/^\d{4,8}$/, "Enter the numeric verification code from Meta"),
 });
 
 export const sendWhatsAppMessageSchema = z

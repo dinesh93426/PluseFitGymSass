@@ -42,8 +42,14 @@ services:
         sync: false
       - key: META_APP_SECRET
         sync: false
+      - key: WHATSAPP_APP_SECRET
+        sync: false
       - key: META_WEBHOOK_VERIFY_TOKEN
         sync: false
+      - key: WHATSAPP_WEBHOOK_VERIFY_TOKEN
+        sync: false
+      - key: WHATSAPP_API_VERSION
+        value: v27.0
       - key: EMAIL_PROVIDER
         value: brevo
       - key: BREVO_API_KEY

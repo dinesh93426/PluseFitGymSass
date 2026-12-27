@@ -23,6 +23,7 @@ function toTestSchemaUrl(rawUrl: string | undefined): string {
 
 const rawArgs = process.argv.slice(2);
 const skipSetup = rawArgs.includes("--skip-setup");
+const syncOnly = rawArgs.includes("--sync-only");
 const directMode = rawArgs.includes("--direct");
 const selectedTests = rawArgs.filter((a) => !a.startsWith("--"));
 
@@ -49,6 +50,9 @@ if (!skipSetup) {
   );
   if (syncRes.status !== 0) {
     process.exit(syncRes.status ?? 1);
+  }
+  if (syncOnly) {
+    process.exit(0);
   }
 
   const seedRes = spawnSync(
@@ -80,6 +84,8 @@ const DEFAULT_TEST_FILES = [
   "tests/biometrics.test.ts",
   "tests/crm.test.ts",
   "tests/whatsapp-automation.test.ts",
+  "tests/whatsapp-webhook.test.ts",
+  "tests/whatsapp-individual-saas.test.ts",
   "tests/staff-fitness-classes.test.ts",
   "tests/ai-analytics.test.ts",
   "tests/pilot-launch.test.ts",
