@@ -10,7 +10,6 @@ import {
   ShieldAlert,
   TrendingUp,
 } from "lucide-react";
-import { AdminShell } from "@/components/admin-shell";
 import { useAdminAuth } from "@/auth/admin-auth-provider";
 import { adminRequest } from "@/lib/api";
 import {
@@ -184,13 +183,13 @@ export default function SuperAdminWhatsAppPage() {
     try {
       await adminRequest(`/admin/whatsapp/wallets/${selectedOrgId}/credits`, {
         method: "POST",
-        body: JSON.stringify({
+        body: {
           action,
           creditKind,
           amountCredits: Number(amountCredits),
           reason: creditReason.trim(),
           idempotencyKey: `sa-wa-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        }),
+        },
       });
       setNotice(
         creditKind === "BONUS"
@@ -259,7 +258,7 @@ export default function SuperAdminWhatsAppPage() {
     try {
       await adminRequest(`/admin/whatsapp/connections/${gym.organizationId}/suspension`, {
         method: "PATCH",
-        body: JSON.stringify({ suspended: nextSuspended, reason: reason.trim() }),
+        body: { suspended: nextSuspended, reason: reason.trim() },
       });
       setNotice(
         `${gym.organizationName} WhatsApp automation ${nextSuspended ? "suspended" : "resumed"}.`
@@ -273,7 +272,7 @@ export default function SuperAdminWhatsAppPage() {
   const s = overview?.summary;
 
   return (
-    <AdminShell>
+    <>
       <PageHeader
         title="VYQORA WhatsApp Credit & Meta Service Control"
         description="Centralized Meta WhatsApp Cloud API management, gym owner credit allocation/bonus/deduction, Meta spend reconciliation, and suspension controls."
@@ -615,6 +614,6 @@ export default function SuperAdminWhatsAppPage() {
           )}
         </Panel>
       )}
-    </AdminShell>
+    </>
   );
 }
