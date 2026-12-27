@@ -31,6 +31,7 @@ import { MemberProfileHeader } from "@/components/members/member-profile-header"
 import { MemberStats } from "@/components/members/member-stats";
 import { MemberActivityTimeline } from "@/components/members/member-activity-timeline";
 import { MemberActionDialogs, MemberDialogKind } from "@/components/members/member-action-dialogs";
+import { MemberBiometricCard } from "@/components/members/member-biometric-card";
 import { MembershipBadge } from "@/components/members/membership-badge";
 import { useGymStore } from "@/store/useGymStore";
 import { useTenantContext } from "@/hooks/useFilteredData";
@@ -69,6 +70,7 @@ function MemberProfileContent() {
   const addMeasurement = useGymStore((s) => s.addMeasurement);
   const addMemberNote = useGymStore((s) => s.addMemberNote);
   const sendQuickWhatsApp = useGymStore((s) => s.sendQuickWhatsApp);
+  const hydrateFromBackend = useGymStore((s) => s.hydrateFromBackend);
 
   const member = useMemo(
     () => members.find((m) => m.id === params.id) ?? null,
@@ -248,6 +250,8 @@ function MemberProfileContent() {
               </div>
             </CardContent>
           </Card>
+
+          <MemberBiometricCard member={member} onRefresh={() => void hydrateFromBackend()} />
         </TabsContent>
 
         {/* Tab 2: Membership History */}

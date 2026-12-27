@@ -11,6 +11,7 @@ import paymentsRoutes from "../../modules/payments/payments.routes";
 import invoicesRoutes from "../../modules/invoices/invoices.routes";
 import billingRoutes from "../../modules/billing/billing.routes";
 import attendanceRoutes from "../../modules/attendance/attendance.routes";
+import biometricRoutes, { biometricWebhookRouter } from "../../modules/biometrics/biometric.routes";
 import leadsRoutes from "../../modules/crm/leads.routes";
 import followupsRoutes from "../../modules/crm/followups.routes";
 import trialsRoutes from "../../modules/crm/trials.routes";
@@ -62,6 +63,8 @@ mountSubscriptionModule("/payments", paymentsRoutes);
 mountSubscriptionModule("/invoices", invoicesRoutes);
 mountSubscriptionModule("/billing", billingRoutes);
 mountSubscriptionModule("/attendance", attendanceRoutes);
+v1Router.use("/biometrics/webhooks", biometricWebhookRouter);
+mountSubscriptionModule("/biometrics", biometricRoutes);
 
 mountSubscriptionModule("/leads", leadsRoutes);
 mountSubscriptionModule("/follow-ups", followupsRoutes);

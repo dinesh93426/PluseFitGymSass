@@ -298,4 +298,18 @@ export const API_ENDPOINTS = {
     PAYMENT_REQUEST_VERIFY: (requestId: string) => `/member-portal-admin/payment-requests/${requestId}/verify`,
     PAYMENT_REQUEST_REJECT: (requestId: string) => `/member-portal-admin/payment-requests/${requestId}/reject`,
   },
+  BIOMETRICS: {
+    HARDWARE_MATRIX: "/biometrics/hardware-matrix",
+    DEVICES: "/biometrics/devices",
+    DEVICE_BY_ID: (id: string) => `/biometrics/devices/${id}`,
+    MEMBER_STATUS: (memberId: string) => `/biometrics/members/${memberId}/status`,
+    MEMBER_CONSENT: (memberId: string) => `/biometrics/members/${memberId}/consent`,
+    ENROLL_FINGERPRINT: "/biometrics/enroll/fingerprint",
+    ENROLL_FACE: "/biometrics/enroll/face",
+    MEMBER_DELETE: (memberId: string) => `/biometrics/members/${memberId}`,
+    ATTENDANCE_FINGERPRINT: "/biometrics/attendance/fingerprint",
+    ATTENDANCE_FACE: "/biometrics/attendance/face",
+    SYNC_OFFLINE: "/biometrics/devices/sync-offline",
+    EVENTS: "/biometrics/events",
+  },
 } as const;

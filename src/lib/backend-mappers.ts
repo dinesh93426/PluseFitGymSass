@@ -157,12 +157,29 @@ export function mapMember(m: AnyRec, orgId: string): Member {
         ? "Partial"
         : "Pending";
 
+  const bioObj = (m.biometricStatus as AnyRec | undefined) ?? undefined;
   return {
     id: str(m.id),
     memberCode: str(m.memberCode),
     gymId: str(m.organizationId || orgId),
     branchId: str(m.branchId),
     fullName: str(m.fullName),
+    avatarUrl: m.avatarUrl ? str(m.avatarUrl) : undefined,
+    biometricStatus: bioObj
+      ? {
+          photoRegistered: Boolean(bioObj.photoRegistered ?? m.avatarUrl),
+          fingerprintRegistered: Boolean(bioObj.fingerprintRegistered),
+          fingerprintCount: num(bioObj.fingerprintCount, 0),
+          faceRegistered: Boolean(bioObj.faceRegistered),
+          consentGiven: Boolean(bioObj.consentGiven),
+        }
+      : {
+          photoRegistered: Boolean(m.avatarUrl),
+          fingerprintRegistered: false,
+          fingerprintCount: 0,
+          faceRegistered: false,
+          consentGiven: false,
+        },
     email: str(m.email || ""),
     phone: str(m.phone),
     gender:
@@ -420,13 +437,17 @@ export function mapAttendance(a: AnyRec, orgId: string): AttendanceLog {
   const memberObj = (a.member as AnyRec | undefined) ?? {};
   const methodRaw = str(a.method).toUpperCase();
   const method: AttendanceLog["method"] =
-    methodRaw === "QR_CODE"
+    methodRaw === "QR_CODE" || methodRaw === "QR_SCAN"
       ? "QR Scan"
-      : methodRaw === "RFID"
-        ? "RFID Card"
-        : methodRaw === "BIOMETRIC"
-          ? "Biometric Face-ID"
-          : "Manual Desk";
+      : methodRaw === "FINGERPRINT"
+        ? "Fingerprint"
+        : methodRaw === "FACE_RECOGNITION" ||
+            methodRaw === "BIOMETRIC_FACE_ID" ||
+            methodRaw === "BIOMETRIC"
+          ? "Face Recognition"
+          : methodRaw === "RFID" || methodRaw === "RFID_CARD"
+            ? "RFID Card"
+            : "Manual Desk";
   const statusRaw = str(a.status).toUpperCase();
   const status: AttendanceLog["status"] =
     statusRaw === "CANCELLED" ? "Denied - Expired" : "Granted";

@@ -77,7 +77,7 @@ export function MembershipAnalytics({
               <BarChart data={revenueByPlan}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EEF2EA" />
                 <XAxis dataKey="name" tick={{ fontSize: 11, fill: "#84918D" }} axisLine={false} tickLine={false} />
-                <YAxis tickFormatter={(v) => formatINR(v, true)} tick={{ fontSize: 11, fill: "#84918D" }} axisLine={false} tickLine={false} width={54} />
+                <YAxis tickFormatter={(v) => formatINR(Number(v))} tick={{ fontSize: 11, fill: "#84918D" }} axisLine={false} tickLine={false} width={66} />
                 <Tooltip formatter={(v) => [formatINR(Number(v ?? 0)), "Revenue"]} />
                 <Bar dataKey="revenue" fill="#075B55" radius={[6, 6, 0, 0]} />
               </BarChart>

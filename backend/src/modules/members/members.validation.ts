@@ -23,6 +23,24 @@ const optionalIsoDateSchema = z
     message: "Invalid date format",
   });
 
+const avatarUrlSchema = z
+  .union([
+    z
+      .string()
+      .trim()
+      .max(600000, "Member photo is too large (max ~450KB)")
+      .refine(
+        (v) =>
+          v.startsWith("https://") ||
+          v.startsWith("http://") ||
+          /^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i.test(v),
+        { message: "Avatar must be a valid HTTP(S) URL or base64 image (PNG/JPEG/WebP)" }
+      ),
+    z.literal("").transform(() => null),
+    z.null(),
+  ])
+  .optional();
+
 export const createMemberSchema = z
   .object({
     branchId: z.string().uuid(),
@@ -30,7 +48,7 @@ export const createMemberSchema = z
     firstName: z.string().trim().min(1).max(80).optional(),
     lastName: z.string().trim().max(80).nullable().optional(),
     fullName: z.string().trim().min(2).max(160).optional(),
-    avatarUrl: z.string().trim().url().nullable().optional(),
+    avatarUrl: avatarUrlSchema,
     dateOfBirth: optionalIsoDateSchema,
     gender: z.nativeEnum(Gender).default("MALE"),
     email: optionalEmailSchema,
@@ -68,7 +86,7 @@ export const updateMemberSchema = z.object({
   firstName: z.string().trim().min(1).max(80).optional(),
   lastName: z.string().trim().max(80).nullable().optional(),
   fullName: z.string().trim().min(2).max(160).optional(),
-  avatarUrl: z.string().trim().url().nullable().optional(),
+  avatarUrl: avatarUrlSchema,
   dateOfBirth: optionalIsoDateSchema,
   gender: z.nativeEnum(Gender).optional(),
   email: optionalEmailSchema,

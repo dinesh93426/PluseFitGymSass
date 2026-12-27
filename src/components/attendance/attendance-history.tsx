@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select";
 import { StatusBadge } from "@/components/shared/status-badge";
-import { AttendanceLog, Member, MembershipPlan } from "@/types/gym";
+import { AttendanceLog, Branch, Member, MembershipPlan } from "@/types/gym";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -56,15 +56,18 @@ export function AttendanceHistoryView({
   attendance,
   members,
   plans,
+  branches = [],
 }: {
   attendance: AttendanceLog[];
   members: Member[];
   plans: MembershipPlan[];
+  branches?: Branch[];
 }) {
   const [query, setQuery] = useState("");
   const [dateRange, setDateRange] = useState("all");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
+  const [branchFilter, setBranchFilter] = useState("all");
   const [planFilter, setPlanFilter] = useState("all");
   const [methodFilter, setMethodFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -108,6 +111,7 @@ export function AttendanceHistoryView({
         "Standard";
       const rowDate = toLocalDateStr(new Date(a.checkInTime));
 
+      if (branchFilter !== "all" && a.branchId !== branchFilter) return false;
       if (planFilter !== "all" && pName !== planFilter) return false;
       if (methodFilter !== "all" && a.method !== methodFilter) return false;
 
@@ -130,11 +134,12 @@ export function AttendanceHistoryView({
       }
       return true;
     });
-  }, [attendance, memberMap, query, dateRange, fromDate, toDate, planFilter, methodFilter, statusFilter]);
+  }, [attendance, memberMap, query, dateRange, fromDate, toDate, branchFilter, planFilter, methodFilter, statusFilter]);
 
   const hasActiveFilters =
     Boolean(query.trim()) ||
     dateRange !== "all" ||
+    branchFilter !== "all" ||
     planFilter !== "all" ||
     methodFilter !== "all" ||
     statusFilter !== "all";
@@ -144,6 +149,7 @@ export function AttendanceHistoryView({
     setDateRange("all");
     setFromDate("");
     setToDate("");
+    setBranchFilter("all");
     setPlanFilter("all");
     setMethodFilter("all");
     setStatusFilter("all");
@@ -203,7 +209,7 @@ export function AttendanceHistoryView({
     <div className="space-y-4">
       <div className="space-y-3 rounded-xl border border-[#E4EAE5] bg-white p-4">
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-12">
-          <div className="relative lg:col-span-3">
+          <div className="relative lg:col-span-2">
             <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[#A3ADA8]" />
             <Input
               value={query}
@@ -235,6 +241,20 @@ export function AttendanceHistoryView({
           </div>
           <div className="lg:col-span-2">
             <SelectField
+              aria-label="Branch filter"
+              value={branchFilter}
+              onChange={(e) => {
+                setBranchFilter(e.target.value);
+                setPage(1);
+              }}
+              options={[
+                { label: "All Branches", value: "all" },
+                ...branches.map((b) => ({ label: b.name, value: b.id })),
+              ]}
+            />
+          </div>
+          <div className="lg:col-span-2">
+            <SelectField
               aria-label="Membership plan"
               value={planFilter}
               onChange={(e) => {
@@ -257,6 +277,8 @@ export function AttendanceHistoryView({
               }}
               options={[
                 { label: "All Methods", value: "all" },
+                { label: "Fingerprint", value: "Fingerprint" },
+                { label: "Face Recognition", value: "Face Recognition" },
                 { label: "QR Scan", value: "QR Scan" },
                 { label: "Biometric Face-ID", value: "Biometric Face-ID" },
                 { label: "Manual Desk", value: "Manual Desk" },
@@ -264,7 +286,7 @@ export function AttendanceHistoryView({
               ]}
             />
           </div>
-          <div className="lg:col-span-3 flex gap-2">
+          <div className="lg:col-span-2 flex gap-2">
             <SelectField
               aria-label="Attendance status"
               value={statusFilter}

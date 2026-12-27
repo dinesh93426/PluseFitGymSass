@@ -1,15 +1,5 @@
-export function formatINR(amount: number, compact = false): string {
-  if (compact) {
-    if (Math.abs(amount) >= 10000000) {
-      return `₹${(amount / 10000000).toFixed(2)} Cr`;
-    }
-    if (Math.abs(amount) >= 100000) {
-      return `₹${(amount / 100000).toFixed(2)} L`;
-    }
-    if (Math.abs(amount) >= 1000) {
-      return `₹${(amount / 1000).toFixed(1)}K`;
-    }
-  }
+export function formatINR(amount: number, _compact = false): string {
+  void _compact;
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: "INR",

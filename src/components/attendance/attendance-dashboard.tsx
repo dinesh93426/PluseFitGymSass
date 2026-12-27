@@ -6,7 +6,9 @@ import {
   Activity,
   Building2,
   Clock,
+  Fingerprint,
   RefreshCw,
+  ScanFace,
   ScanLine,
   UserCheck,
   Users,
@@ -173,10 +175,22 @@ export function AttendanceDashboardView({
         </div>
       </div>
 
-      {/* 6 KPI Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-        <KpiCard title="Today's Check-ins" value={dashboard?.todayTotalCheckIns ?? "—"} icon={ScanLine} accent />
-        <KpiCard title="Currently Inside Gym" value={dashboard?.currentlyCheckedInMembers ?? "—"} deltaType="neutral" icon={Users} accent />
+      {/* 8 KPI Cards (including Dual Biometric Attendance) */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <KpiCard title="Total Attendance Today" value={dashboard?.todayTotalCheckIns ?? "—"} icon={ScanLine} accent />
+        <KpiCard
+          title="Fingerprint Attendance"
+          value={dashboard?.fingerprintCheckInsToday ?? "—"}
+          delta="Biometric scans today"
+          icon={Fingerprint}
+        />
+        <KpiCard
+          title="Face Recognition Attendance"
+          value={dashboard?.faceRecognitionCheckInsToday ?? "—"}
+          delta="Liveness verified today"
+          icon={ScanFace}
+        />
+        <KpiCard title="Currently Checked-In" value={dashboard?.currentlyCheckedInMembers ?? "—"} deltaType="neutral" icon={Users} accent />
         <KpiCard title="Active Members" value={isLoading && !dashboard ? "—" : activeMembersCount} delta="Valid membership" icon={UserCheck} />
         <KpiCard
           title="Absent Members Today"
@@ -273,11 +287,29 @@ export function AttendanceDashboardView({
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <Card className="lg:col-span-6">
           <CardHeader>
-            <CardTitle>Recent Check-in Activity</CardTitle>
-            <CardDescription>Click any member to inspect their attendance calendar</CardDescription>
+            <CardTitle>Last Attendance Activity</CardTitle>
+            <CardDescription>Real-time check-ins across Fingerprint, Face Recognition, QR &amp; Desk</CardDescription>
           </CardHeader>
           <CardContent className="divide-y divide-[#EEF2EA] pt-0">
-            {attendance.slice(0, 5).map((a) => (
+            {(dashboard?.lastAttendanceActivity?.length
+              ? dashboard.lastAttendanceActivity.map((item) => ({
+                  id: item.id,
+                  memberId: item.memberId,
+                  memberName: item.memberName,
+                  memberCode: item.memberCode,
+                  method:
+                    item.method === "FINGERPRINT"
+                      ? "Fingerprint"
+                      : item.method === "FACE_RECOGNITION" || item.method === "BIOMETRIC_FACE_ID"
+                        ? "Face Recognition"
+                        : item.method === "QR_CODE" || item.method === "QR_SCAN"
+                          ? "QR Scan"
+                          : "Manual Desk",
+                  checkInTime: item.checkInTime,
+                  status: item.status === "CHECKED_IN" || item.status === "GRANTED" ? "Granted" : item.status,
+                }))
+              : attendance.slice(0, 6)
+            ).map((a) => (
               <Link
                 key={a.id}
                 href={`/attendance/${a.memberId}`}
@@ -290,7 +322,7 @@ export function AttendanceDashboardView({
                 <StatusBadge status={a.status} />
               </Link>
             ))}
-            {attendance.length === 0 && (
+            {attendance.length === 0 && !dashboard?.lastAttendanceActivity?.length && (
               <p className="py-6 text-center text-xs text-[#84918D]">No recent check-ins.</p>
             )}
           </CardContent>

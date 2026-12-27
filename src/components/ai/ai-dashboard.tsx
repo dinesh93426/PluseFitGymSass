@@ -280,7 +280,7 @@ export function AiDashboard({ onNavigateTab }: { onNavigateTab?: (tab: string) =
           {forecastChartData.length > 0 ? (
             <div className="h-[210px] w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={forecastChartData} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
+                <AreaChart data={forecastChartData} margin={{ top: 8, right: 8, left: 4, bottom: 0 }}>
                   <defs>
                     <linearGradient id="aiForecastFill" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="0%" stopColor="#0f766e" stopOpacity={0.25} />
@@ -289,7 +289,7 @@ export function AiDashboard({ onNavigateTab }: { onNavigateTab?: (tab: string) =
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" stroke="#e8efec" />
                   <XAxis dataKey="month" tick={{ fontSize: 10 }} />
-                  <YAxis tick={{ fontSize: 10 }} tickFormatter={(value: number) => formatINR(value, true)} />
+                  <YAxis width={64} tick={{ fontSize: 10 }} tickFormatter={(value: number) => formatINR(value)} />
                   <Tooltip formatter={(value) => formatINR(Number(value))} />
                   <Area type="monotone" dataKey="forecast" name="Forecast" stroke="#0f766e" fill="url(#aiForecastFill)" connectNulls />
                   <Line type="monotone" dataKey="actual" name="Collected" stroke="#64748b" strokeWidth={2} dot={{ r: 2 }} connectNulls />

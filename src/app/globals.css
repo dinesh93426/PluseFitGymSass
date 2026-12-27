@@ -218,7 +218,7 @@ body {
 
 .app-shell .app-kpi-card {
   min-height: 100%;
-  padding: clamp(18px, 2vw, 26px);
+  padding: clamp(14px, 1.4vw, 20px);
 }
 
 .app-shell .app-kpi-card p:first-child {
@@ -229,10 +229,11 @@ body {
 
 .app-shell .app-kpi-card p.mt-1\.5 {
   color: #111;
-  font-size: clamp(1.5rem, 2.4vw, 2.35rem);
+  font-size: clamp(1.15rem, 1.5vw, 1.6rem);
   font-weight: 600;
-  letter-spacing: -0.045em;
-  overflow-wrap: anywhere;
+  letter-spacing: -0.025em;
+  overflow-wrap: normal;
+  white-space: nowrap;
 }
 
 .app-shell .app-kpi-card-compact {
@@ -240,7 +241,7 @@ body {
 }
 
 .app-shell .app-kpi-card-compact p.mt-1\.5 {
-  font-size: clamp(1rem, 1.35vw, 1.25rem);
+  font-size: clamp(1rem, 1.35vw, 1.35rem);
   letter-spacing: -0.02em;
   overflow-wrap: normal;
   white-space: nowrap;
@@ -705,8 +706,8 @@ body {
 }
 
 .dashboard-page .app-kpi-card {
-  min-height: 142px;
-  padding: 18px;
+  min-height: 136px;
+  padding: 16px;
   border: 1px solid var(--dashboard-border);
   border-radius: var(--dashboard-radius-card);
   background: #fff;
@@ -722,15 +723,16 @@ body {
 
 .dashboard-page .app-kpi-card p:first-child {
   color: var(--dashboard-muted);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
 }
 
 .dashboard-page .app-kpi-card p.mt-1\.5 {
   color: var(--dashboard-heading);
-  font-size: clamp(1.65rem, 2.5vw, 2.35rem);
+  font-size: clamp(1.15rem, 1.5vw, 1.65rem);
   font-weight: 700;
-  letter-spacing: -0.045em;
+  letter-spacing: -0.025em;
+  white-space: nowrap;
 }
 
 .dashboard-page .app-kpi-card > div > div:last-child {

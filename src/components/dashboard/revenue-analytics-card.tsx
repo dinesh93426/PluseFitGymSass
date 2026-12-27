@@ -148,11 +148,11 @@ export function RevenueAnalyticsCard({ branchScale = 1 }: { branchScale?: number
               <CartesianGrid strokeDasharray="4 4" vertical={false} stroke="#E5EAEA" />
               <XAxis dataKey="name" tick={{ fontSize: 11, fill: "#64748B" }} axisLine={false} tickLine={false} />
               <YAxis
-                tickFormatter={(v) => (v >= 100000 ? `₹${(v / 100000).toFixed(1)}L` : `₹${(v / 1000).toFixed(0)}K`)}
+                tickFormatter={(v) => formatINR(Number(v))}
                 tick={{ fontSize: 11, fill: "#64748B" }}
                 axisLine={false}
                 tickLine={false}
-                width={52}
+                width={66}
               />
               <Tooltip
                 formatter={(value) => [formatINR(Number(value ?? 0)), ""]}
@@ -182,11 +182,11 @@ export function RevenueAnalyticsCard({ branchScale = 1 }: { branchScale?: number
               <CartesianGrid strokeDasharray="4 4" vertical={false} stroke="#E5EAEA" />
               <XAxis dataKey="name" tick={{ fontSize: 11, fill: "#64748B" }} axisLine={false} tickLine={false} />
               <YAxis
-                tickFormatter={(v) => (v >= 100000 ? `₹${(v / 100000).toFixed(1)}L` : `₹${(v / 1000).toFixed(0)}K`)}
+                tickFormatter={(v) => formatINR(Number(v))}
                 tick={{ fontSize: 11, fill: "#64748B" }}
                 axisLine={false}
                 tickLine={false}
-                width={52}
+                width={66}
               />
               <Tooltip
                 formatter={(value) => [formatINR(Number(value ?? 0)), ""]}

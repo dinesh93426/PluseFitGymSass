@@ -125,6 +125,14 @@ export async function assertNoDuplicateActiveMember(
   }
 }
 
+export interface MemberBiometricStatusSummary {
+  photoRegistered: boolean;
+  fingerprintRegistered: boolean;
+  fingerprintCount: number;
+  faceRegistered: boolean;
+  consentGiven: boolean;
+}
+
 export function serializeMember(
   member: Prisma.MemberGetPayload<object> & {
     branch?: { id: string; name: string; code: string } | null;
@@ -132,6 +140,7 @@ export function serializeMember(
     memberships?: unknown[];
     pendingDueInr?: number;
     totalPaidInr?: number;
+    biometricStatus?: MemberBiometricStatusSummary;
   },
   canViewSensitive: boolean
 ) {
@@ -140,6 +149,14 @@ export function serializeMember(
     member.firstName ?? undefined,
     member.lastName
   );
+
+  const biometricStatus: MemberBiometricStatusSummary = member.biometricStatus ?? {
+    photoRegistered: Boolean(member.avatarUrl),
+    fingerprintRegistered: false,
+    fingerprintCount: 0,
+    faceRegistered: false,
+    consentGiven: Boolean(member.biometricConsentGiven),
+  };
 
   return {
     id: member.id,
@@ -153,6 +170,7 @@ export function serializeMember(
     lastName,
     fullName,
     avatarUrl: member.avatarUrl,
+    biometricStatus,
     email: member.email,
     phone: member.phone,
     gender: member.gender,

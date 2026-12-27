@@ -12,6 +12,7 @@ import { useTenantContext } from "@/hooks/useFilteredData";
 import { membersService } from "@/services/members.service";
 import { membershipsService } from "@/services/memberships.service";
 import { paymentsService } from "@/services/payments.service";
+import { biometricsService } from "@/services/biometrics.service";
 import { toast } from "sonner";
 
 const memberSourceMap = {
@@ -88,6 +89,7 @@ export default function NewMemberPage() {
             const member = await membersService.create({
               branchId: values.branchId,
               fullName: values.fullName,
+              avatarUrl: values.avatarUrl || undefined,
               phone: values.phone,
               email: values.email,
               gender: values.gender.toUpperCase(),
@@ -105,6 +107,45 @@ export default function NewMemberPage() {
               throw new Error("Member was created, but the server did not return its ID.");
             }
             memberCreated = true;
+
+            if (values.biometricDraft?.consentGiven) {
+              await biometricsService.recordConsent(member.id, {
+                consentGiven: true,
+                consentText: values.biometricDraft.consentText,
+              });
+              for (const fp of values.biometricDraft.fingerprints) {
+                await biometricsService.enrollFingerprint({
+                  memberId: member.id,
+                  branchId: values.branchId,
+                  deviceId: fp.deviceId,
+                  fingerIndex: fp.fingerIndex,
+                  fingerLabel: fp.fingerLabel,
+                  biometricReference: fp.biometricReference,
+                  sdkProvider: fp.sdkProvider,
+                  qualityScore: fp.qualityScore,
+                  consentGiven: true,
+                  consentText: values.biometricDraft.consentText,
+                  isSimulated: fp.isSimulated,
+                });
+              }
+              if (values.biometricDraft.face) {
+                await biometricsService.enrollFace({
+                  memberId: member.id,
+                  branchId: values.branchId,
+                  deviceId: values.biometricDraft.face.deviceId,
+                  descriptor: values.biometricDraft.face.descriptor,
+                  sdkProvider: values.biometricDraft.face.sdkProvider,
+                  qualityScore: values.biometricDraft.face.qualityScore,
+                  livenessScore: values.biometricDraft.face.livenessScore,
+                  livenessVerified: values.biometricDraft.face.livenessVerified,
+                  lightingOk: values.biometricDraft.face.lightingOk,
+                  faceCentered: values.biometricDraft.face.faceCentered,
+                  consentGiven: true,
+                  consentText: values.biometricDraft.consentText,
+                  isSimulated: values.biometricDraft.face.isSimulated,
+                });
+              }
+            }
 
             const status =
               values.paymentStatus === "Paid"

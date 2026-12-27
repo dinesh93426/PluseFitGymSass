@@ -246,6 +246,8 @@ enum RefundStatus {
 enum AttendanceMethod {
   QR_SCAN
   BIOMETRIC_FACE_ID
+  FINGERPRINT
+  FACE_RECOGNITION
   MANUAL_DESK
   RFID_CARD
   QR_CODE
@@ -604,6 +606,39 @@ enum AiPriority {
   URGENT
 }
 
+enum BiometricType {
+  FINGERPRINT
+  FACE_RECOGNITION
+}
+
+enum BiometricDeviceType {
+  FINGERPRINT_SCANNER
+  FACE_CAMERA
+  DUAL_TERMINAL
+}
+
+enum BiometricEnrollmentStatus {
+  PENDING
+  REGISTERED
+  REVOKED
+  DELETED
+}
+
+enum BiometricConnectionStatus {
+  ONLINE
+  OFFLINE
+  DISCONNECTED
+  SYNCING
+}
+
+enum BiometricEventStatus {
+  PROCESSED
+  REJECTED
+  DUPLICATE
+  UNKNOWN_MEMBER
+  FAILED
+}
+
 // -----------------------------------------------------------------------------
 // MULTI-TENANT CORE & RBAC
 // -----------------------------------------------------------------------------
@@ -738,6 +773,10 @@ model Organization {
   dataImportJobs          DataImportJob[]
   supportTickets          SupportTicket[]
   userConsentRecords      UserConsentRecord[]
+  biometricDevices        BiometricDevice[]
+  biometricEnrollments    BiometricEnrollment[]
+  biometricEvents         BiometricEvent[]
+  biometricAuditLogs      BiometricAuditLog[]
 
   @@index([status])
   @@map("organizations")
@@ -806,6 +845,10 @@ model Branch {
   portalSessions          MemberPortalSession[]
   portalPaymentRequests   MemberPaymentRequest[]
   portalActivities        MemberPortalActivity[]
+  biometricDevices        BiometricDevice[]
+  biometricEnrollments    BiometricEnrollment[]
+  biometricEvents         BiometricEvent[]
+  biometricAuditLogs      BiometricAuditLog[]
 
   @@unique([organizationId, code])
   @@index([organizationId, status])
@@ -912,6 +955,8 @@ model User {
   leadAssignmentsGiven       LeadAssignment[]         @relation("LeadAssignActor")
   leadActivities             LeadActivity[]           @relation("LeadActivityActor")
   assignedFollowUps          FollowUp[]               @relation("FollowUpAssignedStaff")
+  enrolledBiometrics         BiometricEnrollment[]    @relation("BiometricEnrolledBy")
+  biometricAuditLogs         BiometricAuditLog[]      @relation("BiometricAuditActor")
 
   @@index([organizationId, email])
   @@index([organizationId, status])
@@ -1557,6 +1602,10 @@ model Member {
   status                   MemberStatus @default(ACTIVE)
   portalRegisteredAt       DateTime?
   lastPortalLoginAt        DateTime?
+  biometricConsentGiven    Boolean      @default(false)
+  biometricConsentAt       DateTime?
+  biometricConsentText     String?
+  biometricRetentionUntil  DateTime?
   joinDate                 DateTime     @default(now())
   lastVisitAt              DateTime?
   notes                    String?
@@ -1597,6 +1646,9 @@ model Member {
   portalSessions         MemberPortalSession[]
   portalPaymentRequests  MemberPaymentRequest[]
   portalActivities       MemberPortalActivity[]
+  biometricEnrollments   BiometricEnrollment[]
+  biometricEvents        BiometricEvent[]
+  biometricAuditLogs     BiometricAuditLog[]
 
   @@unique([organizationId, memberCode])
   @@index([organizationId, phone])
@@ -2024,8 +2076,9 @@ model Attendance {
   organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   branch       Branch               @relation(fields: [branchId], references: [id], onDelete: Restrict)
   member       Member               @relation(fields: [memberId], references: [id], onDelete: Cascade)
-  recordedBy   User?                @relation("AttendanceRecordedBy", fields: [recordedByUserId], references: [id], onDelete: SetNull)
-  auditLogs    AttendanceAuditLog[]
+  recordedBy      User?                @relation("AttendanceRecordedBy", fields: [recordedByUserId], references: [id], onDelete: SetNull)
+  auditLogs       AttendanceAuditLog[]
+  biometricEvents BiometricEvent[]
 
   @@index([organizationId, branchId, checkInTime])
   @@index([organizationId, attendanceDate, status])
@@ -2104,6 +2157,129 @@ model AttendanceAuditLog {
   @@index([organizationId, memberId, createdAt])
   @@index([attendanceId])
   @@map("attendance_audit_logs")
+}
+
+// -----------------------------------------------------------------------------
+// DUAL BIOMETRIC SYSTEM (FINGERPRINT + FACE RECOGNITION)
+// -----------------------------------------------------------------------------
+
+model BiometricDevice {
+  id                 String                    @id @default(uuid()) @db.Uuid
+  organizationId     String                    @db.Uuid
+  branchId           String                    @db.Uuid
+  deviceName         String
+  deviceType         BiometricDeviceType
+  vendor             String                    @default("SIMULATION")
+  deviceIdentifier   String
+  apiEndpoint        String?
+  encryptedApiSecret String?
+  connectionStatus   BiometricConnectionStatus @default(ONLINE)
+  isSimulationMode   Boolean                   @default(false)
+  lastSyncAt         DateTime?
+  metadataJson       Json                      @default("{}")
+  createdAt          DateTime                  @default(now())
+  updatedAt          DateTime                  @updatedAt
+  deletedAt          DateTime?
+
+  organization Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch       Branch                @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  enrollments  BiometricEnrollment[]
+  events       BiometricEvent[]
+  auditLogs    BiometricAuditLog[]
+
+  @@unique([organizationId, branchId, deviceIdentifier])
+  @@index([organizationId, branchId, connectionStatus])
+  @@index([organizationId, deviceType, deletedAt])
+  @@map("biometric_devices")
+}
+
+model BiometricEnrollment {
+  id                 String                    @id @default(uuid()) @db.Uuid
+  organizationId     String                    @db.Uuid
+  branchId           String                    @db.Uuid
+  memberId           String                    @db.Uuid
+  enrollmentType     BiometricType
+  deviceId           String?                   @db.Uuid
+  fingerIndex        Int?
+  fingerLabel        String?
+  biometricReference String
+  encryptedTemplate  String
+  templateHash       String
+  sdkProvider        String                    @default("VYQORA_MODULAR_SDK")
+  qualityScore       Float?
+  livenessVerified   Boolean                   @default(false)
+  enrollmentStatus   BiometricEnrollmentStatus @default(REGISTERED)
+  isSimulated        Boolean                   @default(false)
+  enrolledByUserId   String?                   @db.Uuid
+  enrolledAt         DateTime                  @default(now())
+  revokedAt          DateTime?
+  updatedAt          DateTime                  @updatedAt
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch       Branch           @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  member       Member           @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  device       BiometricDevice? @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+  enrolledBy   User?            @relation("BiometricEnrolledBy", fields: [enrolledByUserId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, branchId, enrollmentType, enrollmentStatus])
+  @@index([organizationId, memberId, enrollmentType])
+  @@index([organizationId, branchId, templateHash])
+  @@map("biometric_enrollments")
+}
+
+model BiometricEvent {
+  id                  String               @id @default(uuid()) @db.Uuid
+  organizationId      String               @db.Uuid
+  branchId            String               @db.Uuid
+  memberId            String?              @db.Uuid
+  deviceId            String?              @db.Uuid
+  attendanceId        String?              @db.Uuid
+  eventType           BiometricType
+  eventIdentifier     String
+  confidenceScore     Float?
+  livenessScore       Float?
+  livenessPassed      Boolean              @default(false)
+  isSimulated         Boolean              @default(false)
+  processingStatus    BiometricEventStatus
+  rejectionReason     String?
+  rawPayloadSummary   Json?
+  attendanceTimestamp DateTime             @default(now())
+  createdAt           DateTime             @default(now())
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch       Branch           @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  member       Member?          @relation(fields: [memberId], references: [id], onDelete: SetNull)
+  device       BiometricDevice? @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+  attendance   Attendance?      @relation(fields: [attendanceId], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, eventIdentifier])
+  @@index([organizationId, branchId, attendanceTimestamp])
+  @@index([organizationId, processingStatus, eventType])
+  @@map("biometric_events")
+}
+
+model BiometricAuditLog {
+  id             String         @id @default(uuid()) @db.Uuid
+  organizationId String         @db.Uuid
+  branchId       String         @db.Uuid
+  memberId       String?        @db.Uuid
+  actorUserId    String?        @db.Uuid
+  deviceId       String?        @db.Uuid
+  action         String
+  enrollmentType BiometricType?
+  details        Json?
+  ipAddress      String?
+  createdAt      DateTime       @default(now())
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch       Branch           @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  member       Member?          @relation(fields: [memberId], references: [id], onDelete: SetNull)
+  actor        User?            @relation("BiometricAuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+  device       BiometricDevice? @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, branchId, createdAt])
+  @@index([organizationId, memberId, createdAt])
+  @@map("biometric_audit_logs")
 }
 
 model Lead {

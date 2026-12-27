@@ -50,9 +50,7 @@ function formatMonthLabel(ym: string): string {
 }
 
 function formatCompactInr(v: number): string {
-  if (v >= 100000) return `₹${(v / 100000).toFixed(1)}L`;
-  if (v >= 1000) return `₹${(v / 1000).toFixed(0)}k`;
-  return `₹${Math.round(v)}`;
+  return formatINR(v);
 }
 
 export default function RevenueForecastingPage() {
@@ -278,7 +276,7 @@ export default function RevenueForecastingPage() {
                     tick={{ fontSize: 11, fill: "#84918D" }}
                     axisLine={false}
                     tickLine={false}
-                    width={56}
+                    width={68}
                   />
                   <Tooltip formatter={(v) => [formatINR(Number(v ?? 0)), ""]} />
                   <Line type="monotone" dataKey="actual" name="Actual Historical" stroke="#202C2B" strokeWidth={2.5} dot={{ r: 3 }} />

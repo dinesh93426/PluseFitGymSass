@@ -13,6 +13,7 @@ import { AttendanceHistoryView } from "@/components/attendance/attendance-histor
 import { AttendanceCalendarView } from "@/components/attendance/attendance-calendar";
 import { InactiveMembersView } from "@/components/attendance/inactive-members";
 import { AttendanceSettingsView } from "@/components/attendance/attendance-settings";
+import { BiometricDevicesView } from "@/components/attendance/biometric-devices-view";
 import { useGymStore } from "@/store/useGymStore";
 import { useAuthStore } from "@/store/useAuthStore";
 import { useTenantContext } from "@/hooks/useFilteredData";
@@ -98,6 +99,7 @@ export default function AttendancePage() {
           <CheckInSystemView
             members={scopedMembers}
             attendance={scopedAttendance}
+            branches={scopedBranches}
           />
         </TabsContent>
 
@@ -106,6 +108,7 @@ export default function AttendancePage() {
             attendance={scopedAttendance}
             members={scopedMembers}
             plans={gymPlans}
+            branches={scopedBranches}
           />
         </TabsContent>
 
@@ -118,9 +121,10 @@ export default function AttendancePage() {
         </TabsContent>
 
         <TabsContent value="devices">
-          <Card className="p-6 text-sm text-[#84918D]">
-            No access-control hardware is connected to this organization. Manual check-ins use the live attendance API.
-          </Card>
+          <BiometricDevicesView
+            branches={scopedBranches}
+            activeBranchId={activeBranchId}
+          />
         </TabsContent>
 
         <TabsContent value="settings">

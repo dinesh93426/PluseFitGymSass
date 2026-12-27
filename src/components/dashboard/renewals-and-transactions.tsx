@@ -139,7 +139,7 @@ export function RecentTransactionsTableCard({ payments }: { payments: PaymentTra
       render: (p) => (
         <div>
           <p className="text-xs font-semibold text-[#202C2B]">{p.memberName}</p>
-          <p className="text-[11px] text-[#84918D] truncate max-w-[140px]">{p.planName}</p>
+          <p className="text-[11px] text-[#84918D]">{p.planName}</p>
         </div>
       ),
     },
@@ -151,7 +151,7 @@ export function RecentTransactionsTableCard({ payments }: { payments: PaymentTra
       render: (p) => (
         <div>
           <p className="font-mono text-xs font-medium text-[#202C2B]">{p.receiptNo}</p>
-          <p className="font-mono text-[10px] text-[#A3ADA8] truncate max-w-[120px]">{p.referenceId}</p>
+          <p className="font-mono text-[10px] text-[#A3ADA8]">{p.referenceId}</p>
         </div>
       ),
     },

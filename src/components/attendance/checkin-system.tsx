@@ -4,7 +4,9 @@ import React, { useMemo, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
+  Fingerprint,
   IdCard,
+  ScanFace,
   Search,
   ShieldAlert,
   UserCheck,
@@ -14,21 +16,24 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { MembershipBadge } from "@/components/members/membership-badge";
+import { BiometricTerminal } from "@/components/attendance/biometric-terminal";
 import { useGymStore } from "@/store/useGymStore";
 import { attendanceService } from "@/services/attendance.service";
-import { AttendanceLog, Member } from "@/types/gym";
+import { AttendanceLog, Branch, Member } from "@/types/gym";
 import { formatDate, formatINR, getInitials } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
-type CheckInTab = "manual" | "id";
+type CheckInTab = "manual" | "id" | "fingerprint" | "face";
 
 export function CheckInSystemView({
   members,
   attendance,
+  branches = [],
 }: {
   members: Member[];
   attendance: AttendanceLog[];
+  branches?: Branch[];
 }) {
   const hydrateFromBackend = useGymStore((s) => s.hydrateFromBackend);
 
@@ -100,42 +105,54 @@ export function CheckInSystemView({
   };
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-      {/* Left: Check-In Mode & Scanner */}
-      <Card className="lg:col-span-6">
-        <CardHeader>
-          <CardTitle>Member Check-In Terminal</CardTitle>
-          <CardDescription>
-            Verify the member against your live membership records before recording entry.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex flex-wrap gap-1.5">
-            {(
-              [
-                { key: "manual", label: "Manual Search", icon: Search },
-                { key: "id", label: "Membership ID", icon: IdCard },
-              ] as const
-            ).map((t) => {
-              const Icon = t.icon;
-              return (
-                <button
-                  key={t.key}
-                  type="button"
-                  onClick={() => setMode(t.key)}
-                  className={cn(
-                    "inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
-                    mode === t.key
-                      ? "border-[#075B55] bg-[#E8F3EF] text-[#075B55]"
-                      : "border-[#E4EAE5] bg-white text-[#84918D] hover:bg-[#EEF2EA]"
-                  )}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  {t.label}
-                </button>
-              );
-            })}
-          </div>
+    <div className="space-y-6">
+      <div className="flex flex-wrap gap-2 rounded-xl border border-[#E4EAE5] bg-white p-3">
+        {(
+          [
+            { key: "manual", label: "Manual Search", icon: Search },
+            { key: "id", label: "Membership ID", icon: IdCard },
+            { key: "fingerprint", label: "Fingerprint Scan", icon: Fingerprint },
+            { key: "face", label: "Face Recognition", icon: ScanFace },
+          ] as const
+        ).map((t) => {
+          const Icon = t.icon;
+          return (
+            <button
+              key={t.key}
+              type="button"
+              onClick={() => setMode(t.key)}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+                mode === t.key
+                  ? "border-[#075B55] bg-[#E8F3EF] text-[#075B55]"
+                  : "border-[#E4EAE5] bg-white text-[#84918D] hover:bg-[#EEF2EA]"
+              )}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              {t.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {mode === "fingerprint" || mode === "face" ? (
+        <BiometricTerminal
+          mode={mode}
+          branches={branches}
+          members={members}
+          onRecorded={hydrateFromBackend}
+        />
+      ) : (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          {/* Left: Check-In Mode & Scanner */}
+          <Card className="lg:col-span-6">
+            <CardHeader>
+              <CardTitle>Member Check-In Terminal</CardTitle>
+              <CardDescription>
+                Verify the member against your live membership records before recording entry.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
 
           {/* Member Search / ID Lookup */}
           <div className="space-y-2">
@@ -298,6 +315,8 @@ export function CheckInSystemView({
           )}
         </CardContent>
       </Card>
+    </div>
+      )}
     </div>
   );
 }

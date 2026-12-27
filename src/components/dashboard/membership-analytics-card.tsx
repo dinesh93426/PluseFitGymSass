@@ -86,7 +86,7 @@ export function MembershipAnalyticsCard({
                 className="h-2.5 w-2.5 shrink-0 rounded-full"
                 style={{ backgroundColor: DIST_COLORS[idx % DIST_COLORS.length] }}
               />
-              <span className="truncate text-[#84918D]">{item.name}</span>
+              <span className="text-[#84918D]">{item.name}</span>
               <span className="ml-auto font-semibold text-[#202C2B] tabular-nums">{item.value}</span>
             </div>
           ))}

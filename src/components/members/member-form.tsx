@@ -14,6 +14,10 @@ import { SelectField } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Branch, Member, MembershipPlan, Trainer } from "@/types/gym";
 import { formatINR, getInitials } from "@/lib/format";
+import {
+  BiometricRegistrationPanel,
+  type BiometricDraftState,
+} from "@/components/members/biometric-registration-panel";
 
 const phoneRegex = /^(\+91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}$/;
 
@@ -78,6 +82,7 @@ export function MemberForm({
   onSubmitValues: (
     values: MemberFormValues & {
       avatarUrl?: string;
+      biometricDraft?: BiometricDraftState;
       planEndDate: string;
       planName: string;
       planPrice: number;
@@ -88,6 +93,13 @@ export function MemberForm({
   submitLabel?: string;
 }) {
   const [avatarPreview, setAvatarPreview] = useState<string | undefined>(initialMember?.avatarUrl);
+  const [biometricDraft, setBiometricDraft] = useState<BiometricDraftState>({
+    consentGiven: Boolean(initialMember?.biometricStatus?.consentGiven),
+    consentText:
+      "I consent to VYQORA and this gym branch encrypting and storing my fingerprint reference and protected face descriptor solely for automated branch attendance check-in. Profile photos are stored separately. I may decline and use QR code or Member ID check-in instead.",
+    fingerprints: [],
+    face: null,
+  });
 
   const {
     register,
@@ -143,6 +155,7 @@ export function MemberForm({
   });
 
   const watchedPlanId = useWatch({ control, name: "currentPlanId" });
+  const watchedBranchId = useWatch({ control, name: "branchId" });
   const watchedStartDate = useWatch({ control, name: "planStartDate" });
   const watchedDiscount = Number(useWatch({ control, name: "discountInr" }) || 0);
   const watchedPaymentStatus = useWatch({ control, name: "paymentStatus" });
@@ -190,6 +203,7 @@ export function MemberForm({
     return onSubmitValues({
       ...values,
       avatarUrl: avatarPreview,
+      biometricDraft,
       planEndDate: expiryDate,
       planName: selectedPlan?.name ?? "Monthly Flex",
       planPrice,
@@ -507,6 +521,17 @@ export function MemberForm({
           </div>
         </CardContent>
       </Card>
+
+      {/* Section 4: Biometric Registration (Photo, Fingerprint, Face Recognition) */}
+      <BiometricRegistrationPanel
+        branchId={watchedBranchId || branches[0]?.id || ""}
+        memberName={watchedName}
+        avatarPreview={avatarPreview}
+        onAvatarChange={setAvatarPreview}
+        draftState={initialMember ? undefined : biometricDraft}
+        onDraftChange={initialMember ? undefined : setBiometricDraft}
+        existingMemberId={initialMember?.id}
+      />
 
       <div className="flex items-center justify-end gap-3">
         <Button type="button" variant="outline" onClick={onCancel}>

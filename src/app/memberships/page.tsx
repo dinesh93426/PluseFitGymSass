@@ -426,7 +426,7 @@ export default function MembershipsPage() {
                         className="h-2.5 w-2.5 shrink-0 rounded-full"
                         style={{ backgroundColor: STATUS_PIE_COLORS[i % STATUS_PIE_COLORS.length] }}
                       />
-                      <span className="truncate text-[#84918D]">{item.name}</span>
+                      <span className="text-[#84918D]">{item.name}</span>
                       <span className="ml-auto font-semibold tabular-nums">{item.value}</span>
                     </div>
                   ))}
@@ -482,7 +482,7 @@ export default function MembershipsPage() {
                       <Link href={`/memberships/${m.id}`} className="font-semibold text-[#202C2B] hover:text-[#075B55]">
                         {m.fullName}
                       </Link>
-                      <p className="text-[#84918D] truncate">
+                      <p className="text-[#84918D]">
                         {m.currentPlanName} · {formatDate(m.planEndDate)}
                       </p>
                     </div>

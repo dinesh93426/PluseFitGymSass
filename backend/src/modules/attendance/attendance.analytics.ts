@@ -427,6 +427,8 @@ export async function getAttendanceDashboard(
     todayTotalCheckIns,
     currentlyCheckedInMembers,
     todayMemberGroups,
+    todayMethodGroups,
+    lastAttendanceActivity,
     logsInRange,
     branchGroups,
     branches,
@@ -455,6 +457,29 @@ export async function getAttendanceDashboard(
         ...branchFilter,
         status: { in: validStatuses },
         checkInTime: { gte: todayStart, lte: todayEnd },
+      },
+    }),
+    prisma.attendance.groupBy({
+      by: ["method"],
+      where: {
+        organizationId: caller.organizationId,
+        ...branchFilter,
+        status: { in: validStatuses },
+        checkInTime: { gte: todayStart, lte: todayEnd },
+      },
+      _count: { _all: true },
+    }),
+    prisma.attendance.findMany({
+      where: {
+        organizationId: caller.organizationId,
+        ...branchFilter,
+        status: { in: validStatuses },
+      },
+      orderBy: { checkInTime: "desc" },
+      take: 8,
+      include: {
+        member: { select: { id: true, memberCode: true, fullName: true, avatarUrl: true } },
+        branch: { select: { id: true, code: true, name: true } },
       },
     }),
     prisma.attendance.findMany({
@@ -537,11 +562,35 @@ export async function getAttendanceDashboard(
     .map(([hour, checkIns]) => ({ hour, label: `${String(hour).padStart(2, "0")}:00`, checkIns }))
     .sort((a, b) => b.checkIns - a.checkIns);
 
+  const methodCountMap = new Map(todayMethodGroups.map((g) => [g.method, g._count._all]));
+
   return {
     timezone: tz,
     todayTotalCheckIns,
     currentlyCheckedInMembers,
     uniqueMembersVisitedToday: todayMemberGroups.length,
+    fingerprintCheckInsToday: methodCountMap.get("FINGERPRINT") ?? 0,
+    faceRecognitionCheckInsToday:
+      (methodCountMap.get("FACE_RECOGNITION") ?? 0) +
+      (methodCountMap.get("BIOMETRIC_FACE_ID") ?? 0) +
+      (methodCountMap.get("BIOMETRIC") ?? 0),
+    qrCheckInsToday:
+      (methodCountMap.get("QR_CODE") ?? 0) + (methodCountMap.get("QR_SCAN") ?? 0),
+    manualCheckInsToday:
+      (methodCountMap.get("MANUAL") ?? 0) + (methodCountMap.get("MANUAL_DESK") ?? 0),
+    lastAttendanceActivity: lastAttendanceActivity.map((item) => ({
+      id: item.id,
+      memberId: item.memberId,
+      memberCode: item.member?.memberCode ?? "",
+      memberName: item.member?.fullName ?? "Member",
+      memberPhoto: item.member?.avatarUrl ?? null,
+      branchId: item.branchId,
+      branchName: item.branch?.name ?? "Branch",
+      method: item.method,
+      status: item.status,
+      checkInTime: item.checkInTime,
+      checkOutTime: item.checkOutTime,
+    })),
     peakAttendanceHours,
     dailyAttendanceTrends: Array.from(dailyMap.entries())
       .sort((a, b) => a[0].localeCompare(b[0]))

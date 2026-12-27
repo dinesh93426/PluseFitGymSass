@@ -263,11 +263,11 @@ export function PaymentsDashboardView({
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EEF2EA" />
                 <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#84918D" }} axisLine={false} tickLine={false} />
                 <YAxis
-                  tickFormatter={(v) => formatINR(v, true)}
+                  tickFormatter={(v) => formatINR(Number(v))}
                   tick={{ fontSize: 11, fill: "#84918D" }}
                   axisLine={false}
                   tickLine={false}
-                  width={54}
+                  width={66}
                 />
                 <Tooltip formatter={(v) => [formatINR(Number(v ?? 0)), ""]} />
                 <Area type="monotone" dataKey="revenue" name="Current" stroke="#075B55" strokeWidth={2} fill="url(#payRevFill)" />
@@ -350,7 +350,7 @@ export function PaymentsDashboardView({
               <BarChart data={monthlyComparison}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#EEF2EA" />
                 <XAxis dataKey="month" tick={{ fontSize: 11, fill: "#84918D" }} axisLine={false} tickLine={false} />
-                <YAxis tickFormatter={(v) => `₹${(v / 100000).toFixed(0)}L`} tick={{ fontSize: 11, fill: "#84918D" }} axisLine={false} tickLine={false} width={48} />
+                <YAxis tickFormatter={(v) => formatINR(Number(v))} tick={{ fontSize: 11, fill: "#84918D" }} axisLine={false} tickLine={false} width={66} />
                 <Tooltip formatter={(v) => [formatINR(Number(v ?? 0)), ""]} />
                 <Bar dataKey="current" name={String(now.getFullYear())} fill="#075B55" radius={[4, 4, 0, 0]} />
                 <Bar dataKey="previous" name={String(now.getFullYear() - 1)} fill="#E4EAE5" radius={[4, 4, 0, 0]} />

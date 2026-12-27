@@ -82,6 +82,14 @@ export interface MemberActivityItem {
   timestamp: string;
 }
 
+export interface MemberBiometricStatus {
+  photoRegistered: boolean;
+  fingerprintRegistered: boolean;
+  fingerprintCount: number;
+  faceRegistered: boolean;
+  consentGiven: boolean;
+}
+
 export interface Member {
   id: string;
   memberCode: string;
@@ -89,6 +97,7 @@ export interface Member {
   branchId: string;
   fullName: string;
   avatarUrl?: string;
+  biometricStatus?: MemberBiometricStatus;
   email: string;
   phone: string;
   gender: "Male" | "Female" | "Other";
@@ -192,7 +201,7 @@ export interface AttendanceLog {
   planName?: string;
   checkInTime: string;
   checkOutTime?: string;
-  method: "QR Scan" | "Biometric Face-ID" | "Manual Desk" | "RFID Card";
+  method: "QR Scan" | "Fingerprint" | "Face Recognition" | "Biometric Face-ID" | "Manual Desk" | "RFID Card";
   deviceId: string;
   status: "Granted" | "Denied - Expired" | "Denied - Dues";
   overrideUsed?: boolean;
@@ -220,7 +229,7 @@ export interface AccessDevice {
   branchId: string;
   name: string;
   model: string;
-  type: "QR Turnstile" | "Biometric Face-ID" | "RFID Gate";
+  type: "QR Turnstile" | "Biometric Face-ID" | "Fingerprint Scanner" | "Edge Face Camera" | "RFID Gate";
   ipAddress: string;
   status: "Online" | "Offline" | "Syncing";
   lastHeartbeat: string;

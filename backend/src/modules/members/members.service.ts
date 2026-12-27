@@ -318,7 +318,7 @@ export async function searchMembers(
   ]);
 
   const memberIds = items.map((m) => m.id);
-  const [openInvoiceGroups, settledPaymentGroups] = memberIds.length
+  const [openInvoiceGroups, settledPaymentGroups, biometricEnrollments] = memberIds.length
     ? await Promise.all([
         prisma.invoice.groupBy({
           by: ["memberId"],
@@ -339,8 +339,25 @@ export async function searchMembers(
           },
           _sum: { amountInr: true, refundedAmountInr: true },
         }),
+        prisma.biometricEnrollment.findMany({
+          where: {
+            organizationId: caller.organizationId,
+            memberId: { in: memberIds },
+            enrollmentStatus: "REGISTERED",
+            isSimulated: false,
+          },
+          select: { memberId: true, enrollmentType: true },
+        }),
       ])
-    : [[], []];
+    : [[], [], []];
+
+  const bioByMember = new Map<string, { fp: number; face: boolean }>();
+  for (const b of biometricEnrollments) {
+    const entry = bioByMember.get(b.memberId) ?? { fp: 0, face: false };
+    if (b.enrollmentType === "FINGERPRINT") entry.fp += 1;
+    if (b.enrollmentType === "FACE_RECOGNITION") entry.face = true;
+    bioByMember.set(b.memberId, entry);
+  }
 
   const invoiceDueByMember = new Map<string, number>(
     openInvoiceGroups.map((g) => [g.memberId, Math.max(0, Number(g._sum.balanceDueInr ?? 0))])
@@ -367,11 +384,19 @@ export async function searchMembers(
     const enrichedMemberships = m.memberships.map((ms, idx) =>
       idx === 0 ? { ...ms, dueAmountInr, paidAmountInr } : ms
     );
+    const bio = bioByMember.get(m.id);
     return {
       ...m,
       memberships: enrichedMemberships,
       pendingDueInr: dueAmountInr,
       totalPaidInr: paidAmountInr,
+      biometricStatus: {
+        photoRegistered: Boolean(m.avatarUrl),
+        fingerprintRegistered: (bio?.fp ?? 0) > 0,
+        fingerprintCount: bio?.fp ?? 0,
+        faceRegistered: Boolean(bio?.face),
+        consentGiven: Boolean(m.biometricConsentGiven),
+      },
     };
   });
 
@@ -388,7 +413,30 @@ export async function searchMembers(
 
 export async function getMemberById(caller: AuthenticatedContext, memberId: string) {
   const member = await getAuthorizedMemberOrThrow(caller, memberId);
-  return serializeMember(member, canViewSensitiveMemberData(caller));
+  const enrollments = await prisma.biometricEnrollment.findMany({
+    where: {
+      organizationId: caller.organizationId,
+      memberId: member.id,
+      enrollmentStatus: "REGISTERED",
+      isSimulated: false,
+    },
+    select: { enrollmentType: true },
+  });
+  const fpCount = enrollments.filter((e) => e.enrollmentType === "FINGERPRINT").length;
+  const faceReg = enrollments.some((e) => e.enrollmentType === "FACE_RECOGNITION");
+  return serializeMember(
+    {
+      ...member,
+      biometricStatus: {
+        photoRegistered: Boolean(member.avatarUrl),
+        fingerprintRegistered: fpCount > 0,
+        fingerprintCount: fpCount,
+        faceRegistered: faceReg,
+        consentGiven: Boolean(member.biometricConsentGiven),
+      },
+    },
+    canViewSensitiveMemberData(caller)
+  );
 }
 
 export async function getMemberProfile(

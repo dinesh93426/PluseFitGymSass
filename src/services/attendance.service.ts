@@ -7,11 +7,30 @@ import {
 } from "@/api/client";
 import { API_ENDPOINTS } from "@/api/endpoints";
 
+export interface AttendanceLastActivityItem {
+  id: string;
+  memberId: string;
+  memberCode: string;
+  memberName: string;
+  memberPhoto: string | null;
+  branchId: string;
+  branchName: string;
+  method: string;
+  status: string;
+  checkInTime: string;
+  checkOutTime: string | null;
+}
+
 export interface AttendanceDashboardData {
   timezone: string;
   todayTotalCheckIns: number;
   currentlyCheckedInMembers: number;
   uniqueMembersVisitedToday: number;
+  fingerprintCheckInsToday?: number;
+  faceRecognitionCheckInsToday?: number;
+  qrCheckInsToday?: number;
+  manualCheckInsToday?: number;
+  lastAttendanceActivity?: AttendanceLastActivityItem[];
   peakAttendanceHours: Array<{ hour: number; label: string; checkIns: number }>;
   dailyAttendanceTrends: Array<{ date: string; checkIns: number }>;
   weeklyAttendanceTrends: Array<{ weekStart: string; checkIns: number }>;
@@ -87,7 +106,15 @@ export const attendanceService = {
   async checkIn(payload: {
     memberId: string;
     branchId: string;
-    method?: "MANUAL" | "MANUAL_DESK" | "QR_CODE" | "RFID" | "BIOMETRIC";
+    method?:
+      | "MANUAL"
+      | "MANUAL_DESK"
+      | "QR_CODE"
+      | "QR_SCAN"
+      | "RFID"
+      | "BIOMETRIC"
+      | "FINGERPRINT"
+      | "FACE_RECOGNITION";
     manualReason?: string;
     overrideUsed?: boolean;
     notes?: string;
