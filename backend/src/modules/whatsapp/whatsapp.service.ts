@@ -1807,16 +1807,38 @@ export async function getWhatsAppMessageStats(
 // META CLOUD API WEBHOOKS (VERIFICATION, SIGNATURE & IDEMPOTENT PROCESSING)
 // -----------------------------------------------------------------------------
 
-export function verifyWhatsAppWebhookChallenge(query: Record<string, unknown>): string {
-  const mode = String(query["hub.mode"] ?? "");
-  const token = String(query["hub.verify_token"] ?? "");
-  const challenge = String(query["hub.challenge"] ?? "");
+function readHubQueryParam(
+  query: Record<string, unknown>,
+  key: "mode" | "verify_token" | "challenge"
+): string {
+  const dotted = query[`hub.${key}`];
+  const nestedHub =
+    query.hub && typeof query.hub === "object"
+      ? (query.hub as Record<string, unknown>)[key]
+      : undefined;
+  const raw = dotted !== undefined ? dotted : nestedHub;
+  if (Array.isArray(raw)) {
+    return typeof raw[0] === "string" ? raw[0] : String(raw[0] ?? "");
+  }
+  return typeof raw === "string" ? raw : raw !== undefined && raw !== null ? String(raw) : "";
+}
 
-  if (mode !== "subscribe" || !env.META_WEBHOOK_VERIFY_TOKEN) {
+export function verifyWhatsAppWebhookChallenge(query: Record<string, unknown>): string {
+  const mode = readHubQueryParam(query, "mode").trim();
+  const token = readHubQueryParam(query, "verify_token").trim();
+  const challenge = readHubQueryParam(query, "challenge");
+
+  const configuredToken =
+    process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN?.trim() ||
+    env.WHATSAPP_WEBHOOK_VERIFY_TOKEN?.trim() ||
+    env.META_WEBHOOK_VERIFY_TOKEN?.trim() ||
+    "";
+
+  if (mode !== "subscribe" || !configuredToken) {
     throw new AppError("Webhook verification failed", 403);
   }
 
-  const expected = Buffer.from(env.META_WEBHOOK_VERIFY_TOKEN, "utf8");
+  const expected = Buffer.from(configuredToken, "utf8");
   const actual = Buffer.from(token, "utf8");
   if (expected.length !== actual.length || !crypto.timingSafeEqual(expected, actual)) {
     throw new AppError("Invalid webhook verify token", 403);

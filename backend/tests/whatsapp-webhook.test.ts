@@ -58,7 +58,8 @@ let testPhoneNumberId = `998877${runId.slice(-6)}`;
 let testWabaId = `887766${runId.slice(-6)}`;
 
 before(async () => {
-  (env as { META_WEBHOOK_VERIFY_TOKEN: string }).META_WEBHOOK_VERIFY_TOKEN = TEST_VERIFY_TOKEN;
+  process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN = TEST_VERIFY_TOKEN;
+  (env as { META_WEBHOOK_VERIFY_TOKEN: string }).META_WEBHOOK_VERIFY_TOKEN = "REPLACE_WITH_WEBHOOK_VERIFY_TOKEN";
   (env as { WHATSAPP_WEBHOOK_VERIFY_TOKEN: string }).WHATSAPP_WEBHOOK_VERIFY_TOKEN = TEST_VERIFY_TOKEN;
   (env as { META_APP_SECRET: string }).META_APP_SECRET = TEST_APP_SECRET;
   (env as { WHATSAPP_APP_SECRET: string }).WHATSAPP_APP_SECRET = TEST_APP_SECRET;
@@ -140,7 +141,7 @@ after(async () => {
 });
 
 test("Test 1: GET /api/whatsapp/webhook with valid verify_token returns HTTP 200 and exact plain-text hub.challenge", async () => {
-  const challenge = `CHALLENGE_12345_${runId}`;
+  const challenge = "123456";
   const res = await sendHttp(
     server,
     "GET",
@@ -148,16 +149,23 @@ test("Test 1: GET /api/whatsapp/webhook with valid verify_token returns HTTP 200
   );
   assert.equal(res.status, 200);
   assert.ok(String(res.headers["content-type"]).startsWith("text/plain"));
-  assert.equal(res.text, challenge);
+  assert.equal(res.text, "123456");
 });
 
-test("Test 2: GET /api/whatsapp/webhook with wrong token returns HTTP 403", async () => {
-  const res = await sendHttp(
+test("Test 2: GET /api/whatsapp/webhook with wrong token or invalid hub.mode returns HTTP 403", async () => {
+  const badToken = await sendHttp(
     server,
     "GET",
-    `/api/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=WRONG_TOKEN&hub.challenge=12345`
+    `/api/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=WRONG_TOKEN&hub.challenge=123456`
   );
-  assert.equal(res.status, 403);
+  assert.equal(badToken.status, 403);
+
+  const missingMode = await sendHttp(
+    server,
+    "GET",
+    `/api/whatsapp/webhook`
+  );
+  assert.equal(missingMode.status, 403);
 });
 
 test("Test 3: POST /api/whatsapp/webhook with valid X-Hub-Signature-256 returns HTTP 200 and updates message delivery status", async () => {

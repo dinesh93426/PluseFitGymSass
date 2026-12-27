@@ -215,11 +215,29 @@ const resolvedAiBaseUrl =
   (resolvedAiProvider === "groq" ? "https://api.groq.com/openai/v1" : "https://api.openai.com/v1");
 const resolvedAiModel =
   raw.AI_MODEL || (resolvedAiProvider === "groq" ? "openai/gpt-oss-120b" : "gpt-4o-mini");
-const resolvedMetaAppId = raw.META_APP_ID || raw.WHATSAPP_APP_ID;
-const resolvedMetaAppSecret = raw.META_APP_SECRET || raw.WHATSAPP_APP_SECRET;
+const cleanMetaSecret = (val: string) => {
+  const trimmed = val.trim();
+  if (
+    !trimmed ||
+    trimmed.includes("REPLACE_WITH") ||
+    trimmed.includes("YOUR_") ||
+    trimmed.startsWith("your_")
+  ) {
+    return "";
+  }
+  return trimmed;
+};
+
+const resolvedMetaAppId =
+  cleanMetaSecret(raw.WHATSAPP_APP_ID) || cleanMetaSecret(raw.META_APP_ID);
+const resolvedMetaAppSecret =
+  cleanMetaSecret(raw.WHATSAPP_APP_SECRET) || cleanMetaSecret(raw.META_APP_SECRET);
 const resolvedWebhookVerifyToken =
-  raw.META_WEBHOOK_VERIFY_TOKEN || raw.WHATSAPP_WEBHOOK_VERIFY_TOKEN || raw.WHATSAPP_VERIFY_TOKEN;
-const resolvedMetaGraphApiVersion = raw.WHATSAPP_API_VERSION || raw.META_GRAPH_API_VERSION;
+  cleanMetaSecret(raw.WHATSAPP_WEBHOOK_VERIFY_TOKEN) ||
+  cleanMetaSecret(raw.META_WEBHOOK_VERIFY_TOKEN) ||
+  cleanMetaSecret(raw.WHATSAPP_VERIFY_TOKEN);
+const resolvedMetaGraphApiVersion =
+  raw.WHATSAPP_API_VERSION.trim() || raw.META_GRAPH_API_VERSION.trim();
 const resolvedCorsOrigins = Array.from(
   new Set([
     ...[...raw.CORS_ORIGIN.split(","), ...raw.FRONTEND_URL.split(",")]
