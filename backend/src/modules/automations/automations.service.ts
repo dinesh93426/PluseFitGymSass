@@ -481,6 +481,7 @@ export async function getAutomationLogs(
 export interface TriggerAutomationEventInput {
   organizationId: string;
   branchId?: string | null;
+  ruleId?: string;
   triggerEvent: AutomationTriggerEvent;
   memberId?: string | null;
   leadId?: string | null;
@@ -496,6 +497,7 @@ export async function triggerAutomationEvent(input: TriggerAutomationEventInput)
   const rules = await prisma.automation.findMany({
     where: {
       organizationId: input.organizationId,
+      ...(input.ruleId ? { id: input.ruleId } : {}),
       triggerEvent: input.triggerEvent,
       status: AutomationStatus.ACTIVE,
       deletedAt: null,
@@ -973,6 +975,7 @@ export async function runAutomationSweeps(
         const res = await triggerAutomationEvent({
           organizationId: rule.organizationId,
           branchId: m.branchId,
+          ruleId: rule.id,
           triggerEvent: rule.triggerEvent,
           memberId: m.memberId,
           membershipId: m.id,

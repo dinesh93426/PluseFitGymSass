@@ -43,9 +43,13 @@ const envSchema = z.object({
   EMAIL_FROM: z.string().optional().default(""),
   WHATSAPP_PROVIDER: z.enum(["meta_cloud", "sandbox"]).default("meta_cloud"),
   META_APP_ID: z.string().optional().default(""),
+  WHATSAPP_APP_ID: z.string().optional().default(""),
   META_EMBEDDED_SIGNUP_CONFIG_ID: z.string().optional().default(""),
   META_APP_SECRET: z.string().optional().default(""),
   WHATSAPP_APP_SECRET: z.string().optional().default(""),
+  WHATSAPP_ACCESS_TOKEN: z.string().optional().default(""),
+  WHATSAPP_PHONE_NUMBER_ID: z.string().optional().default(""),
+  WHATSAPP_BUSINESS_ACCOUNT_ID: z.string().optional().default(""),
   META_WEBHOOK_VERIFY_TOKEN: z.string().optional().default(""),
   WHATSAPP_WEBHOOK_VERIFY_TOKEN: z.string().optional().default(""),
   WHATSAPP_VERIFY_TOKEN: z.string().optional().default(""),
@@ -211,6 +215,7 @@ const resolvedAiBaseUrl =
   (resolvedAiProvider === "groq" ? "https://api.groq.com/openai/v1" : "https://api.openai.com/v1");
 const resolvedAiModel =
   raw.AI_MODEL || (resolvedAiProvider === "groq" ? "openai/gpt-oss-120b" : "gpt-4o-mini");
+const resolvedMetaAppId = raw.META_APP_ID || raw.WHATSAPP_APP_ID;
 const resolvedMetaAppSecret = raw.META_APP_SECRET || raw.WHATSAPP_APP_SECRET;
 const resolvedWebhookVerifyToken =
   raw.META_WEBHOOK_VERIFY_TOKEN || raw.WHATSAPP_WEBHOOK_VERIFY_TOKEN || raw.WHATSAPP_VERIFY_TOKEN;
@@ -258,6 +263,8 @@ export const env = {
   AI_API_KEY: resolvedAiApiKey,
   AI_BASE_URL: resolvedAiBaseUrl,
   AI_MODEL: resolvedAiModel,
+  META_APP_ID: resolvedMetaAppId,
+  WHATSAPP_APP_ID: resolvedMetaAppId,
   META_APP_SECRET: resolvedMetaAppSecret,
   META_WEBHOOK_VERIFY_TOKEN: resolvedWebhookVerifyToken,
   META_GRAPH_API_VERSION: resolvedMetaGraphApiVersion,

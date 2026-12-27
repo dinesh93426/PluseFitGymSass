@@ -194,6 +194,26 @@ export const whatsappService = {
     return res.data;
   },
 
+  async sendTestMessage(payload: {
+    recipientPhone: string;
+    templateName?: string;
+    languageCode?: string;
+    templateParameters?: Array<string | number>;
+    messageType?: "TEMPLATE" | "TEXT";
+    textBody?: string;
+  }) {
+    const res = await apiClient.post<{
+      sent: boolean;
+      messageId: string;
+      metaMessageId: string;
+      status: string;
+      phoneNumberId: string;
+      displayPhoneNumber: string;
+      recipientPhone: string;
+    }>(API_ENDPOINTS.WHATSAPP.TEST_MESSAGE, payload);
+    return res.data;
+  },
+
   async getMessageStats() {
     const res = await apiClient.get<WhatsAppMessageStats>(API_ENDPOINTS.WHATSAPP.MESSAGE_STATS);
     return res.data;

@@ -12,6 +12,7 @@ import { requestLogger } from "./middleware/requestLogger";
 import { attachTenantContext } from "./middleware/tenantContext";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler";
 import { whatsappWebhookDirectRouter } from "./modules/whatsapp/webhooks.routes";
+import { whatsappDirectApiRouter } from "./modules/whatsapp/whatsapp.routes";
 import v1Router from "./routes/v1";
 
 export function createApp() {
@@ -109,6 +110,7 @@ export function createApp() {
   app.use("/api/docs", swaggerUi.serve, swaggerUi.setup(openApiSpec));
 
   app.use("/api/v1", v1Router);
+  app.use("/api/whatsapp", whatsappDirectApiRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

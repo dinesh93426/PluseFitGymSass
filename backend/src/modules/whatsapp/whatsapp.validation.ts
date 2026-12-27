@@ -188,7 +188,17 @@ export const listWhatsAppCampaignsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 
+export const sendTestWhatsAppMessageSchema = z.object({
+  recipientPhone: phoneSchema,
+  messageType: z.enum(["TEMPLATE", "TEXT"]).default("TEMPLATE"),
+  templateName: z.string().trim().min(1).max(120).default("hello_world"),
+  languageCode: z.string().trim().min(2).max(16).default("en_US"),
+  templateParameters: z.array(z.union([z.string(), z.number()])).max(20).default([]),
+  textBody: z.string().trim().min(1).max(1024).optional(),
+});
+
 export type ConnectWhatsAppInput = z.infer<typeof connectWhatsAppSchema>;
+export type SendTestWhatsAppMessageInput = z.infer<typeof sendTestWhatsAppMessageSchema>;
 export type SendWhatsAppMessageInput = z.infer<typeof sendWhatsAppMessageSchema>;
 export type ListWhatsAppMessagesQuery = z.infer<typeof listWhatsAppMessagesQuerySchema>;
 export type UpsertWhatsAppConsentInput = z.infer<typeof upsertWhatsAppConsentSchema>;

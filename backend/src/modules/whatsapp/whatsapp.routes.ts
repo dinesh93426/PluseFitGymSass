@@ -24,6 +24,7 @@ import {
   ListWhatsAppTemplatesQuery,
   listWhatsAppTemplatesQuerySchema,
   requestPhoneVerificationSchema,
+  sendTestWhatsAppMessageSchema,
   sendWhatsAppMessageSchema,
   updateWhatsAppTemplateSchema,
   upsertWhatsAppConsentSchema,
@@ -195,6 +196,21 @@ router.post(
 // -----------------------------------------------------------------------------
 // MESSAGES (static routes before /:id)
 // -----------------------------------------------------------------------------
+
+router.post(
+  "/test-message",
+  whatsappSendRateLimiter,
+  requirePermission("whatsapp.send"),
+  validateRequest({ body: sendTestWhatsAppMessageSchema }),
+  async (req, res, next) => {
+    try {
+      const result = await waService.sendTestWhatsAppMessage(req.auth!, req.body, req.ip);
+      return sendSuccess(res, "Test WhatsApp message sent via Meta Cloud API", result, 200);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
 
 router.post(
   "/messages/send",
@@ -381,6 +397,58 @@ router.patch(
         req.body
       );
       return sendSuccess(res, "WhatsApp template updated", tpl);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+export const whatsappDirectApiRouter = Router();
+whatsappDirectApiRouter.use(authenticate, requireOrganization, requireFeature("whatsappAutomation"));
+
+whatsappDirectApiRouter.get(
+  "/status",
+  requirePermission("whatsapp.view"),
+  async (req, res, next) => {
+    try {
+      const state = await waService.getWhatsAppConnection(req.auth!);
+      return sendSuccess(res, "WhatsApp Business connection status retrieved", state);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+whatsappDirectApiRouter.get(
+  "/templates",
+  requirePermission("whatsapp.view"),
+  validateRequest({ query: listWhatsAppTemplatesQuerySchema }),
+  async (req, res, next) => {
+    try {
+      const query = req.query as unknown as ListWhatsAppTemplatesQuery;
+      const templates = await waService.listWhatsAppTemplates(req.auth!, query);
+      return sendSuccess(res, "WhatsApp templates retrieved", templates);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+whatsappDirectApiRouter.post(
+  "/send",
+  whatsappSendRateLimiter,
+  requirePermission("whatsapp.send"),
+  async (req, res, next) => {
+    try {
+      const body = (req.body as Record<string, unknown>) ?? {};
+      if (body.memberId || body.leadId) {
+        const parsed = sendWhatsAppMessageSchema.parse(body);
+        const result = await waService.queueWhatsAppMessage(req.auth!, parsed, req.ip);
+        return sendSuccess(res, "WhatsApp message queued", result, 202);
+      }
+      const parsedTest = sendTestWhatsAppMessageSchema.parse(body);
+      const result = await waService.sendTestWhatsAppMessage(req.auth!, parsedTest, req.ip);
+      return sendSuccess(res, "WhatsApp message sent via Meta Cloud API", result, 200);
     } catch (err) {
       next(err);
     }

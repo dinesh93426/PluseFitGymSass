@@ -239,6 +239,17 @@ export function WhatsAppBusinessView() {
   const [verifyOtp, setVerifyOtp] = useState("");
   const [verifyingPhone, setVerifyingPhone] = useState(false);
 
+  // Send Test Message state
+  const [testRecipient, setTestRecipient] = useState("+91");
+  const [testTemplateName, setTestTemplateName] = useState("hello_world");
+  const [testLang, setTestLang] = useState("en_US");
+  const [sendingTest, setSendingTest] = useState(false);
+  const [testResult, setTestResult] = useState<{
+    metaMessageId: string;
+    status: string;
+    recipientPhone: string;
+  } | null>(null);
+
   // Dev manual fallback fields
   const [manualOpen, setManualOpen] = useState(false);
   const [manualBusinessId, setManualBusinessId] = useState("");
@@ -372,6 +383,31 @@ export function WhatsAppBusinessView() {
       toast.error(error instanceof Error ? error.message : "Code verification failed");
     } finally {
       setVerifyingPhone(false);
+    }
+  };
+
+  const handleSendTestMessage = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!testRecipient.trim()) return;
+    setSendingTest(true);
+    setTestResult(null);
+    try {
+      const res = await whatsappService.sendTestMessage({
+        recipientPhone: testRecipient.trim(),
+        templateName: testTemplateName.trim() || "hello_world",
+        languageCode: testLang.trim() || "en_US",
+      });
+      setTestResult({
+        metaMessageId: res.metaMessageId,
+        status: res.status,
+        recipientPhone: res.recipientPhone,
+      });
+      toast.success(`Test message accepted by Meta (${res.metaMessageId})`);
+      await Promise.all([refresh(), hydrateFromBackend()]);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to send test WhatsApp message");
+    } finally {
+      setSendingTest(false);
     }
   };
 
@@ -846,6 +882,59 @@ export function WhatsAppBusinessView() {
                 <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
                 Refresh Status
               </Button>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">Send Test WhatsApp Message</CardTitle>
+              <CardDescription>
+                Verify live Meta Cloud API delivery to your mobile number (e.g. hello_world)
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleSendTestMessage} className="space-y-3 text-xs">
+                <div className="space-y-1">
+                  <Label htmlFor="wa-test-phone">Recipient Mobile Number</Label>
+                  <Input
+                    id="wa-test-phone"
+                    value={testRecipient}
+                    onChange={(e) => setTestRecipient(e.target.value)}
+                    placeholder="+9198XXXXXXXX"
+                    required
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1">
+                    <Label htmlFor="wa-test-tpl">Template Name</Label>
+                    <Input
+                      id="wa-test-tpl"
+                      value={testTemplateName}
+                      onChange={(e) => setTestTemplateName(e.target.value)}
+                      placeholder="hello_world"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="wa-test-lang">Language</Label>
+                    <Input
+                      id="wa-test-lang"
+                      value={testLang}
+                      onChange={(e) => setTestLang(e.target.value)}
+                      placeholder="en_US"
+                    />
+                  </div>
+                </div>
+                <Button type="submit" className="w-full" disabled={sendingTest || loading}>
+                  {sendingTest ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <MessageSquareText className="h-4 w-4" />}
+                  {sendingTest ? "Sending via Meta Cloud API..." : "Send Test Message"}
+                </Button>
+                {testResult && (
+                  <div className="rounded-lg border border-[#A8D5C8] bg-[#E8F3EF] p-2.5 text-[11px] text-[#075B55]">
+                    <p className="font-bold">Accepted ({testResult.status})</p>
+                    <p className="font-mono break-all">wamid: {testResult.metaMessageId}</p>
+                  </div>
+                )}
+              </form>
             </CardContent>
           </Card>
         </div>

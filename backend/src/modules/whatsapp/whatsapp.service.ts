@@ -45,6 +45,7 @@ import {
   ListWhatsAppCampaignsQuery,
   ListWhatsAppMessagesQuery,
   ListWhatsAppTemplatesQuery,
+  SendTestWhatsAppMessageInput,
   SendWhatsAppMessageInput,
   UpdateWhatsAppTemplateInput,
   UpsertWhatsAppConsentInput,
@@ -547,6 +548,140 @@ export async function testWhatsAppConnection(caller: AuthenticatedContext, ipAdd
       },
     });
     throw err;
+  }
+}
+
+export async function sendTestWhatsAppMessage(
+  caller: AuthenticatedContext,
+  input: SendTestWhatsAppMessageInput,
+  ipAddress?: string
+) {
+  let conn;
+  let accessToken: string;
+  try {
+    const active = await getActiveConnectionWithDecryptedToken(caller.organizationId);
+    conn = active.conn;
+    accessToken = active.accessToken;
+  } catch (err) {
+    // Allow env-based Meta Cloud bootstrap ONLY if no other organization owns WHATSAPP_PHONE_NUMBER_ID
+    const envToken = env.WHATSAPP_ACCESS_TOKEN.trim();
+    const envPhoneId = env.WHATSAPP_PHONE_NUMBER_ID.trim();
+    const envWabaId = env.WHATSAPP_BUSINESS_ACCOUNT_ID.trim();
+    if (!envToken || !envPhoneId || !envWabaId) {
+      throw err;
+    }
+    const takenByOther = await prisma.whatsAppConnection.findFirst({
+      where: {
+        OR: [{ phoneNumberId: envPhoneId }, { wabaId: envWabaId }],
+        organizationId: { not: caller.organizationId },
+      },
+      select: { id: true },
+    });
+    if (takenByOther) {
+      throw err;
+    }
+    const existingSelf = await prisma.whatsAppConnection.findUnique({
+      where: { organizationId: caller.organizationId },
+    });
+    if (existingSelf && existingSelf.status === "DISCONNECTED") {
+      throw err;
+    }
+    conn = await prisma.whatsAppConnection.upsert({
+      where: { organizationId: caller.organizationId },
+      create: {
+        organizationId: caller.organizationId,
+        wabaId: envWabaId,
+        phoneNumberId: envPhoneId,
+        displayPhoneNumber: normalizePhone(envPhoneId),
+        verifiedBusinessName: "Meta Cloud Business",
+        status: WhatsAppConnectionStatus.CONNECTED,
+        encryptedAccessToken: encryptSecret(envToken),
+        tokenHint: maskSecret(envToken),
+        phoneVerified: true,
+        verifiedAt: new Date(),
+        lastConnectedAt: new Date(),
+        connectedByUserId: caller.userId,
+      },
+      update: {},
+    });
+    accessToken = envToken;
+  }
+
+  const recipientPhone = normalizePhone(input.recipientPhone);
+  const msg = await prisma.whatsAppMessage.create({
+    data: {
+      organizationId: caller.organizationId,
+      connectionId: conn.id,
+      direction: WhatsAppMessageDirection.OUTBOUND,
+      messageType: input.messageType,
+      recipientPhone,
+      senderPhone: conn.displayPhoneNumber,
+      templateName: input.messageType === "TEMPLATE" ? input.templateName : null,
+      templateParamsJson: input.templateParameters,
+      textBody: input.textBody ?? `Test template: ${input.templateName}`,
+      status: WhatsAppMessageStatus.SENDING,
+      attempts: 1,
+      createdByUserId: caller.userId,
+    },
+  });
+
+  const provider = getWhatsAppProviderAdapter();
+  try {
+    const result = await provider.sendMessage({
+      phoneNumberId: conn.phoneNumberId,
+      accessToken,
+      toPhone: recipientPhone,
+      messageType: input.messageType,
+      templateName: input.templateName,
+      languageCode: input.languageCode,
+      templateParameters: input.templateParameters,
+      textBody: input.textBody,
+    });
+
+    await prisma.whatsAppMessage.update({
+      where: { id: msg.id },
+      data: {
+        status: WhatsAppMessageStatus.SENT,
+        metaMessageId: result.metaMessageId,
+        sentAt: new Date(),
+        providerResponseJson: result.rawResponse as Prisma.InputJsonValue,
+      },
+    });
+
+    await recordAuditLog({
+      organizationId: caller.organizationId,
+      actorUserId: caller.userId,
+      action: "WHATSAPP_TEST_MESSAGE_SENT",
+      targetType: "WhatsAppMessage",
+      targetId: msg.id,
+      metadata: {
+        metaMessageId: result.metaMessageId,
+        templateName: input.templateName,
+      },
+      ipAddress,
+    });
+
+    return {
+      sent: true,
+      messageId: msg.id,
+      metaMessageId: result.metaMessageId,
+      status: result.status,
+      phoneNumberId: conn.phoneNumberId,
+      displayPhoneNumber: conn.displayPhoneNumber,
+      recipientPhone,
+    };
+  } catch (sendErr) {
+    const errText = sendErr instanceof Error ? sendErr.message : "Meta Cloud API send failed";
+    await prisma.whatsAppMessage.update({
+      where: { id: msg.id },
+      data: {
+        status: WhatsAppMessageStatus.FAILED,
+        failedAt: new Date(),
+        errorCode: "META_API_ERROR",
+        errorMessage: errText.slice(0, 500),
+      },
+    });
+    throw sendErr;
   }
 }
 

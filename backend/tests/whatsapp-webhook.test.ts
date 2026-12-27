@@ -4,7 +4,9 @@ import test, { after, before } from "node:test";
 import { createApp } from "../src/app";
 import { prisma } from "../src/config/database";
 import { env } from "../src/config/env";
-import { computeMetaWebhookSignature } from "../src/utils/encryption";
+import { setWhatsAppProviderAdapter } from "../src/modules/whatsapp/whatsapp.provider";
+import { computeMetaWebhookSignature, encryptSecret } from "../src/utils/encryption";
+import { grantProPlanForTest } from "./test-utils";
 
 interface RawResponse {
   status: number;
@@ -49,6 +51,7 @@ const TEST_APP_SECRET = "vyqora_meta_app_secret_test_key_2026";
 const runId = `${Date.now()}${Math.floor(Math.random() * 900 + 100)}`;
 
 let testOrgId = "";
+let testOwnerToken = "";
 let testMsgId = "";
 let testMetaMsgId = `wamid.WEBHOOK.${runId}`;
 let testPhoneNumberId = `998877${runId.slice(-6)}`;
@@ -66,17 +69,36 @@ before(async () => {
   });
 
   // Minimal org + WhatsAppConnection + WhatsAppMessage in pulsefit_test for end-to-end status updates
-  const org = await prisma.organization.create({
-    data: {
-      name: `Webhook Gym ${runId}`,
-      legalName: `Webhook Gym ${runId} Pvt Ltd`,
-      slug: `wh-gym-${runId}`,
-      email: `wh.${runId}@vyqora-test.in`,
-      phone: `+91 98111 ${runId.slice(-5)}`,
-      status: "ACTIVE",
-    },
+  // Register an owner cleanly so authenticated /api/whatsapp/status, /templates, /send can be tested
+  const ownerEmail = `wh.owner.${runId}@vyqora-test.in`;
+  const regRes = await sendHttp(server, "POST", "/api/v1/auth/register-organization", {
+    rawBody: JSON.stringify({
+      owner: {
+        fullName: "Webhook Owner",
+        email: ownerEmail,
+        phone: `+91 98122 ${runId.slice(-5).padStart(5, "0")}`,
+        password: "StrongPassword1",
+        confirmPassword: "StrongPassword1",
+      },
+      gym: {
+        name: `WH Cloud Gym ${runId.slice(-4)}`,
+        businessEmail: `ops.wh.${runId}@vyqora-test.in`,
+        businessPhone: "+91 80 4444 5555",
+        address: "Koramangala",
+        city: "Bengaluru",
+        state: "Karnataka",
+      },
+      branch: { name: "Main Branch", address: "Koramangala", phone: "+91 98122 10001" },
+    }),
   });
-  testOrgId = org.id;
+  assert.equal(regRes.status, 201);
+  testOrgId = (JSON.parse(regRes.text).data as { organization: { id: string } }).organization.id;
+  await grantProPlanForTest(testOrgId);
+  const loginRes = await sendHttp(server, "POST", "/api/v1/auth/login", {
+    rawBody: JSON.stringify({ email: ownerEmail, password: "StrongPassword1" }),
+  });
+  assert.equal(loginRes.status, 200);
+  testOwnerToken = (JSON.parse(loginRes.text).data as { accessToken: string }).accessToken;
 
   const conn = await prisma.whatsAppConnection.create({
     data: {
@@ -86,7 +108,7 @@ before(async () => {
       displayPhoneNumber: "+91 98111 22334",
       verifiedBusinessName: "Webhook Test Gym",
       status: "CONNECTED",
-      encryptedAccessToken: "encrypted-placeholder",
+      encryptedAccessToken: encryptSecret("EAAG_TEST_META_TOKEN_WEBHOOK_SUITE"),
       tokenHint: "****hook",
       webhookConfigured: true,
     },
@@ -243,4 +265,53 @@ test("Test 6: Existing health & auth endpoints remain unaffected alongside /api/
     rawBody: JSON.stringify({ email: "nonexistent@vyqora.test", password: "WrongPassword1" }),
   });
   assert.ok(authRes.status === 401 || authRes.status === 400);
+});
+
+test("Test 7: Authenticated /api/whatsapp/status, /templates, /send persist Meta message ID & webhook updates it", async () => {
+  const statusRes = await sendHttp(server, "GET", "/api/whatsapp/status", {
+    headers: { Authorization: `Bearer ${testOwnerToken}` },
+  });
+  assert.equal(statusRes.status, 200);
+  const statusData = JSON.parse(statusRes.text).data as { connected: boolean; connection: { wabaId: string } };
+  assert.equal(statusData.connected, true);
+  assert.equal(statusData.connection.wabaId, testWabaId);
+
+  const tplRes = await sendHttp(server, "GET", "/api/whatsapp/templates", {
+    headers: { Authorization: `Bearer ${testOwnerToken}` },
+  });
+  assert.equal(tplRes.status, 200);
+
+  const mockMetaId = `wamid.DIRECT.${runId}`;
+  setWhatsAppProviderAdapter({
+    providerName: "META_CLOUD",
+    async fetchPhoneNumbers() { return []; },
+    async testConnection(i) {
+      return { ok: true, phoneNumberId: i.phoneNumberId, displayPhoneNumber: "+91 98111 22334", verifiedName: "Test" };
+    },
+    async sendMessage() {
+      return { metaMessageId: mockMetaId, status: "SENT", rawResponse: { ok: true } };
+    },
+    async fetchTemplates() { return []; },
+  });
+
+  try {
+    const sendRes = await sendHttp(server, "POST", "/api/whatsapp/send", {
+      rawBody: JSON.stringify({
+        recipientPhone: "+919876543210",
+        templateName: "hello_world",
+        languageCode: "en_US",
+      }),
+      headers: { Authorization: `Bearer ${testOwnerToken}` },
+    });
+    assert.equal(sendRes.status, 200);
+    const sendData = JSON.parse(sendRes.text).data as { sent: boolean; messageId: string; metaMessageId: string };
+    assert.equal(sendData.sent, true);
+    assert.equal(sendData.metaMessageId, mockMetaId);
+
+    const saved = await prisma.whatsAppMessage.findUniqueOrThrow({ where: { id: sendData.messageId } });
+    assert.equal(saved.status, "SENT");
+    assert.equal(saved.metaMessageId, mockMetaId);
+  } finally {
+    setWhatsAppProviderAdapter(null);
+  }
 });

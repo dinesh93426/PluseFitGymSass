@@ -162,30 +162,21 @@ export const DEFAULT_GYM_WHATSAPP_TEMPLATES: readonly DefaultGymTemplateSpec[] =
  * Seeds default WhatsApp templates as DRAFT (never auto-marked APPROVED so Meta approval is respected).
  */
 export async function seedDefaultWhatsAppTemplatesForOrg(organizationId: string) {
-  for (const tpl of DEFAULT_GYM_WHATSAPP_TEMPLATES) {
-    await prisma.whatsAppTemplate.upsert({
-      where: {
-        organizationId_name_language: {
-          organizationId,
-          name: tpl.name,
-          language: "en",
-        },
-      },
-      update: {},
-      create: {
-        organizationId,
-        name: tpl.name,
-        displayName: tpl.displayName,
-        templateKey: tpl.templateKey,
-        category: tpl.category,
-        language: "en",
-        bodyText: tpl.bodyText,
-        footerText: tpl.footerText,
-        variables: [...tpl.variables],
-        sampleValuesJson: tpl.sampleValuesJson,
-        approvalStatus: WhatsAppTemplateStatus.DRAFT,
-        isDefault: true,
-      },
-    });
-  }
+  await prisma.whatsAppTemplate.createMany({
+    data: DEFAULT_GYM_WHATSAPP_TEMPLATES.map((tpl) => ({
+      organizationId,
+      name: tpl.name,
+      displayName: tpl.displayName,
+      templateKey: tpl.templateKey,
+      category: tpl.category,
+      language: "en",
+      bodyText: tpl.bodyText,
+      footerText: tpl.footerText,
+      variables: [...tpl.variables],
+      sampleValuesJson: tpl.sampleValuesJson,
+      approvalStatus: WhatsAppTemplateStatus.DRAFT,
+      isDefault: true,
+    })),
+    skipDuplicates: true,
+  });
 }

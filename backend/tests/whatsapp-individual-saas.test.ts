@@ -447,8 +447,8 @@ test("2. Wallet credit allocation, auto-pause on zero balance, low-balance alert
       templateParameters: ["Member Gym1", "Monthly", gym1.name, "2027-01-10"],
     },
   });
-  assert.equal(sendOk.status, 201);
-  const msgId1 = (sendOk.body.data as { id: string }).id;
+  assert.equal(sendOk.status, 202);
+  const msgId1 = (sendOk.body.data as { message: { id: string } }).message.id;
   await processWhatsAppDeliveryJob(msgId1);
 
   // Verify correct gym phoneNumberId used & 1 credit deducted
@@ -473,8 +473,8 @@ test("2. Wallet credit allocation, auto-pause on zero balance, low-balance alert
       templateParameters: ["Member Gym1", "Monthly", gym1.name, "2027-01-10"],
     },
   });
-  assert.equal(sendFailQueue.status, 201);
-  const msgIdFail = (sendFailQueue.body.data as { id: string }).id;
+  assert.equal(sendFailQueue.status, 202);
+  const msgIdFail = (sendFailQueue.body.data as { message: { id: string } }).message.id;
   failNextSend = true;
   await assert.rejects(() => processWhatsAppDeliveryJob(msgIdFail));
   const walletAfterRefund = await prisma.whatsAppWallet.findUniqueOrThrow({

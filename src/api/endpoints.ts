@@ -151,6 +151,7 @@ export const API_ENDPOINTS = {
     WALLET_TRANSACTIONS: "/whatsapp/wallet/transactions",
     MESSAGES: "/whatsapp/messages",
     SEND_MESSAGE: "/whatsapp/messages/send",
+    TEST_MESSAGE: "/whatsapp/test-message",
     MESSAGE_STATS: "/whatsapp/messages/stats",
     CAMPAIGNS: "/whatsapp/campaigns",
     TEMPLATES: "/whatsapp/templates",
