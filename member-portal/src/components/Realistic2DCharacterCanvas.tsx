@@ -2,6 +2,8 @@
 
 import React, { useEffect, useState } from "react";
 import { Dumbbell, Pause, Play } from "lucide-react";
+import { CHARACTER_PALETTE } from "./FlatVectorCharacter";
+import { FLAT_VECTOR_SCENE_KEYS, FlatVectorExerciseScene } from "./exerciseScenes";
 
 const KNOWN_KEYS = new Set([
   "mountain_climber",
@@ -150,8 +152,15 @@ export function Realistic2DCharacterCanvas({
   const [isPlaying, setIsPlaying] = useState(true);
   const [speed, setSpeed] = useState<number>(1);
 
-  const key = animationKey?.trim().toLowerCase() ?? "";
+  const normalizedNameKey = exerciseName.trim().toLowerCase().replace(/[-/]/g, " ").replace(/\s+/g, "_");
+  const key = animationKey?.trim().toLowerCase() || (KNOWN_KEYS.has(normalizedNameKey) ? normalizedNameKey : "");
   const isKnown = key.length > 0 && KNOWN_KEYS.has(key);
+  const useFlatVectorScene = FLAT_VECTOR_SCENE_KEYS.has(key);
+
+  useEffect(() => {
+    setPhase(0);
+    setIsPlaying(true);
+  }, [key]);
 
   useEffect(() => {
     if (!isKnown || !isPlaying) return;
@@ -825,16 +834,29 @@ export function Realistic2DCharacterCanvas({
     }
   };
 
+  const progress = (phase / 7) % 1;
+
   return (
     <div className="space-y-2">
       <div
-        className={`relative flex w-full items-center justify-center overflow-hidden rounded-2xl border border-[#E4EAE5] bg-gradient-to-b from-white to-[#F7FAF8] ${
-          size === "sm" ? "h-28" : "h-64 sm:h-72"
-        }`}
+        className={`relative flex w-full items-center justify-center overflow-hidden rounded-2xl border ${
+          useFlatVectorScene
+            ? "border-[#D7E2EC] bg-[#EBF1F6]"
+            : "border-[#E4EAE5] bg-gradient-to-b from-white to-[#F7FAF8]"
+        } ${size === "sm" ? "h-28" : "h-64 sm:h-72"}`}
+        style={useFlatVectorScene ? { backgroundColor: CHARACTER_PALETTE.bg } : undefined}
       >
-        <svg viewBox="0 0 280 180" className="h-full w-full max-w-[340px]" aria-label={`${exerciseName} 2D animation`}>
-          {renderCharacter()}
-        </svg>
+        {useFlatVectorScene ? (
+          <FlatVectorExerciseScene
+            animationKey={key}
+            exerciseName={exerciseName}
+            progress={progress}
+          />
+        ) : (
+          <svg viewBox="0 0 280 180" className="h-full w-full max-w-[340px]" aria-label={`${exerciseName} 2D animation`}>
+            {renderCharacter()}
+          </svg>
+        )}
       </div>
 
       {size === "lg" && (
