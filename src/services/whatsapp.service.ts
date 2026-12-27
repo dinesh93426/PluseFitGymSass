@@ -73,8 +73,51 @@ export interface WhatsAppConnectionState {
   embeddedSignupConfigured: boolean;
 }
 
+export interface CentralizedScheduleItem {
+  scheduleKey: "RENEWAL_7D" | "RENEWAL_3D" | "RENEWAL_1D" | "EXPIRY_0D" | "BIRTHDAY";
+  label: string;
+  automationId: string | null;
+  status: string;
+  enabled: boolean;
+  triggerEvent: string;
+  triggerOffsetDays: number | null;
+  executionCount: number;
+  lastTriggeredAt: string | null;
+  templateName: string | null;
+  templateApprovalStatus: string;
+}
+
+export interface CentralizedWhatsAppOverview {
+  service: {
+    mode: "CENTRALIZED" | "DEDICATED";
+    managedBy: "VYQORA" | "GYM";
+    connected: boolean;
+    senderDisplayName: string;
+    status: "ACTIVE" | "EXHAUSTED" | "SUSPENDED" | "UNCONFIGURED";
+    exhaustedMessage: string | null;
+  };
+  wallet: {
+    availableCredits: number;
+    totalAllocatedCredits: number;
+    usedCredits: number;
+    utilityCostCredits: number;
+    marketingCostCredits: number;
+    authCostCredits: number;
+    autoPaused: boolean;
+    adminSuspended: boolean;
+    pauseReason: string | null;
+    lowBalanceThreshold: number;
+    isLowBalance: boolean;
+    recentTransactions: WhatsAppWalletSummary["recentTransactions"];
+  };
+  schedules: CentralizedScheduleItem[];
+  stats: WhatsAppMessageStats;
+  recentMessages: Array<Record<string, unknown>>;
+}
+
 export interface WhatsAppMessageStats {
   totalOutbound: number;
+  sent?: number;
   delivered: number;
   read: number;
   failed: number;
@@ -82,6 +125,39 @@ export interface WhatsAppMessageStats {
 }
 
 export const whatsappService = {
+  async getCentralizedOverview() {
+    const res = await apiClient.get<CentralizedWhatsAppOverview>(
+      API_ENDPOINTS.WHATSAPP.CENTRALIZED_OVERVIEW
+    );
+    return res.data;
+  },
+
+  async toggleCentralizedSchedule(payload: {
+    scheduleKey: "ALL" | "RENEWAL_7D" | "RENEWAL_3D" | "RENEWAL_1D" | "EXPIRY_0D" | "BIRTHDAY";
+    enabled: boolean;
+  }) {
+    const res = await apiClient.post<{
+      updated: Array<{ scheduleKey: string; status: string }>;
+      blocked: Array<{ scheduleKey: string; reason: string }>;
+      schedules: CentralizedScheduleItem[];
+    }>(API_ENDPOINTS.WHATSAPP.CENTRALIZED_TOGGLE, payload);
+    return res.data;
+  },
+
+  async upsertConsent(payload: {
+    memberId?: string;
+    phone?: string;
+    transactionalStatus?: "OPTED_IN" | "OPTED_OUT";
+    promotionalStatus?: "OPTED_IN" | "OPTED_OUT";
+    optedOut?: boolean;
+  }) {
+    const res = await apiClient.post<Record<string, unknown>>(
+      API_ENDPOINTS.WHATSAPP.CONSENT,
+      payload
+    );
+    return res.data;
+  },
+
   async getConnection() {
     const res = await apiClient.get<WhatsAppConnectionState>(API_ENDPOINTS.WHATSAPP.CONNECTION);
     return res.data;
@@ -207,8 +283,9 @@ export const whatsappService = {
       messageId: string;
       metaMessageId: string;
       status: string;
-      phoneNumberId: string;
-      displayPhoneNumber: string;
+      phoneNumberId?: string;
+      senderDisplayName?: string;
+      displayPhoneNumber?: string;
       recipientPhone: string;
     }>(API_ENDPOINTS.WHATSAPP.TEST_MESSAGE, payload);
     return res.data;

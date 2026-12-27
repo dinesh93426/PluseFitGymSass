@@ -139,6 +139,8 @@ export const API_ENDPOINTS = {
     DASHBOARD: "/crm/dashboard",
   },
   WHATSAPP: {
+    CENTRALIZED_OVERVIEW: "/whatsapp/centralized/overview",
+    CENTRALIZED_TOGGLE: "/whatsapp/centralized/schedules/toggle",
     EMBEDDED_SIGNUP: "/whatsapp/embedded-signup",
     CONNECT: "/whatsapp/connect",
     CONNECTION: "/whatsapp/connection",
@@ -149,6 +151,7 @@ export const API_ENDPOINTS = {
     VERIFY_PHONE_CONFIRM: "/whatsapp/verify-phone/confirm",
     WALLET: "/whatsapp/wallet",
     WALLET_TRANSACTIONS: "/whatsapp/wallet/transactions",
+    CONSENT: "/whatsapp/consent",
     MESSAGES: "/whatsapp/messages",
     SEND_MESSAGE: "/whatsapp/messages/send",
     TEST_MESSAGE: "/whatsapp/test-message",
@@ -160,6 +163,7 @@ export const API_ENDPOINTS = {
   AUTOMATIONS: {
     BASE: "/automations",
     DASHBOARD: "/automations/dashboard",
+    SEED_DEFAULTS: "/automations/seed-defaults",
     BY_ID: (id: string) => `/automations/${id}`,
     ACTIVATE: (id: string) => `/automations/${id}/activate`,
     PAUSE: (id: string) => `/automations/${id}/pause`,

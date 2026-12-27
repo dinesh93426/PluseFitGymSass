@@ -18,6 +18,7 @@ import { AuthenticatedContext } from "../../middleware/tenantContext";
 import { recordAuditLog } from "../../services/audit.service";
 import { AppError } from "../../utils/apiResponse";
 import { getZonedDateParts, zonedStartOfDayUtc } from "../memberships/membership.utils";
+import { seedDefaultWhatsAppTemplatesForOrg } from "../whatsapp/whatsapp.defaults";
 import { processWhatsAppDeliveryJob, queueWhatsAppMessage } from "../whatsapp/whatsapp.service";
 import {
   AutomationConditions,
@@ -1270,6 +1271,280 @@ export async function getAutomationDashboard(
 }
 
 /**
+ * Seeds idempotent default membership renewal/expiry automation rules (7d, 3d, 1d before expiry + 0d expired).
+ * Rules remain DRAFT until their linked WhatsApp template is APPROVED by Meta.
+ */
+export async function seedDefaultRenewalAutomations(
+  caller: AuthenticatedContext,
+  options?: { branchId?: string | null; activateIfApproved?: boolean; includeBirthday?: boolean },
+  ipAddress?: string
+) {
+  if (options?.branchId) {
+    if (!caller.allBranchesAccess && !caller.branchIds.includes(options.branchId)) {
+      throw new AppError("Forbidden: you do not have access to this branch", 403);
+    }
+    const branch = await prisma.branch.findFirst({
+      where: { id: options.branchId, organizationId: caller.organizationId, deletedAt: null },
+      select: { id: true },
+    });
+    if (!branch) throw new AppError("Branch not found in your organization", 404);
+  }
+
+  await seedDefaultWhatsAppTemplatesForOrg(caller.organizationId);
+
+  const templates = await prisma.whatsAppTemplate.findMany({
+    where: { organizationId: caller.organizationId },
+    select: { id: true, name: true, templateKey: true, approvalStatus: true },
+  });
+
+  const findTemplate = (keys: string[]) => {
+    for (const key of keys) {
+      const approved = templates.find(
+        (t) => (t.templateKey === key || t.name === key) && t.approvalStatus === "APPROVED"
+      );
+      if (approved) return approved;
+      const anyMatch = templates.find((t) => t.templateKey === key || t.name === key);
+      if (anyMatch) return anyMatch;
+    }
+    return null;
+  };
+
+  const defaultSpecs: Array<{
+    name: string;
+    description: string;
+    triggerEvent: AutomationTriggerEvent;
+    triggerOffsetDays: number;
+    templateKeys: string[];
+  }> = [
+    {
+      name: "7-Day Membership Expiry Reminder",
+      description: "Automated WhatsApp reminder sent 7 days before membership expiration",
+      triggerEvent: "MEMBERSHIP_EXPIRING",
+      triggerOffsetDays: 7,
+      templateKeys: ["RENEWAL_REMINDER_7D", "RENEWAL_REMINDER"],
+    },
+    {
+      name: "3-Day Membership Expiry Reminder",
+      description: "Automated WhatsApp reminder sent 3 days before membership expiration",
+      triggerEvent: "MEMBERSHIP_EXPIRING",
+      triggerOffsetDays: 3,
+      templateKeys: ["RENEWAL_REMINDER_3D", "RENEWAL_REMINDER"],
+    },
+    {
+      name: "1-Day Membership Expiry Reminder",
+      description: "Urgent WhatsApp reminder sent 1 day before membership expiration",
+      triggerEvent: "MEMBERSHIP_EXPIRING",
+      triggerOffsetDays: 1,
+      templateKeys: ["MEMBERSHIP_EXPIRING_NOTICE", "RENEWAL_REMINDER"],
+    },
+    {
+      name: "Membership Expired Notification",
+      description: "Notification sent on membership expiration date",
+      triggerEvent: "MEMBERSHIP_EXPIRED",
+      triggerOffsetDays: 0,
+      templateKeys: ["MEMBERSHIP_EXPIRED_NOTICE"],
+    },
+    ...(options?.includeBirthday
+      ? [
+          {
+            name: "Birthday WhatsApp Wishes",
+            description: "Automated birthday greeting sent to opted-in members",
+            triggerEvent: "BIRTHDAY" as AutomationTriggerEvent,
+            triggerOffsetDays: 0,
+            templateKeys: ["BIRTHDAY_GREETING"],
+          },
+        ]
+      : []),
+  ];
+
+  const branchId = options?.branchId ?? null;
+  const activateIfApproved = options?.activateIfApproved ?? true;
+  const created: Array<{ id: string; name: string; status: AutomationStatus }> = [];
+  const skippedExisting: string[] = [];
+
+  for (const spec of defaultSpecs) {
+    const existing = await prisma.automation.findFirst({
+      where: {
+        organizationId: caller.organizationId,
+        branchId,
+        triggerEvent: spec.triggerEvent,
+        triggerOffsetDays: spec.triggerOffsetDays,
+        deletedAt: null,
+      },
+      select: { id: true, name: true },
+    });
+
+    if (existing) {
+      skippedExisting.push(existing.name);
+      continue;
+    }
+
+    const template = findTemplate(spec.templateKeys);
+    const shouldActivate = Boolean(
+      activateIfApproved && template && template.approvalStatus === "APPROVED"
+    );
+
+    const rule = await prisma.automation.create({
+      data: {
+        organizationId: caller.organizationId,
+        branchId,
+        templateId: template?.id ?? null,
+        name: spec.name,
+        description: spec.description,
+        triggerEvent: spec.triggerEvent,
+        targetAudience: AutomationAudience.MEMBERS,
+        delayMinutes: 0,
+        triggerOffsetDays: spec.triggerOffsetDays,
+        conditionsJson: { requireApprovedTemplate: true } as Prisma.InputJsonValue,
+        status: shouldActivate ? AutomationStatus.ACTIVE : AutomationStatus.DRAFT,
+        isSystemDefault: true,
+        createdByUserId: caller.userId,
+      },
+      select: { id: true, name: true, status: true },
+    });
+
+    created.push(rule);
+  }
+
+  if (created.length > 0) {
+    await recordAuditLog({
+      organizationId: caller.organizationId,
+      actorUserId: caller.userId,
+      action: "DEFAULT_RENEWAL_AUTOMATIONS_SEEDED",
+      targetType: "Automation",
+      targetId: created[0]!.id,
+      metadata: { createdCount: created.length, rules: created },
+      ipAddress,
+    });
+  }
+
+  return {
+    createdCount: created.length,
+    skippedCount: skippedExisting.length,
+    created,
+    skippedExisting,
+  };
+}
+
+export type CentralizedScheduleKey =
+  | "ALL"
+  | "RENEWAL_7D"
+  | "RENEWAL_3D"
+  | "RENEWAL_1D"
+  | "EXPIRY_0D"
+  | "BIRTHDAY";
+
+const SCHEDULE_SPEC_MAP: Array<{
+  scheduleKey: Exclude<CentralizedScheduleKey, "ALL">;
+  triggerEvent: AutomationTriggerEvent;
+  triggerOffsetDays: number | null;
+  label: string;
+}> = [
+  { scheduleKey: "RENEWAL_7D", triggerEvent: "MEMBERSHIP_EXPIRING", triggerOffsetDays: 7, label: "7-Day Renewal Reminder" },
+  { scheduleKey: "RENEWAL_3D", triggerEvent: "MEMBERSHIP_EXPIRING", triggerOffsetDays: 3, label: "3-Day Renewal Reminder" },
+  { scheduleKey: "RENEWAL_1D", triggerEvent: "MEMBERSHIP_EXPIRING", triggerOffsetDays: 1, label: "1-Day Renewal Reminder" },
+  { scheduleKey: "EXPIRY_0D", triggerEvent: "MEMBERSHIP_EXPIRED", triggerOffsetDays: 0, label: "Membership Expired Notice" },
+  { scheduleKey: "BIRTHDAY", triggerEvent: "BIRTHDAY", triggerOffsetDays: 0, label: "Birthday WhatsApp Wishes" },
+];
+
+export async function getCentralizedScheduleStates(caller: AuthenticatedContext) {
+  await seedDefaultRenewalAutomations(caller, { includeBirthday: true, activateIfApproved: false });
+
+  const rules = await prisma.automation.findMany({
+    where: {
+      organizationId: caller.organizationId,
+      branchId: null,
+      deletedAt: null,
+      triggerEvent: { in: ["MEMBERSHIP_EXPIRING", "MEMBERSHIP_EXPIRED", "BIRTHDAY"] },
+    },
+    include: {
+      template: {
+        select: {
+          id: true,
+          name: true,
+          displayName: true,
+          approvalStatus: true,
+          category: true,
+        },
+      },
+    },
+    orderBy: { createdAt: "asc" },
+  });
+
+  return SCHEDULE_SPEC_MAP.map((spec) => {
+    const rule = rules.find(
+      (r) =>
+        r.triggerEvent === spec.triggerEvent &&
+        (spec.triggerEvent === "BIRTHDAY" || r.triggerOffsetDays === spec.triggerOffsetDays)
+    );
+    return {
+      scheduleKey: spec.scheduleKey,
+      label: spec.label,
+      automationId: rule?.id ?? null,
+      status: rule?.status ?? "DRAFT",
+      enabled: rule?.status === "ACTIVE",
+      triggerEvent: spec.triggerEvent,
+      triggerOffsetDays: spec.triggerOffsetDays,
+      executionCount: rule?.executionCount ?? 0,
+      lastTriggeredAt: rule?.lastTriggeredAt ?? null,
+      templateName: rule?.template?.name ?? null,
+      templateApprovalStatus: rule?.template?.approvalStatus ?? "DRAFT",
+    };
+  });
+}
+
+export async function toggleCentralizedSchedule(
+  caller: AuthenticatedContext,
+  input: { scheduleKey: CentralizedScheduleKey; enabled: boolean },
+  ipAddress?: string
+) {
+  await seedDefaultRenewalAutomations(caller, { includeBirthday: true, activateIfApproved: false }, ipAddress);
+
+  const targets =
+    input.scheduleKey === "ALL"
+      ? SCHEDULE_SPEC_MAP
+      : SCHEDULE_SPEC_MAP.filter((s) => s.scheduleKey === input.scheduleKey);
+
+  const updated: Array<{ scheduleKey: string; status: AutomationStatus }> = [];
+  const blocked: Array<{ scheduleKey: string; reason: string }> = [];
+
+  for (const spec of targets) {
+    const rule = await prisma.automation.findFirst({
+      where: {
+        organizationId: caller.organizationId,
+        branchId: null,
+        triggerEvent: spec.triggerEvent,
+        ...(spec.triggerEvent === "BIRTHDAY" ? {} : { triggerOffsetDays: spec.triggerOffsetDays }),
+        deletedAt: null,
+      },
+      include: { template: { select: { approvalStatus: true, name: true } } },
+    });
+    if (!rule) continue;
+
+    if (input.enabled) {
+      if (!rule.template || rule.template.approvalStatus !== "APPROVED") {
+        blocked.push({
+          scheduleKey: spec.scheduleKey,
+          reason: `Template ${rule.template?.name ?? ""} is awaiting Meta approval (${rule.template?.approvalStatus ?? "MISSING"})`,
+        });
+        continue;
+      }
+      const res = await activateAutomation(caller, rule.id, ipAddress);
+      updated.push({ scheduleKey: spec.scheduleKey, status: res.status });
+    } else {
+      const res = await pauseAutomation(caller, rule.id, ipAddress);
+      updated.push({ scheduleKey: spec.scheduleKey, status: res.status });
+    }
+  }
+
+  return {
+    updated,
+    blocked,
+    schedules: await getCentralizedScheduleStates(caller),
+  };
+}
+
+/**
  * Cancels pending/queued/scheduled expiry and renewal WhatsApp reminders when a membership is renewed.
  */
 export async function cancelPendingMembershipReminders(params: {
@@ -1278,56 +1553,96 @@ export async function cancelPendingMembershipReminders(params: {
   previousMembershipId: string;
 }) {
   const now = new Date();
-  const pendingExecutions = await prisma.automationExecution.findMany({
+  const matchingExecutions = await prisma.automationExecution.findMany({
     where: {
       organizationId: params.organizationId,
       memberId: params.memberId,
       membershipId: params.previousMembershipId,
-      status: { in: ["PENDING", "SCHEDULED"] },
+      status: { in: ["PENDING", "SCHEDULED", "PROCESSING", "COMPLETED"] },
       automation: {
         triggerEvent: { in: ["MEMBERSHIP_EXPIRING", "MEMBERSHIP_EXPIRED"] },
       },
     },
-    select: { id: true },
+    select: { id: true, status: true },
   });
 
-  const execIds = pendingExecutions.map((e) => e.id);
+  const allExecIds = matchingExecutions.map((e) => e.id);
+  const pendingExecIds = matchingExecutions
+    .filter((e) => e.status === "PENDING" || e.status === "SCHEDULED")
+    .map((e) => e.id);
   const jobIdsToCancel: string[] = [];
 
-  if (execIds.length > 0) {
-    const notifications = await prisma.scheduledNotification.findMany({
-      where: {
-        organizationId: params.organizationId,
-        automationExecutionId: { in: execIds },
-        status: "PENDING",
-      },
-      select: { jobRecordId: true },
-    });
+  if (allExecIds.length > 0) {
+    const [notifications, queuedMessages] = await Promise.all([
+      pendingExecIds.length > 0
+        ? prisma.scheduledNotification.findMany({
+            where: {
+              organizationId: params.organizationId,
+              automationExecutionId: { in: pendingExecIds },
+              status: "PENDING",
+            },
+            select: { jobRecordId: true },
+          })
+        : Promise.resolve([]),
+      prisma.whatsAppMessage.findMany({
+        where: {
+          organizationId: params.organizationId,
+          automationExecutionId: { in: allExecIds },
+          status: { in: ["QUEUED", "SCHEDULED"] },
+        },
+        select: { id: true, dedupKey: true },
+      }),
+    ]);
+
     for (const n of notifications) {
       if (n.jobRecordId) jobIdsToCancel.push(n.jobRecordId);
     }
 
+    if (queuedMessages.length > 0) {
+      const msgDedupKeys = queuedMessages
+        .flatMap((m) => [m.dedupKey, `wa-msg:${m.id}`])
+        .filter((k): k is string => Boolean(k));
+      if (msgDedupKeys.length > 0) {
+        const msgJobs = await prisma.backgroundJobRecord.findMany({
+          where: {
+            organizationId: params.organizationId,
+            queueName: { in: [QUEUE_NAMES.WHATSAPP_DELIVERY, QUEUE_NAMES.FAILED_MESSAGE_RETRIES] },
+            dedupKey: { in: msgDedupKeys },
+            status: { in: ["QUEUED", "DELAYED", "RETRYING"] },
+          },
+          select: { id: true },
+        });
+        for (const j of msgJobs) {
+          jobIdsToCancel.push(j.id);
+        }
+      }
+    }
+
     await prisma.$transaction([
-      prisma.automationExecution.updateMany({
-        where: { id: { in: execIds }, status: { in: ["PENDING", "SCHEDULED"] } },
-        data: {
-          status: AutomationExecutionStatus.CANCELLED,
-          skipReason: "MEMBERSHIP_RENEWED",
-          executedAt: now,
-        },
-      }),
-      prisma.scheduledNotification.updateMany({
-        where: {
-          organizationId: params.organizationId,
-          automationExecutionId: { in: execIds },
-          status: "PENDING",
-        },
-        data: { status: "CANCELLED", cancelledAt: now },
-      }),
+      ...(pendingExecIds.length > 0
+        ? [
+            prisma.automationExecution.updateMany({
+              where: { id: { in: pendingExecIds }, status: { in: ["PENDING", "SCHEDULED"] } },
+              data: {
+                status: AutomationExecutionStatus.CANCELLED,
+                skipReason: "MEMBERSHIP_RENEWED",
+                executedAt: now,
+              },
+            }),
+            prisma.scheduledNotification.updateMany({
+              where: {
+                organizationId: params.organizationId,
+                automationExecutionId: { in: pendingExecIds },
+                status: "PENDING",
+              },
+              data: { status: "CANCELLED", cancelledAt: now },
+            }),
+          ]
+        : []),
       prisma.whatsAppMessage.updateMany({
         where: {
           organizationId: params.organizationId,
-          automationExecutionId: { in: execIds },
+          automationExecutionId: { in: allExecIds },
           status: { in: ["QUEUED", "SCHEDULED"] },
         },
         data: {
@@ -1339,9 +1654,12 @@ export async function cancelPendingMembershipReminders(params: {
     ]);
   }
 
-  for (const jobId of jobIdsToCancel) {
+  for (const jobId of new Set(jobIdsToCancel)) {
     await cancelBackgroundJob(jobId).catch(() => undefined);
   }
 
-  return { cancelledExecutions: execIds.length, cancelledJobs: jobIdsToCancel.length };
+  return {
+    cancelledExecutions: pendingExecIds.length,
+    cancelledJobs: new Set(jobIdsToCancel).size,
+  };
 }

@@ -25,7 +25,7 @@ import { CommunicationSettingsView } from "@/components/marketing/communication-
 import { useGymStore } from "@/store/useGymStore";
 
 export default function WhatsAppAutomationPage() {
-  const [activeTab, setActiveTab] = useState("dashboard");
+  const [activeTab, setActiveTab] = useState("business");
   const waAutomations = useGymStore((s) => s.waAutomations);
   const waTemplates = useGymStore((s) => s.waTemplates);
   const waLogs = useGymStore((s) => s.waLogs);
@@ -33,8 +33,8 @@ export default function WhatsAppAutomationPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="WhatsApp & Marketing Automation"
-        description="Organization-scoped WhatsApp Business messaging, approved templates, campaigns, automation workflows, and delivery reports."
+        title="WhatsApp Automation"
+        description="Centralized VYQORA WhatsApp service: monitor your credit wallet, enable reminder schedules, and track member delivery history."
         actions={
           <div className="flex flex-wrap gap-2">
             <Link href="/campaigns">
@@ -55,7 +55,7 @@ export default function WhatsAppAutomationPage() {
           </TabsTrigger>
           <TabsTrigger value="business" className="gap-1.5">
             <MessageSquareText className="h-3.5 w-3.5" />
-            WhatsApp Business
+            WhatsApp Automation &amp; Wallet
           </TabsTrigger>
           <TabsTrigger value="workflows" className="gap-1.5">
             <GitBranch className="h-3.5 w-3.5" />

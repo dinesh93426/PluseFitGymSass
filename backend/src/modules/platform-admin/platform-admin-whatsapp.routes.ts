@@ -17,6 +17,7 @@ const overviewQuerySchema = z.object({
 
 const adjustCreditsSchema = z.object({
   action: z.enum(["ADD", "DEDUCT"]),
+  creditKind: z.enum(["ALLOCATE", "BONUS", "DEDUCT"]).optional(),
   amountCredits: z.coerce.number().int().positive().max(10_000_000),
   reason: z.string().trim().min(3).max(500),
   idempotencyKey: z.string().trim().min(4).max(120).optional(),
@@ -122,6 +123,35 @@ router.get(
       const q = transactionsQuerySchema.parse(req.query);
       const data = await waWalletService.adminListWhatsAppTransactions(q);
       return sendSuccess(res, "Platform WhatsApp wallet transactions retrieved", data);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.post(
+  "/centralized/test",
+  requirePlatformAdminPermission("organizations.manage"),
+  async (req, res, next) => {
+    try {
+      const data = await waWalletService.adminTestCentralizedWhatsApp(req.platformAdmin!, req.ip);
+      return sendSuccess(res, "VYQORA centralized Meta WhatsApp connection verified", data);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.post(
+  "/centralized/sync-templates",
+  requirePlatformAdminPermission("organizations.manage"),
+  async (req, res, next) => {
+    try {
+      const data = await waWalletService.adminSyncCentralizedTemplatesAllGyms(
+        req.platformAdmin!,
+        req.ip
+      );
+      return sendSuccess(res, "Centralized Meta templates synchronized across organizations", data);
     } catch (err) {
       next(err);
     }

@@ -54,6 +54,7 @@ interface GymWhatsAppRow {
     pauseReason: string | null;
     lastConnectedAt: string | null;
   } | null;
+  serviceMode?: "CENTRALIZED" | "DEDICATED" | "UNCONFIGURED";
   walletBalance: number;
   totalCredited: number;
   totalDebited: number;
@@ -68,6 +69,14 @@ interface GymWhatsAppRow {
 }
 
 interface WhatsAppOverviewResponse {
+  centralizedConnection?: {
+    configured: boolean;
+    senderLabel: string;
+    wabaIdMasked: string | null;
+    phoneNumberIdMasked: string | null;
+    apiVersion: string;
+    webhookPath: string;
+  };
   summary: {
     totalConnectedGyms: number;
     activeWhatsappNumbers: number;
@@ -127,10 +136,12 @@ export default function SuperAdminWhatsAppPage() {
 
   // Credit form state
   const [selectedOrgId, setSelectedOrgId] = useState("");
-  const [creditAction, setCreditAction] = useState<"ADD" | "DEDUCT">("ADD");
+  const [creditKind, setCreditKind] = useState<"ALLOCATE" | "BONUS" | "DEDUCT">("ALLOCATE");
   const [amountCredits, setAmountCredits] = useState("100");
   const [creditReason, setCreditReason] = useState("");
   const [submittingCredit, setSubmittingCredit] = useState(false);
+  const [testingCentral, setTestingCentral] = useState(false);
+  const [syncingCentral, setSyncingCentral] = useState(false);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -169,18 +180,24 @@ export default function SuperAdminWhatsAppPage() {
     setSubmittingCredit(true);
     setError("");
     setNotice("");
+    const action = creditKind === "DEDUCT" ? "DEDUCT" : "ADD";
     try {
       await adminRequest(`/admin/whatsapp/wallets/${selectedOrgId}/credits`, {
         method: "POST",
         body: JSON.stringify({
-          action: creditAction,
+          action,
+          creditKind,
           amountCredits: Number(amountCredits),
           reason: creditReason.trim(),
           idempotencyKey: `sa-wa-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         }),
       });
       setNotice(
-        `${creditAction === "ADD" ? "Added" : "Deducted"} ${amountCredits} WhatsApp credits successfully.`
+        creditKind === "BONUS"
+          ? `Added ${amountCredits} bonus WhatsApp credits successfully.`
+          : creditKind === "ALLOCATE"
+            ? `Allocated ${amountCredits} WhatsApp credits successfully.`
+            : `Deducted ${amountCredits} WhatsApp credits successfully.`
       );
       setCreditReason("");
       await loadAll();
@@ -188,6 +205,45 @@ export default function SuperAdminWhatsAppPage() {
       setError(err instanceof Error ? err.message : "Credit adjustment failed.");
     } finally {
       setSubmittingCredit(false);
+    }
+  };
+
+  const handleTestCentralized = async () => {
+    setTestingCentral(true);
+    setError("");
+    setNotice("");
+    try {
+      const res = await adminRequest<{
+        displayPhoneNumber: string;
+        verifiedName: string;
+        apiVersion: string;
+      }>("/admin/whatsapp/centralized/test", { method: "POST" });
+      setNotice(
+        `Central Meta Cloud API verified: ${res.verifiedName} (${res.displayPhoneNumber}) on ${res.apiVersion}`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Central Meta connection test failed.");
+    } finally {
+      setTestingCentral(false);
+    }
+  };
+
+  const handleSyncCentralizedTemplates = async () => {
+    setSyncingCentral(true);
+    setError("");
+    setNotice("");
+    try {
+      const res = await adminRequest<{
+        syncedOrganizations: number;
+        remoteTemplateCount: number;
+      }>("/admin/whatsapp/centralized/sync-templates", { method: "POST" });
+      setNotice(
+        `Synced ${res.remoteTemplateCount} Meta templates across ${res.syncedOrganizations} gym organization(s).`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Central template sync failed.");
+    } finally {
+      setSyncingCentral(false);
     }
   };
 
@@ -219,14 +275,41 @@ export default function SuperAdminWhatsAppPage() {
   return (
     <AdminShell>
       <PageHeader
-        title="WhatsApp Business & Billing Control"
-        description="Monitor gym WABA onboarding, Coexistence accounts, prepaid WhatsApp wallets, Meta API spend reconciliation, and automated messaging logs."
+        title="VYQORA WhatsApp Credit & Meta Service Control"
+        description="Centralized Meta WhatsApp Cloud API management, gym owner credit allocation/bonus/deduction, Meta spend reconciliation, and suspension controls."
         action={
-          <SecondaryButton onClick={() => void loadAll()}>
-            <RefreshCw size={15} /> Refresh
-          </SecondaryButton>
+          <div className="flex flex-wrap gap-2">
+            <SecondaryButton onClick={() => { if (!testingCentral) void handleTestCentralized(); }}>
+              <Phone size={15} /> {testingCentral ? "Testing Meta..." : "Test Central Meta API"}
+            </SecondaryButton>
+            <SecondaryButton onClick={() => { if (!syncingCentral) void handleSyncCentralizedTemplates(); }}>
+              <RefreshCw size={15} /> {syncingCentral ? "Syncing..." : "Sync Meta Templates to Gyms"}
+            </SecondaryButton>
+            <SecondaryButton onClick={() => void loadAll()}>
+              <RefreshCw size={15} /> Refresh
+            </SecondaryButton>
+          </div>
         }
       />
+
+      {overview?.centralizedConnection && (
+        <div className="mb-6 rounded-xl border border-[#CFE2DA] bg-[#F7FBF9] px-5 py-4 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="font-semibold text-[#075B55]">
+                Centralized Sender: {overview.centralizedConnection.senderLabel}
+              </p>
+              <p className="mt-0.5 text-[#5D6B65]">
+                WABA: {overview.centralizedConnection.wabaIdMasked ?? "Unset"} · Phone ID:{" "}
+                {overview.centralizedConnection.phoneNumberIdMasked ?? "Unset"} · Graph{" "}
+                {overview.centralizedConnection.apiVersion} · Webhook{" "}
+                {overview.centralizedConnection.webhookPath}
+              </p>
+            </div>
+            <StatusBadge value={overview.centralizedConnection.configured ? "CONNECTED" : "DISCONNECTED"} />
+          </div>
+        </div>
+      )}
 
       {error && <div className="mb-4"><ErrorState message={error} onRetry={() => void loadAll()} /></div>}
       {notice && (
@@ -291,11 +374,12 @@ export default function SuperAdminWhatsAppPage() {
 
               <Field label="Action">
                 <SelectInput
-                  value={creditAction}
-                  onChange={(e) => setCreditAction(e.target.value as "ADD" | "DEDUCT")}
+                  value={creditKind}
+                  onChange={(e) => setCreditKind(e.target.value as "ALLOCATE" | "BONUS" | "DEDUCT")}
                   className="w-full"
                 >
-                  <option value="ADD">Add Credits</option>
+                  <option value="ALLOCATE">Allocate Credits</option>
+                  <option value="BONUS">Add Bonus Credits</option>
                   <option value="DEDUCT">Deduct Credits</option>
                 </SelectInput>
               </Field>
@@ -314,13 +398,19 @@ export default function SuperAdminWhatsAppPage() {
                 <TextInput
                   value={creditReason}
                   onChange={(e) => setCreditReason(e.target.value)}
-                  placeholder="e.g. Monthly 1000 WA pack"
+                  placeholder="e.g. Monthly 500 credit pack"
                   required
                 />
               </Field>
 
               <PrimaryButton type="submit" disabled={submittingCredit}>
-                {submittingCredit ? "Saving..." : creditAction === "ADD" ? "Add Credits" : "Deduct Credits"}
+                {submittingCredit
+                  ? "Saving..."
+                  : creditKind === "ALLOCATE"
+                    ? "Allocate Credits"
+                    : creditKind === "BONUS"
+                      ? "Add Bonus Credits"
+                      : "Deduct Credits"}
               </PrimaryButton>
             </form>
           </Panel>
@@ -370,10 +460,12 @@ export default function SuperAdminWhatsAppPage() {
             <DataTable>
               <thead>
                 <tr>
-                  <TableHead>Gym</TableHead>
-                  <TableHead>WhatsApp Number / Mode</TableHead>
-                  <TableHead>Wallet Balance</TableHead>
-                  <TableHead>Usage (Sent / Failed)</TableHead>
+                  <TableHead>Gym Owner</TableHead>
+                  <TableHead>Sender Mode</TableHead>
+                  <TableHead>Allocated</TableHead>
+                  <TableHead>Used</TableHead>
+                  <TableHead>Remaining</TableHead>
+                  <TableHead>Messages (Sent / Failed)</TableHead>
                   <TableHead>Meta Spend</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Actions</TableHead>
@@ -390,20 +482,25 @@ export default function SuperAdminWhatsAppPage() {
                       {gym.connection ? (
                         <div>
                           <p className="font-mono font-semibold">{gym.connection.displayPhoneNumber}</p>
-                          <p className="text-[11px] text-[#84918D]">
-                            {gym.connection.onboardingMode}
-                            {gym.connection.coexistenceEnabled ? " · Coexistence" : ""} · WABA {gym.connection.wabaId}
-                          </p>
+                          <p className="text-[11px] text-[#84918D]">Dedicated · WABA {gym.connection.wabaId}</p>
+                        </div>
+                      ) : gym.serviceMode === "CENTRALIZED" ? (
+                        <div>
+                          <p className="font-semibold text-[#075B55]">VYQORA Centralized</p>
+                          <p className="text-[11px] text-[#84918D]">Shared official sender</p>
                         </div>
                       ) : (
-                        <span className="text-[#84918D]">Not Connected</span>
+                        <span className="text-[#84918D]">Pending Platform Config</span>
                       )}
                     </TableCell>
-                    <TableCell>
-                      <p className="font-bold tabular-nums">{formatNumber(gym.walletBalance)} cr</p>
-                      <p className="text-[11px] text-[#84918D]">
-                        +{formatNumber(gym.totalCredited)} / -{formatNumber(gym.totalDebited)}
-                      </p>
+                    <TableCell className="tabular-nums font-medium">
+                      {formatNumber(gym.totalCredited)} cr
+                    </TableCell>
+                    <TableCell className="tabular-nums text-[#84918D]">
+                      {formatNumber(gym.totalDebited)} cr
+                    </TableCell>
+                    <TableCell className="font-bold tabular-nums">
+                      {formatNumber(gym.walletBalance)} cr
                     </TableCell>
                     <TableCell>
                       <p className="font-semibold text-emerald-700">{formatNumber(gym.successfulMessages)} sent</p>
@@ -413,8 +510,10 @@ export default function SuperAdminWhatsAppPage() {
                     <TableCell>
                       {gym.adminSuspended ? (
                         <StatusBadge value="SUSPENDED" />
-                      ) : gym.autoPaused ? (
+                      ) : gym.autoPaused || gym.walletBalance <= 0 ? (
                         <StatusBadge value="LOW" />
+                      ) : gym.serviceMode === "CENTRALIZED" ? (
+                        <StatusBadge value="CONNECTED" />
                       ) : (
                         <StatusBadge value={gym.connection?.status ?? "DISCONNECTED"} />
                       )}
@@ -431,7 +530,7 @@ export default function SuperAdminWhatsAppPage() {
                           }`}
                         >
                           {gym.adminSuspended ? <ShieldAlert size={13} /> : <PauseCircle size={13} />}
-                          {gym.adminSuspended ? "Resume" : "Suspend"}
+                          {gym.adminSuspended ? "Reactivate" : "Suspend"}
                         </button>
                       )}
                     </TableCell>

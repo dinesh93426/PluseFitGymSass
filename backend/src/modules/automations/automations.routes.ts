@@ -21,7 +21,10 @@ import {
 } from "./automations.validation";
 
 const router = Router();
-const idParamSchema = z.object({ id: z.string().uuid() });
+const seedDefaultsSchema = z.object({
+  branchId: z.string().uuid().optional(),
+  activateIfApproved: z.boolean().optional(),
+});
 const logsQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(30),
@@ -39,6 +42,27 @@ router.get(
       const query = req.query as unknown as AutomationDashboardQuery;
       const data = await automationsService.getAutomationDashboard(req.auth!, query);
       return sendSuccess(res, "Automation dashboard retrieved", data);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+const idParamSchema = z.object({ id: z.string().uuid() });
+
+router.post(
+  "/seed-defaults",
+  requirePermission("automations.create"),
+  validateRequest({ body: seedDefaultsSchema }),
+  requireBranchAccess("branchId"),
+  async (req, res, next) => {
+    try {
+      const result = await automationsService.seedDefaultRenewalAutomations(
+        req.auth!,
+        req.body,
+        req.ip
+      );
+      return sendSuccess(res, "Default renewal automations seeded", result);
     } catch (err) {
       next(err);
     }

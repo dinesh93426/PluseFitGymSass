@@ -197,6 +197,11 @@ export const sendTestWhatsAppMessageSchema = z.object({
   textBody: z.string().trim().min(1).max(1024).optional(),
 });
 
+export const toggleCentralizedScheduleSchema = z.object({
+  scheduleKey: z.enum(["ALL", "RENEWAL_7D", "RENEWAL_3D", "RENEWAL_1D", "EXPIRY_0D", "BIRTHDAY"]),
+  enabled: z.boolean(),
+});
+
 export type ConnectWhatsAppInput = z.infer<typeof connectWhatsAppSchema>;
 export type SendTestWhatsAppMessageInput = z.infer<typeof sendTestWhatsAppMessageSchema>;
 export type SendWhatsAppMessageInput = z.infer<typeof sendWhatsAppMessageSchema>;

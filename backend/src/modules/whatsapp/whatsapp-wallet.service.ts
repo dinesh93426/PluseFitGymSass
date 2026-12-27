@@ -7,9 +7,13 @@ import {
   WhatsAppWalletTransactionType,
 } from "@prisma/client";
 import { prisma } from "../../config/database";
+import { env } from "../../config/env";
 import { PlatformAdminContext } from "../../middleware/tenantContext";
 import { recordAuditLog } from "../../services/audit.service";
 import { AppError } from "../../utils/apiResponse";
+import { maskSecret } from "../../utils/encryption";
+import { DEFAULT_GYM_WHATSAPP_TEMPLATES } from "./whatsapp.defaults";
+import { getWhatsAppProviderAdapter } from "./whatsapp.provider";
 
 const META_RATE_INR_BY_CATEGORY: Record<string, number> = {
   UTILITY: 0.14,
@@ -176,7 +180,7 @@ export async function assertWhatsAppMessagingAllowed(organizationId: string) {
       });
     }
     throw new AppError(
-      "Insufficient WhatsApp credits. Messaging is automatically paused until credits are added.",
+      "Your WhatsApp credits have been exhausted. Contact VYQORA Admin to recharge.",
       402
     );
   }
@@ -241,7 +245,7 @@ export async function authorizeAndDebitWhatsAppMessage(params: {
           },
         });
         throw new AppError(
-          "Insufficient WhatsApp credits. Messaging is automatically paused until credits are added.",
+          "Your WhatsApp credits have been exhausted. Contact VYQORA Admin to recharge.",
           402
         );
       }
@@ -341,8 +345,8 @@ export async function authorizeAndDebitWhatsAppMessage(params: {
             ? "WhatsApp Messaging Paused — 0 Credits Remaining"
             : "Low WhatsApp Credit Balance",
           description: outcome.depletedTriggered
-            ? "Your gym's WhatsApp credit wallet has reached 0. Automated reminders are paused until VYQORA credits are topped up."
-            : `Only ${outcome.newBalance} WhatsApp credits remain in your wallet. Contact VYQORA Super Admin or top up credits soon.`,
+            ? "Your WhatsApp credits have been exhausted. Contact VYQORA Admin to recharge."
+            : `Only ${outcome.newBalance} WhatsApp credits remain in your wallet. Contact VYQORA Admin to recharge soon.`,
           type: NotificationType.WARNING,
           href: "/whatsapp",
         },
@@ -613,12 +617,19 @@ export async function adminGetWhatsAppOverview(query: { search?: string }) {
         Number(ledger?._sum.metaActualCostInr ?? ledger?._sum.metaEstimatedCostInr ?? 0)
       : 0;
 
+    const centralizedConfigured = Boolean(
+      env.WHATSAPP_ACCESS_TOKEN.trim() &&
+        env.WHATSAPP_PHONE_NUMBER_ID.trim() &&
+        env.WHATSAPP_BUSINESS_ACCOUNT_ID.trim()
+    );
+
     return {
       organizationId: org.id,
       organizationName: org.name,
       organizationStatus: org.status,
       ownerEmail: org.email,
       connection: conn,
+      serviceMode: conn ? "DEDICATED" : centralizedConfigured ? "CENTRALIZED" : "UNCONFIGURED",
       walletBalance: wallet?.balanceCredits ?? 0,
       totalCredited: wallet?.totalCredited ?? 0,
       totalDebited: wallet?.totalDebited ?? 0,
@@ -634,10 +645,31 @@ export async function adminGetWhatsAppOverview(query: { search?: string }) {
     };
   });
 
+  const centralizedConfigured = Boolean(
+    env.WHATSAPP_ACCESS_TOKEN.trim() &&
+      env.WHATSAPP_PHONE_NUMBER_ID.trim() &&
+      env.WHATSAPP_BUSINESS_ACCOUNT_ID.trim()
+  );
+
   return {
+    centralizedConnection: {
+      configured: centralizedConfigured,
+      senderLabel: "VYQORA Official WhatsApp",
+      wabaIdMasked: env.WHATSAPP_BUSINESS_ACCOUNT_ID.trim()
+        ? maskSecret(env.WHATSAPP_BUSINESS_ACCOUNT_ID.trim())
+        : null,
+      phoneNumberIdMasked: env.WHATSAPP_PHONE_NUMBER_ID.trim()
+        ? maskSecret(env.WHATSAPP_PHONE_NUMBER_ID.trim())
+        : null,
+      apiVersion: env.META_GRAPH_API_VERSION,
+      webhookPath: "/api/whatsapp/webhook",
+    },
     summary: {
-      totalConnectedGyms: connections.filter((c) => c.status !== "DISCONNECTED").length,
-      activeWhatsappNumbers: connections.filter((c) => c.status === "CONNECTED").length,
+      totalConnectedGyms: centralizedConfigured
+        ? orgs.length
+        : connections.filter((c) => c.status !== "DISCONNECTED").length,
+      activeWhatsappNumbers:
+        connections.filter((c) => c.status === "CONNECTED").length + (centralizedConfigured ? 1 : 0),
       totalMessagesSent,
       successfulMessages,
       failedMessages,
@@ -654,6 +686,7 @@ export async function adminAdjustWhatsAppCredits(
   organizationId: string,
   input: {
     action: "ADD" | "DEDUCT";
+    creditKind?: "ALLOCATE" | "BONUS" | "DEDUCT";
     amountCredits: number;
     reason: string;
     idempotencyKey?: string;
@@ -727,19 +760,28 @@ export async function adminAdjustWhatsAppCredits(
         });
       }
 
+      const txnType =
+        input.action === "DEDUCT"
+          ? WhatsAppWalletTransactionType.ADMIN_DEDUCT
+          : input.creditKind === "BONUS"
+            ? WhatsAppWalletTransactionType.ADJUSTMENT
+            : WhatsAppWalletTransactionType.TOPUP;
+      const effectiveReason =
+        input.creditKind === "BONUS" && !input.reason.toLowerCase().includes("bonus")
+          ? `Bonus Credits: ${input.reason.trim()}`
+          : input.reason.trim();
+
       const txn = await tx.whatsAppWalletTransaction.create({
         data: {
           walletId: wallet.id,
           organizationId,
           actorAdminId: admin.userId,
-          type:
-            input.action === "ADD"
-              ? WhatsAppWalletTransactionType.TOPUP
-              : WhatsAppWalletTransactionType.ADMIN_DEDUCT,
+          type: txnType,
           amountCredits: input.amountCredits,
           previousBalance,
           newBalance,
-          reason: input.reason.trim(),
+          reason: effectiveReason,
+          metadataJson: { creditKind: input.creditKind ?? (input.action === "ADD" ? "ALLOCATE" : "DEDUCT") },
           idempotencyKey: idem,
         },
       });
@@ -949,4 +991,128 @@ export async function adminListWhatsAppTransactions(query: {
       totalPages: Math.max(1, Math.ceil(total / query.limit)),
     },
   };
+}
+
+export async function adminTestCentralizedWhatsApp(admin: PlatformAdminContext, ipAddress?: string) {
+  const accessToken = env.WHATSAPP_ACCESS_TOKEN.trim();
+  const phoneNumberId = env.WHATSAPP_PHONE_NUMBER_ID.trim();
+  const wabaId = env.WHATSAPP_BUSINESS_ACCOUNT_ID.trim();
+  if (!accessToken || !phoneNumberId || !wabaId) {
+    throw new AppError(
+      "Centralized Meta credentials (WHATSAPP_ACCESS_TOKEN, WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_BUSINESS_ACCOUNT_ID) are not configured on the backend",
+      503
+    );
+  }
+
+  const provider = getWhatsAppProviderAdapter();
+  const result = await provider.testConnection({ phoneNumberId, accessToken });
+
+  await prisma.platformAuditLog
+    .create({
+      data: {
+        actorUserId: admin.userId,
+        action: "CENTRALIZED_WHATSAPP_TESTED",
+        targetType: "WhatsAppPlatformConnection",
+        targetId: phoneNumberId,
+        metadata: { ok: result.ok, verifiedName: result.verifiedName, qualityRating: result.qualityRating },
+        ipAddress: ipAddress?.slice(0, 64),
+      },
+    })
+    .catch(() => undefined);
+
+  return {
+    ok: result.ok,
+    displayPhoneNumber: result.displayPhoneNumber,
+    verifiedName: result.verifiedName,
+    qualityRating: result.qualityRating ?? null,
+    apiVersion: env.META_GRAPH_API_VERSION,
+  };
+}
+
+export async function adminSyncCentralizedTemplatesAllGyms(admin: PlatformAdminContext, ipAddress?: string) {
+  const accessToken = env.WHATSAPP_ACCESS_TOKEN.trim();
+  const wabaId = env.WHATSAPP_BUSINESS_ACCOUNT_ID.trim();
+  if (!accessToken || !wabaId) {
+    throw new AppError("Centralized Meta credentials are not configured on the backend", 503);
+  }
+
+  const provider = getWhatsAppProviderAdapter();
+  const remoteTemplates = await provider.fetchTemplates({ wabaId, accessToken });
+  const orgs = await prisma.organization.findMany({
+    where: { deletedAt: null },
+    select: { id: true },
+  });
+  const orgIds = orgs.map((o) => o.id);
+
+  if (orgIds.length > 0) {
+    // Bulk seed default DRAFT templates for all gyms in one roundtrip
+    await prisma.whatsAppTemplate.createMany({
+      data: orgIds.flatMap((organizationId) =>
+        DEFAULT_GYM_WHATSAPP_TEMPLATES.map((tpl) => ({
+          organizationId,
+          name: tpl.name,
+          displayName: tpl.displayName,
+          templateKey: tpl.templateKey,
+          category: tpl.category,
+          language: "en",
+          bodyText: tpl.bodyText,
+          footerText: tpl.footerText,
+          variables: [...tpl.variables],
+          sampleValuesJson: tpl.sampleValuesJson,
+          approvalStatus: "DRAFT" as const,
+          isDefault: true,
+        }))
+      ),
+      skipDuplicates: true,
+    });
+
+    const syncedAt = new Date();
+    for (const r of remoteTemplates) {
+      await prisma.whatsAppTemplate.createMany({
+        data: orgIds.map((organizationId) => ({
+          organizationId,
+          name: r.name,
+          displayName: r.name.replace(/_/g, " "),
+          category: r.category,
+          language: r.language,
+          bodyText: "Synced from VYQORA Centralized Meta WABA",
+          metaTemplateId: r.metaTemplateId,
+          approvalStatus: r.status,
+          rejectionReason: r.rejectedReason ?? null,
+          lastSyncedAt: syncedAt,
+        })),
+        skipDuplicates: true,
+      });
+
+      await prisma.whatsAppTemplate.updateMany({
+        where: {
+          organizationId: { in: orgIds },
+          name: r.name,
+          language: r.language,
+        },
+        data: {
+          metaTemplateId: r.metaTemplateId,
+          category: r.category,
+          approvalStatus: r.status,
+          rejectionReason: r.rejectedReason ?? null,
+          lastSyncedAt: syncedAt,
+        },
+      });
+    }
+  }
+
+  await prisma.platformAuditLog
+    .create({
+      data: {
+        actorUserId: admin.userId,
+        action: "CENTRALIZED_TEMPLATES_SYNCED",
+        targetType: "WhatsAppTemplate",
+        targetId: wabaId,
+        metadata: { syncedOrganizations: orgs.length, remoteTemplateCount: remoteTemplates.length },
+        ipAddress: ipAddress?.slice(0, 64),
+      },
+    })
+    .catch(() => undefined);
+
+  return { syncedOrganizations: orgs.length, remoteTemplateCount: remoteTemplates.length };
 }

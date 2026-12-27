@@ -6,7 +6,7 @@ import { env } from "../../config/env";
 import { authenticate, requireAnyPermission, requireOrganization, requirePermission } from "../../middleware/auth";
 import { validateRequest } from "../../middleware/validateRequest";
 import { emailService, resolveEmailProvider } from "../../services/email.service";
-import { executeCronSweeps } from "../../services/cron-sweeps.service";
+import { executeCronSweeps, startAsyncCronSweeps } from "../../services/cron-sweeps.service";
 import { runMembershipRenewalEmailSweep } from "../../services/renewal-email.service";
 import { getMonitoringSummary, recordMonitoringError } from "../../services/monitoring.service";
 import { sendSuccess } from "../../utils/apiResponse";
@@ -245,8 +245,14 @@ router.post(
           message: "CRON_SECRET is not configured on this server",
         });
       }
-      const providedHeader = req.headers["x-cron-secret"];
-      const providedSecret = typeof providedHeader === "string" ? providedHeader.trim() : "";
+      const cronHeader = req.headers["x-cron-secret"];
+      const authHeader = req.headers.authorization;
+      const bearerSecret =
+        typeof authHeader === "string" && authHeader.startsWith("Bearer ")
+          ? authHeader.slice(7).trim()
+          : "";
+      const providedSecret =
+        typeof cronHeader === "string" && cronHeader.trim() ? cronHeader.trim() : bearerSecret;
       const expectedBuf = Buffer.from(configuredSecret);
       const providedBuf = Buffer.from(providedSecret);
       if (
@@ -259,13 +265,23 @@ router.post(
         });
       }
 
-      const result = await executeCronSweeps();
+      const isAsync =
+        req.query.async === "true" ||
+        req.headers["x-cron-mode"] === "async";
+
+      const result = isAsync
+        ? await startAsyncCronSweeps()
+        : await executeCronSweeps();
       if (result.skipped) {
         return res.status(409).json({
           success: false,
           message: result.reason ?? "Cron sweep already running",
           data: result,
         });
+      }
+
+      if (isAsync) {
+        return sendSuccess(res, "Scheduled sweeps started asynchronously", result, 202);
       }
 
       return sendSuccess(res, "Scheduled sweeps completed", result);

@@ -12,6 +12,7 @@ import { sendSuccess } from "../../utils/apiResponse";
 import { requireFeature } from "../saas/entitlements.service";
 import { whatsappSendRateLimiter } from "../../middleware/rateLimiter";
 import * as waService from "./whatsapp.service";
+import * as automationsService from "../automations/automations.service";
 import {
   confirmPhoneVerificationSchema,
   connectWhatsAppSchema,
@@ -26,6 +27,7 @@ import {
   requestPhoneVerificationSchema,
   sendTestWhatsAppMessageSchema,
   sendWhatsAppMessageSchema,
+  toggleCentralizedScheduleSchema,
   updateWhatsAppTemplateSchema,
   upsertWhatsAppConsentSchema,
 } from "./whatsapp.validation";
@@ -34,6 +36,79 @@ const router = Router();
 const idParamSchema = z.object({ id: z.string().uuid() });
 
 router.use(authenticate, requireOrganization, requireFeature("whatsappAutomation"));
+
+router.get(
+  "/centralized/overview",
+  requirePermission("whatsapp.view"),
+  async (req, res, next) => {
+    try {
+      const [connection, wallet, schedules, stats, recentMessages] = await Promise.all([
+        waService.getWhatsAppConnection(req.auth!),
+        waService.getWhatsAppWallet(req.auth!),
+        automationsService.getCentralizedScheduleStates(req.auth!),
+        waService.getWhatsAppMessageStats(req.auth!),
+        waService.listWhatsAppMessages(req.auth!, { page: 1, limit: 25 }),
+      ]);
+
+      const exhausted = wallet.wallet.balanceCredits <= 0 || wallet.wallet.autoPaused;
+      return sendSuccess(res, "Centralized WhatsApp automation overview retrieved", {
+        service: {
+          mode: connection.mode,
+          managedBy: connection.managedBy,
+          connected: connection.connected,
+          senderDisplayName: connection.senderDisplayName,
+          status: wallet.wallet.adminSuspended
+            ? "SUSPENDED"
+            : exhausted
+              ? "EXHAUSTED"
+              : connection.connected
+                ? "ACTIVE"
+                : "UNCONFIGURED",
+          exhaustedMessage: exhausted
+            ? "Your WhatsApp credits have been exhausted. Contact VYQORA Admin to recharge."
+            : null,
+        },
+        wallet: {
+          availableCredits: wallet.wallet.balanceCredits,
+          totalAllocatedCredits: wallet.wallet.totalCredited,
+          usedCredits: wallet.wallet.totalDebited,
+          utilityCostCredits: wallet.wallet.utilityCostCredits,
+          marketingCostCredits: wallet.wallet.marketingCostCredits,
+          authCostCredits: wallet.wallet.authCostCredits,
+          autoPaused: wallet.wallet.autoPaused,
+          adminSuspended: wallet.wallet.adminSuspended,
+          pauseReason: wallet.wallet.pauseReason,
+          lowBalanceThreshold: wallet.wallet.lowBalanceThreshold,
+          isLowBalance: wallet.wallet.isLowBalance,
+          recentTransactions: wallet.recentTransactions,
+        },
+        schedules,
+        stats,
+        recentMessages: recentMessages.items,
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.post(
+  "/centralized/schedules/toggle",
+  requirePermission("automations.activate"),
+  validateRequest({ body: toggleCentralizedScheduleSchema }),
+  async (req, res, next) => {
+    try {
+      const result = await automationsService.toggleCentralizedSchedule(
+        req.auth!,
+        req.body,
+        req.ip
+      );
+      return sendSuccess(res, "WhatsApp automation schedule updated", result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
 
 router.post(
   "/embedded-signup",

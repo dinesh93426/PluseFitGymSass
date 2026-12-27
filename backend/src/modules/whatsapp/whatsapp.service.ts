@@ -414,36 +414,57 @@ export async function listWhatsAppWalletTransactions(
   return listGymWhatsAppWalletTransactions(caller.organizationId, query);
 }
 
+function hasCentralizedMetaConfig(): boolean {
+  return Boolean(
+    env.WHATSAPP_ACCESS_TOKEN.trim() &&
+      env.WHATSAPP_PHONE_NUMBER_ID.trim() &&
+      env.WHATSAPP_BUSINESS_ACCOUNT_ID.trim()
+  );
+}
+
 export async function getWhatsAppConnection(caller: AuthenticatedContext) {
   const conn = await prisma.whatsAppConnection.findUnique({
     where: { organizationId: caller.organizationId },
   });
+  const embeddedSignupConfigured = Boolean(
+    env.META_EMBEDDED_SIGNUP_CONFIG_ID &&
+      env.WHATSAPP_PROVIDER === "meta_cloud" &&
+      env.META_APP_ID &&
+      env.META_APP_SECRET &&
+      env.META_WEBHOOK_VERIFY_TOKEN
+  );
+
   if (!conn) {
+    if (hasCentralizedMetaConfig()) {
+      return {
+        connected: true,
+        mode: "CENTRALIZED" as const,
+        managedBy: "VYQORA" as const,
+        senderDisplayName: "VYQORA Official WhatsApp",
+        status: "CONNECTED" as WhatsAppConnectionStatus,
+        connection: null,
+        embeddedSignupConfigured,
+      };
+    }
     return {
       connected: false,
+      mode: "CENTRALIZED" as const,
+      managedBy: "VYQORA" as const,
+      senderDisplayName: "VYQORA Official WhatsApp",
       status: "DISCONNECTED" as WhatsAppConnectionStatus,
       connection: null,
-      embeddedSignupConfigured: Boolean(
-        env.META_EMBEDDED_SIGNUP_CONFIG_ID &&
-            env.WHATSAPP_PROVIDER === "meta_cloud" &&
-          env.META_APP_ID &&
-          env.META_APP_SECRET &&
-          env.META_WEBHOOK_VERIFY_TOKEN
-      ),
+      embeddedSignupConfigured,
     };
   }
   const isExpired = Boolean(conn.tokenExpiresAt && conn.tokenExpiresAt < new Date());
   return {
     connected: conn.status === "CONNECTED" && !isExpired,
+    mode: "DEDICATED" as const,
+    managedBy: "GYM" as const,
+    senderDisplayName: conn.verifiedBusinessName,
     status: isExpired ? "TOKEN_EXPIRED" : conn.status,
     connection: serializeConnection(conn),
-    embeddedSignupConfigured: Boolean(
-      env.META_EMBEDDED_SIGNUP_CONFIG_ID &&
-        env.WHATSAPP_PROVIDER === "meta_cloud" &&
-        env.META_APP_ID &&
-        env.META_APP_SECRET &&
-        env.META_WEBHOOK_VERIFY_TOKEN
-    ),
+    embeddedSignupConfigured,
   };
 }
 
@@ -477,36 +498,86 @@ export async function disconnectWhatsAppAccount(caller: AuthenticatedContext, ip
   return serializeConnection(updated);
 }
 
-async function getActiveConnectionWithDecryptedToken(organizationId: string) {
+async function resolveWhatsAppSender(organizationId: string) {
   const conn = await prisma.whatsAppConnection.findUnique({
     where: { organizationId },
   });
-  if (!conn || conn.status === "DISCONNECTED" || !conn.encryptedAccessToken) {
-    throw new AppError("No active WhatsApp Business connection for your organization", 400);
-  }
-  if (conn.tokenExpiresAt && conn.tokenExpiresAt < new Date()) {
-    await prisma.whatsAppConnection.update({
-      where: { id: conn.id },
-      data: { status: "TOKEN_EXPIRED", lastError: "Meta access token has expired" },
-    });
-    throw new AppError("WhatsApp Business access token has expired. Please reconnect.", 401);
-  }
-  if (conn.status !== "CONNECTED") {
-    throw new AppError(`WhatsApp Business connection is not active (status: ${conn.status})`, 400);
+  if (conn) {
+    if (conn.status === "DISCONNECTED" || !conn.encryptedAccessToken) {
+      throw new AppError("No active WhatsApp Business connection for your organization", 400);
+    }
+    if (conn.tokenExpiresAt && conn.tokenExpiresAt < new Date()) {
+      await prisma.whatsAppConnection.update({
+        where: { id: conn.id },
+        data: { status: "TOKEN_EXPIRED", lastError: "Meta access token has expired" },
+      });
+      throw new AppError("WhatsApp Business access token has expired. Please reconnect.", 401);
+    }
+    if (conn.status !== "CONNECTED") {
+      throw new AppError(`WhatsApp Business connection is not active (status: ${conn.status})`, 400);
+    }
+    const accessToken = decryptSecret(conn.encryptedAccessToken);
+    return {
+      conn,
+      accessToken,
+      wabaId: conn.wabaId,
+      phoneNumberId: conn.phoneNumberId,
+      displayPhoneNumber: conn.displayPhoneNumber,
+      isCentralized: false as const,
+    };
   }
 
-  const accessToken = decryptSecret(conn.encryptedAccessToken);
-  return { conn, accessToken };
+  const accessToken = env.WHATSAPP_ACCESS_TOKEN.trim();
+  const phoneNumberId = env.WHATSAPP_PHONE_NUMBER_ID.trim();
+  const wabaId = env.WHATSAPP_BUSINESS_ACCOUNT_ID.trim();
+  if (!accessToken || !phoneNumberId || !wabaId) {
+    throw new AppError(
+      "VYQORA centralized WhatsApp service is not configured yet. Contact VYQORA Super Admin.",
+      503
+    );
+  }
+
+  return {
+    conn: null,
+    accessToken,
+    wabaId,
+    phoneNumberId,
+    displayPhoneNumber: "VYQORA Official WhatsApp",
+    isCentralized: true as const,
+  };
+}
+
+async function getActiveConnectionWithDecryptedToken(organizationId: string) {
+  const sender = await resolveWhatsAppSender(organizationId);
+  if (!sender.conn) {
+    throw new AppError("No dedicated WhatsApp Business connection for your organization", 400);
+  }
+  return { conn: sender.conn, accessToken: sender.accessToken };
 }
 
 export async function testWhatsAppConnection(caller: AuthenticatedContext, ipAddress?: string) {
-  const { conn, accessToken } = await getActiveConnectionWithDecryptedToken(caller.organizationId);
+  const sender = await resolveWhatsAppSender(caller.organizationId);
   const provider = getWhatsAppProviderAdapter();
 
+  if (sender.isCentralized || !sender.conn) {
+    const result = await provider.testConnection({
+      phoneNumberId: sender.phoneNumberId,
+      accessToken: sender.accessToken,
+    });
+    return {
+      ok: result.ok,
+      mode: "CENTRALIZED" as const,
+      senderDisplayName: "VYQORA Official WhatsApp",
+      qualityRating: result.qualityRating ?? null,
+      connection: null,
+    };
+  }
+
+  const conn = sender.conn;
   try {
     const result = await provider.testConnection({
       phoneNumberId: conn.phoneNumberId,
-      accessToken,
+      accessToken: sender.accessToken,
     });
     const updated = await prisma.whatsAppConnection.update({
       where: { id: conn.id },
@@ -534,6 +605,7 @@ export async function testWhatsAppConnection(caller: AuthenticatedContext, ipAdd
 
     return {
       ok: result.ok,
+      mode: "DEDICATED" as const,
       qualityRating: result.qualityRating ?? null,
       connection: serializeConnection(updated),
     };
@@ -556,66 +628,16 @@ export async function sendTestWhatsAppMessage(
   input: SendTestWhatsAppMessageInput,
   ipAddress?: string
 ) {
-  let conn;
-  let accessToken: string;
-  try {
-    const active = await getActiveConnectionWithDecryptedToken(caller.organizationId);
-    conn = active.conn;
-    accessToken = active.accessToken;
-  } catch (err) {
-    // Allow env-based Meta Cloud bootstrap ONLY if no other organization owns WHATSAPP_PHONE_NUMBER_ID
-    const envToken = env.WHATSAPP_ACCESS_TOKEN.trim();
-    const envPhoneId = env.WHATSAPP_PHONE_NUMBER_ID.trim();
-    const envWabaId = env.WHATSAPP_BUSINESS_ACCOUNT_ID.trim();
-    if (!envToken || !envPhoneId || !envWabaId) {
-      throw err;
-    }
-    const takenByOther = await prisma.whatsAppConnection.findFirst({
-      where: {
-        OR: [{ phoneNumberId: envPhoneId }, { wabaId: envWabaId }],
-        organizationId: { not: caller.organizationId },
-      },
-      select: { id: true },
-    });
-    if (takenByOther) {
-      throw err;
-    }
-    const existingSelf = await prisma.whatsAppConnection.findUnique({
-      where: { organizationId: caller.organizationId },
-    });
-    if (existingSelf && existingSelf.status === "DISCONNECTED") {
-      throw err;
-    }
-    conn = await prisma.whatsAppConnection.upsert({
-      where: { organizationId: caller.organizationId },
-      create: {
-        organizationId: caller.organizationId,
-        wabaId: envWabaId,
-        phoneNumberId: envPhoneId,
-        displayPhoneNumber: normalizePhone(envPhoneId),
-        verifiedBusinessName: "Meta Cloud Business",
-        status: WhatsAppConnectionStatus.CONNECTED,
-        encryptedAccessToken: encryptSecret(envToken),
-        tokenHint: maskSecret(envToken),
-        phoneVerified: true,
-        verifiedAt: new Date(),
-        lastConnectedAt: new Date(),
-        connectedByUserId: caller.userId,
-      },
-      update: {},
-    });
-    accessToken = envToken;
-  }
-
+  const sender = await resolveWhatsAppSender(caller.organizationId);
   const recipientPhone = normalizePhone(input.recipientPhone);
   const msg = await prisma.whatsAppMessage.create({
     data: {
       organizationId: caller.organizationId,
-      connectionId: conn.id,
+      connectionId: sender.conn?.id ?? null,
       direction: WhatsAppMessageDirection.OUTBOUND,
       messageType: input.messageType,
       recipientPhone,
-      senderPhone: conn.displayPhoneNumber,
+      senderPhone: sender.displayPhoneNumber,
       templateName: input.messageType === "TEMPLATE" ? input.templateName : null,
       templateParamsJson: input.templateParameters,
       textBody: input.textBody ?? `Test template: ${input.templateName}`,
@@ -628,8 +650,8 @@ export async function sendTestWhatsAppMessage(
   const provider = getWhatsAppProviderAdapter();
   try {
     const result = await provider.sendMessage({
-      phoneNumberId: conn.phoneNumberId,
-      accessToken,
+      phoneNumberId: sender.phoneNumberId,
+      accessToken: sender.accessToken,
       toPhone: recipientPhone,
       messageType: input.messageType,
       templateName: input.templateName,
@@ -657,6 +679,7 @@ export async function sendTestWhatsAppMessage(
       metadata: {
         metaMessageId: result.metaMessageId,
         templateName: input.templateName,
+        mode: sender.isCentralized ? "CENTRALIZED" : "DEDICATED",
       },
       ipAddress,
     });
@@ -666,8 +689,7 @@ export async function sendTestWhatsAppMessage(
       messageId: msg.id,
       metaMessageId: result.metaMessageId,
       status: result.status,
-      phoneNumberId: conn.phoneNumberId,
-      displayPhoneNumber: conn.displayPhoneNumber,
+      senderDisplayName: sender.displayPhoneNumber,
       recipientPhone,
     };
   } catch (sendErr) {
@@ -971,12 +993,14 @@ export async function syncWhatsAppTemplatesFromProvider(
   caller: AuthenticatedContext,
   ipAddress?: string
 ) {
-  const { conn, accessToken } = await getActiveConnectionWithDecryptedToken(caller.organizationId);
+  const sender = await resolveWhatsAppSender(caller.organizationId);
   const provider = getWhatsAppProviderAdapter();
   const remoteTemplates = await provider.fetchTemplates({
-    wabaId: conn.wabaId,
-    accessToken,
+    wabaId: sender.wabaId,
+    accessToken: sender.accessToken,
   });
+
+  await seedDefaultWhatsAppTemplatesForOrg(caller.organizationId);
 
   const synced: string[] = [];
   for (const r of remoteTemplates) {
@@ -993,7 +1017,7 @@ export async function syncWhatsAppTemplatesFromProvider(
       await prisma.whatsAppTemplate.update({
         where: { id: existing.id },
         data: {
-          connectionId: conn.id,
+          connectionId: sender.conn?.id ?? null,
           metaTemplateId: r.metaTemplateId,
           category: r.category,
           approvalStatus: r.status,
@@ -1006,7 +1030,7 @@ export async function syncWhatsAppTemplatesFromProvider(
       const created = await prisma.whatsAppTemplate.create({
         data: {
           organizationId: caller.organizationId,
-          connectionId: conn.id,
+          connectionId: sender.conn?.id ?? null,
           name: r.name,
           displayName: r.name.replace(/_/g, " "),
           category: r.category,
@@ -1022,18 +1046,20 @@ export async function syncWhatsAppTemplatesFromProvider(
     }
   }
 
-  await prisma.whatsAppConnection.update({
-    where: { id: conn.id },
-    data: { lastSyncedAt: new Date() },
-  });
+  if (sender.conn) {
+    await prisma.whatsAppConnection.update({
+      where: { id: sender.conn.id },
+      data: { lastSyncedAt: new Date() },
+    });
+  }
 
   await recordAuditLog({
     organizationId: caller.organizationId,
     actorUserId: caller.userId,
     action: "WHATSAPP_TEMPLATES_SYNCED",
-    targetType: "WhatsAppConnection",
-    targetId: conn.id,
-    metadata: { syncedCount: synced.length },
+    targetType: sender.conn ? "WhatsAppConnection" : "Organization",
+    targetId: sender.conn?.id ?? caller.organizationId,
+    metadata: { syncedCount: synced.length, mode: sender.isCentralized ? "CENTRALIZED" : "DEDICATED" },
     ipAddress,
   });
 
@@ -1400,8 +1426,8 @@ export async function queueWhatsAppMessage(
     }
   }
 
-  // Active WhatsApp Business connection & sufficient wallet balance required
-  const { conn } = await getActiveConnectionWithDecryptedToken(caller.organizationId);
+  // Active WhatsApp Business service (centralized VYQORA or dedicated) & sufficient wallet balance required
+  const sender = await resolveWhatsAppSender(caller.organizationId);
   await assertWhatsAppMessagingAllowed(caller.organizationId);
 
   let recipientPhone = input.recipientPhone ? normalizePhone(input.recipientPhone) : "";
@@ -1465,7 +1491,7 @@ export async function queueWhatsAppMessage(
         id: messageId,
         organizationId: caller.organizationId,
         branchId: resolvedBranchId,
-        connectionId: conn.id,
+        connectionId: sender.conn?.id ?? null,
         campaignId: internalContext?.campaignId ?? null,
         templateId: template?.id ?? null,
         automationExecutionId: internalContext?.automationExecutionId ?? null,
@@ -1474,7 +1500,7 @@ export async function queueWhatsAppMessage(
         direction: WhatsAppMessageDirection.OUTBOUND,
         messageType: input.messageType,
         recipientPhone,
-        senderPhone: conn.displayPhoneNumber,
+        senderPhone: sender.displayPhoneNumber,
         textBody: input.textBody ?? template?.bodyText ?? null,
         templateName: template?.name ?? null,
         templateParamsJson: input.templateParameters,
@@ -1573,7 +1599,7 @@ export async function processWhatsAppDeliveryJob(
       approvalStatus: msg.template?.approvalStatus,
     });
 
-    const { conn, accessToken } = await getActiveConnectionWithDecryptedToken(msg.organizationId);
+    const sender = await resolveWhatsAppSender(msg.organizationId);
     const provider = getWhatsAppProviderAdapter();
 
     await prisma.whatsAppMessage.update({
@@ -1585,8 +1611,8 @@ export async function processWhatsAppDeliveryJob(
       organizationId: msg.organizationId,
       whatsappMessageId: msg.id,
       category: msg.template?.category ?? "UTILITY",
-      wabaId: conn.wabaId,
-      phoneNumberId: conn.phoneNumberId,
+      wabaId: sender.wabaId,
+      phoneNumberId: sender.phoneNumberId,
     });
 
     const paramsArray = Array.isArray(msg.templateParamsJson)
@@ -1594,8 +1620,8 @@ export async function processWhatsAppDeliveryJob(
       : [];
 
     const result = await provider.sendMessage({
-      phoneNumberId: conn.phoneNumberId,
-      accessToken,
+      phoneNumberId: sender.phoneNumberId,
+      accessToken: sender.accessToken,
       toPhone: msg.recipientPhone,
       messageType:
         msg.messageType === "AUDIO" || msg.messageType === "VIDEO"
@@ -1938,30 +1964,64 @@ export async function processMetaWhatsAppWebhook(params: {
                   ? "FAILED"
                   : null;
 
-        if (targetStatus && conn) {
-          await prisma.whatsAppMessage.updateMany({
-            where: {
+        if (targetStatus) {
+          const pricing =
+            (st.pricing as { billable?: boolean; pricing_model?: string; category?: string } | undefined) ??
+            null;
+
+          if (conn) {
+            await prisma.whatsAppMessage.updateMany({
+              where: {
+                organizationId: conn.organizationId,
+                metaMessageId: metaMsgId,
+              },
+              data: {
+                status: targetStatus,
+                ...(targetStatus === "SENT" ? { sentAt: now } : {}),
+                ...(targetStatus === "DELIVERED" ? { deliveredAt: now } : {}),
+                ...(targetStatus === "READ" ? { deliveredAt: now, readAt: now } : {}),
+                ...(targetStatus === "FAILED"
+                  ? { failedAt: now, errorCode: errCode, errorMessage: errMsg }
+                  : {}),
+              },
+            });
+            await reconcileMetaUsageFromWebhook({
               organizationId: conn.organizationId,
               metaMessageId: metaMsgId,
-            },
-            data: {
               status: targetStatus,
-              ...(targetStatus === "SENT" ? { sentAt: now } : {}),
-              ...(targetStatus === "DELIVERED" ? { deliveredAt: now } : {}),
-              ...(targetStatus === "READ" ? { deliveredAt: now, readAt: now } : {}),
-              ...(targetStatus === "FAILED"
-                ? { failedAt: now, errorCode: errCode, errorMessage: errMsg }
-                : {}),
-            },
-          });
-          const pricing = (st.pricing as { billable?: boolean; pricing_model?: string; category?: string } | undefined) ?? null;
-          await reconcileMetaUsageFromWebhook({
-            organizationId: conn.organizationId,
-            metaMessageId: metaMsgId,
-            status: targetStatus,
-            pricing,
-          }).catch(() => undefined);
-          processedStatuses += 1;
+              pricing,
+            }).catch(() => undefined);
+            processedStatuses += 1;
+          } else {
+            // Centralized VYQORA sender mode: route webhook status by metaMessageId to owning gym
+            const matchedMsgs = await prisma.whatsAppMessage.findMany({
+              where: { metaMessageId: metaMsgId },
+              select: { id: true, organizationId: true },
+            });
+            for (const matched of matchedMsgs) {
+              firstOrgId ??= matched.organizationId;
+              tenantConnections.set(matched.organizationId, { phoneNumberId, wabaId });
+              await prisma.whatsAppMessage.update({
+                where: { id: matched.id },
+                data: {
+                  status: targetStatus,
+                  ...(targetStatus === "SENT" ? { sentAt: now } : {}),
+                  ...(targetStatus === "DELIVERED" ? { deliveredAt: now } : {}),
+                  ...(targetStatus === "READ" ? { deliveredAt: now, readAt: now } : {}),
+                  ...(targetStatus === "FAILED"
+                    ? { failedAt: now, errorCode: errCode, errorMessage: errMsg }
+                    : {}),
+                },
+              });
+              await reconcileMetaUsageFromWebhook({
+                organizationId: matched.organizationId,
+                metaMessageId: metaMsgId,
+                status: targetStatus,
+                pricing,
+              }).catch(() => undefined);
+              processedStatuses += 1;
+            }
+          }
         }
       }
 
@@ -1977,66 +2037,95 @@ export async function processMetaWhatsAppWebhook(params: {
         const textObj = (inMsg.text as Record<string, unknown> | undefined) ?? {};
         const bodyText = typeof textObj.body === "string" ? textObj.body.trim() : "";
 
-        if (conn && fromPhone) {
+        if (fromPhone) {
           const isStop = /^(stop|unsubscribe|opt\s*out|cancel)$/i.test(bodyText);
           const now = new Date();
+          let targetOrgIds: string[] = [];
 
-          await prisma.whatsAppConsent.upsert({
-            where: {
-              organizationId_phone: {
-                organizationId: conn.organizationId,
-                phone: fromPhone,
-              },
-            },
-            create: {
-              organizationId: conn.organizationId,
-              phone: fromPhone,
-              transactionalStatus: isStop ? ConsentStatus.OPTED_OUT : ConsentStatus.OPTED_IN,
-              promotionalStatus: isStop ? ConsentStatus.OPTED_OUT : ConsentStatus.UNKNOWN,
-              optedOut: isStop,
-              optOutReason: isStop ? "Inbound STOP keyword via WhatsApp" : null,
-              optOutAt: isStop ? now : null,
-              lastInboundAt: now,
-            },
-            update: {
-              lastInboundAt: now,
-              ...(isStop
-                ? {
-                    optedOut: true,
-                    transactionalStatus: ConsentStatus.OPTED_OUT,
-                    promotionalStatus: ConsentStatus.OPTED_OUT,
-                    optOutReason: "Inbound STOP keyword via WhatsApp",
-                    optOutAt: now,
-                  }
-                : {}),
-            },
-          });
-
-          if (metaMsgId) {
-            await prisma.whatsAppMessage.upsert({
-              where: {
-                organizationId_metaMessageId: {
-                  organizationId: conn.organizationId,
-                  metaMessageId: metaMsgId,
-                },
-              },
-              update: {},
-              create: {
-                organizationId: conn.organizationId,
-                connectionId: conn.id,
-                direction: WhatsAppMessageDirection.INBOUND,
-                messageType: WhatsAppMessageType.TEXT,
-                recipientPhone: conn.displayPhoneNumber,
-                senderPhone: fromPhone,
-                textBody: bodyText || "[Media/Interactive]",
-                metaMessageId: metaMsgId,
-                status: WhatsAppMessageStatus.DELIVERED,
-                deliveredAt: now,
-              },
-            });
+          if (conn) {
+            targetOrgIds = [conn.organizationId];
+          } else {
+            const [consentRows, memberRows] = await Promise.all([
+              prisma.whatsAppConsent.findMany({
+                where: { phone: fromPhone },
+                select: { organizationId: true },
+                take: 25,
+              }),
+              prisma.member.findMany({
+                where: { phone: fromPhone, deletedAt: null },
+                select: { organizationId: true },
+                take: 25,
+              }),
+            ]);
+            targetOrgIds = Array.from(
+              new Set([
+                ...consentRows.map((r) => r.organizationId),
+                ...memberRows.map((r) => r.organizationId),
+              ])
+            );
           }
 
-          processedInbound += 1;
+          for (const targetOrgId of targetOrgIds) {
+            firstOrgId ??= targetOrgId;
+            tenantConnections.set(targetOrgId, { phoneNumberId, wabaId });
+
+            await prisma.whatsAppConsent.upsert({
+              where: {
+                organizationId_phone: {
+                  organizationId: targetOrgId,
+                  phone: fromPhone,
+                },
+              },
+              create: {
+                organizationId: targetOrgId,
+                phone: fromPhone,
+                transactionalStatus: isStop ? ConsentStatus.OPTED_OUT : ConsentStatus.OPTED_IN,
+                promotionalStatus: isStop ? ConsentStatus.OPTED_OUT : ConsentStatus.UNKNOWN,
+                optedOut: isStop,
+                optOutReason: isStop ? "Inbound STOP keyword via WhatsApp" : null,
+                optOutAt: isStop ? now : null,
+                lastInboundAt: now,
+              },
+              update: {
+                lastInboundAt: now,
+                ...(isStop
+                  ? {
+                      optedOut: true,
+                      transactionalStatus: ConsentStatus.OPTED_OUT,
+                      promotionalStatus: ConsentStatus.OPTED_OUT,
+                      optOutReason: "Inbound STOP keyword via WhatsApp",
+                      optOutAt: now,
+                    }
+                  : {}),
+              },
+            });
+
+            if (metaMsgId) {
+              await prisma.whatsAppMessage.upsert({
+                where: {
+                  organizationId_metaMessageId: {
+                    organizationId: targetOrgId,
+                    metaMessageId: metaMsgId,
+                  },
+                },
+                update: {},
+                create: {
+                  organizationId: targetOrgId,
+                  connectionId: conn?.id ?? null,
+                  direction: WhatsAppMessageDirection.INBOUND,
+                  messageType: WhatsAppMessageType.TEXT,
+                  recipientPhone: conn?.displayPhoneNumber ?? "VYQORA Official WhatsApp",
+                  senderPhone: fromPhone,
+                  textBody: bodyText || "[Media/Interactive]",
+                  metaMessageId: metaMsgId,
+                  status: WhatsAppMessageStatus.DELIVERED,
+                  deliveredAt: now,
+                },
+              });
+            }
+
+            processedInbound += 1;
+          }
         }
       }
     }

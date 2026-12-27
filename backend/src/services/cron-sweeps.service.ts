@@ -189,6 +189,8 @@ async function releaseSweepLease(lockId: string, error?: string) {
 
 export interface CronSweepExecutionResult {
   locked: boolean;
+  accepted?: boolean;
+  mode?: "sync" | "async";
   skipped?: boolean;
   reason?: string;
   renewalEmails?: Awaited<ReturnType<typeof runMembershipRenewalEmailSweep>>;
@@ -198,18 +200,10 @@ export interface CronSweepExecutionResult {
   dbFallbackJobs?: Awaited<ReturnType<typeof drainPendingDatabaseJobs>>;
 }
 
-export async function executeCronSweeps(options?: {
-  drainDbJobs?: boolean;
-}): Promise<CronSweepExecutionResult> {
-  const lockId = await acquireSweepLease();
-  if (!lockId) {
-    return {
-      locked: false,
-      skipped: true,
-      reason: "Another cron sweep is currently in progress",
-    };
-  }
-
+async function runLockedCronSweepBody(
+  lockId: string,
+  options?: { drainDbJobs?: boolean }
+): Promise<CronSweepExecutionResult> {
   try {
     const [renewalEmails, automations, saasLifecycle, creditMaintenance] = await Promise.all([
       runMembershipRenewalEmailSweep(),
@@ -224,6 +218,7 @@ export async function executeCronSweeps(options?: {
     await releaseSweepLease(lockId);
     return {
       locked: true,
+      mode: "sync",
       renewalEmails,
       automations,
       saasLifecycle,
@@ -235,4 +230,48 @@ export async function executeCronSweeps(options?: {
     await releaseSweepLease(lockId, message);
     throw err;
   }
+}
+
+export async function executeCronSweeps(options?: {
+  drainDbJobs?: boolean;
+}): Promise<CronSweepExecutionResult> {
+  const lockId = await acquireSweepLease();
+  if (!lockId) {
+    return {
+      locked: false,
+      skipped: true,
+      reason: "Another cron sweep is currently in progress",
+    };
+  }
+
+  return runLockedCronSweepBody(lockId, options);
+}
+
+/**
+ * Acquires the distributed sweep lease synchronously and runs the sweep in the background.
+ * Prevents 30s external scheduler timeouts (e.g. cron-job.org) during Render Free cold starts.
+ */
+export async function startAsyncCronSweeps(options?: {
+  drainDbJobs?: boolean;
+}): Promise<CronSweepExecutionResult> {
+  const lockId = await acquireSweepLease();
+  if (!lockId) {
+    return {
+      locked: false,
+      skipped: true,
+      reason: "Another cron sweep is currently in progress",
+    };
+  }
+
+  void runLockedCronSweepBody(lockId, options).catch((err) => {
+    logger.error("Background async cron sweep failed", {
+      error: err instanceof Error ? err.message : String(err),
+    });
+  });
+
+  return {
+    locked: true,
+    accepted: true,
+    mode: "async",
+  };
 }
