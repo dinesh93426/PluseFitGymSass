@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import {
   AlertTriangle,
   Calendar,
@@ -23,7 +24,12 @@ import {
   Utensils,
 } from "lucide-react";
 import { VyqoraLogoMark } from "@/components/vyqora-logo";
-import { ExerciseDetailModal, ExerciseModalItem } from "@/components/exercise-animation-modal";
+import type { ExerciseModalItem } from "@/components/exercise-animation-modal";
+
+const ExerciseDetailModal = dynamic(
+  () => import("@/components/exercise-animation-modal").then((m) => m.ExerciseDetailModal),
+  { ssr: false }
+);
 import {
   MemberDashboardData,
   memberApi,

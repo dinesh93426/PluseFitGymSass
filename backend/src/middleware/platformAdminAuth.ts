@@ -78,8 +78,25 @@ export async function authenticatePlatformAdmin(
         revokedAt: null,
         expiresAt: { gt: new Date() },
       },
-      include: {
-        user: { include: { platformAdminGrant: true } },
+      select: {
+        id: true,
+        user: {
+          select: {
+            id: true,
+            email: true,
+            fullName: true,
+            status: true,
+            deletedAt: true,
+            organizationId: true,
+            platformAdminGrant: {
+              select: {
+                role: true,
+                mustChangePassword: true,
+                revokedAt: true,
+              },
+            },
+          },
+        },
       },
     });
 

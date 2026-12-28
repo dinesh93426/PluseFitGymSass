@@ -25,9 +25,23 @@ export function requestLogger(req: Request, res: Response, next: NextFunction) {
   req.requestId = requestId;
   res.setHeader("X-Request-Id", requestId);
 
-  const start = Date.now();
+  const startHr = process.hrtime.bigint();
+  const origWriteHead = res.writeHead.bind(res);
+  let timingHeaderWritten = false;
+
+  res.writeHead = ((statusCode: number, ...args: unknown[]) => {
+    if (!timingHeaderWritten && !res.headersSent) {
+      timingHeaderWritten = true;
+      const elapsedMs = Number(process.hrtime.bigint() - startHr) / 1_000_000;
+      const rounded = elapsedMs.toFixed(1);
+      res.setHeader("X-Response-Time", `${rounded}ms`);
+      res.setHeader("Server-Timing", `api;dur=${rounded}`);
+    }
+    return (origWriteHead as (...a: unknown[]) => Response)(statusCode, ...args);
+  }) as typeof res.writeHead;
+
   res.on("finish", () => {
-    const durationMs = Date.now() - start;
+    const durationMs = Math.round(Number(process.hrtime.bigint() - startHr) / 1_000_000);
     const cleanPath = req.originalUrl.split("?")[0] ?? req.originalUrl;
 
     recordApiMetric({
@@ -52,6 +66,8 @@ export function requestLogger(req: Request, res: Response, next: NextFunction) {
       logger.error("HTTP request failed", meta);
     } else if (res.statusCode >= 400) {
       logger.warn("HTTP client error", meta);
+    } else if (durationMs >= 1000) {
+      logger.warn("Slow HTTP request detected", meta);
     } else {
       logger.info("HTTP request completed", meta);
     }

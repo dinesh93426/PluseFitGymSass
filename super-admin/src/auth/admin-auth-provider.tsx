@@ -8,7 +8,20 @@ import {
   useMemo,
   useState,
 } from "react";
-import { adminRequest, getAdminRefreshToken, setAdminAccessToken, setAdminRefreshToken } from "@/lib/api";
+import { adminRequest, getAdminAccessToken, getAdminRefreshToken, setAdminAccessToken, setAdminRefreshToken } from "@/lib/api";
+
+function isAdminJwtFresh(token: string | null, bufferMs = 30_000): boolean {
+  if (!token) return false;
+  try {
+    const parts = token.split(".");
+    if (parts.length !== 3) return false;
+    const payloadJson = atob(parts[1]!.replace(/-/g, "+").replace(/_/g, "/"));
+    const payload = JSON.parse(payloadJson) as { exp?: number };
+    return typeof payload.exp === "number" && payload.exp * 1000 > Date.now() + bufferMs;
+  } catch {
+    return false;
+  }
+}
 
 export type AdminRole =
   | "SUPER_ADMIN"
@@ -42,15 +55,18 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
 
   const loadSession = useCallback(async () => {
     try {
-      const storedRt = getAdminRefreshToken();
-      const tokenData = await adminRequest<{ accessToken: string; refreshToken?: string }>("/admin/auth/refresh", {
-        method: "POST",
-        public: true,
-        retry: false,
-        body: storedRt ? { refreshToken: storedRt } : {},
-      });
-      setAdminAccessToken(tokenData.accessToken);
-      if (tokenData.refreshToken) setAdminRefreshToken(tokenData.refreshToken);
+      const existingAt = getAdminAccessToken();
+      if (!isAdminJwtFresh(existingAt)) {
+        const storedRt = getAdminRefreshToken();
+        const tokenData = await adminRequest<{ accessToken: string; refreshToken?: string }>("/admin/auth/refresh", {
+          method: "POST",
+          public: true,
+          retry: false,
+          body: storedRt ? { refreshToken: storedRt } : {},
+        });
+        setAdminAccessToken(tokenData.accessToken);
+        if (tokenData.refreshToken) setAdminRefreshToken(tokenData.refreshToken);
+      }
       const profile = await adminRequest<{ user: PlatformAdminUser }>("/admin/auth/me");
       setUser(profile.user);
     } catch {

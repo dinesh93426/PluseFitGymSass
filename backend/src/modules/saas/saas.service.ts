@@ -3,6 +3,7 @@ import { prisma } from "../../config/database";
 import { env } from "../../config/env";
 import { recordAuditLog } from "../../services/audit.service";
 import { AppError } from "../../utils/apiResponse";
+import { appCache, globalCacheKey } from "../../utils/cache";
 import { allocateSubscriptionCredits } from "../platform-admin/credits.service";
 import {
   cancelRecurringSubscription,
@@ -22,31 +23,33 @@ function providerPlanId(providerPlanIds: Prisma.JsonValue, cycle: SubscriptionCy
 }
 
 export async function listPublicPlans() {
-  return prisma.subscriptionPlan.findMany({
-    where: { isActive: true, isPublic: true },
-    orderBy: [{ sortOrder: "asc" }, { monthlyPriceInr: "asc" }],
-    select: {
-      id: true,
-      code: true,
-      name: true,
-      description: true,
-      monthlyPriceInr: true,
-      annualPriceInr: true,
-      currency: true,
-      trialDays: true,
-      trialEligible: true,
-      maxBranches: true,
-      maxMembers: true,
-      maxStaff: true,
-      maxWhatsappMessages: true,
-      maxAiTokensPerMonth: true,
-      storageGb: true,
-      creditsIncluded: true,
-      features: true,
-      entitlements: true,
-      isCustom: true,
-    },
-  });
+  return appCache.getOrSet(globalCacheKey("plans", "public"), 120_000, () =>
+    prisma.subscriptionPlan.findMany({
+      where: { isActive: true, isPublic: true },
+      orderBy: [{ sortOrder: "asc" }, { monthlyPriceInr: "asc" }],
+      select: {
+        id: true,
+        code: true,
+        name: true,
+        description: true,
+        monthlyPriceInr: true,
+        annualPriceInr: true,
+        currency: true,
+        trialDays: true,
+        trialEligible: true,
+        maxBranches: true,
+        maxMembers: true,
+        maxStaff: true,
+        maxWhatsappMessages: true,
+        maxAiTokensPerMonth: true,
+        storageGb: true,
+        creditsIncluded: true,
+        features: true,
+        entitlements: true,
+        isCustom: true,
+      },
+    })
+  );
 }
 
 export async function getOrganizationBilling(organizationId: string) {

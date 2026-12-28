@@ -139,43 +139,51 @@ export async function getBillingDashboard(caller: AuthenticatedContext, query: B
     ...(paidRangeFilter ? { paidAt: paidRangeFilter } : {}),
   };
 
+  const branchSqlFilter = query.branchId
+    ? Prisma.sql`AND "branchId" = ${query.branchId}::uuid`
+    : caller.allBranchesAccess
+      ? Prisma.empty
+      : caller.branchIds.length > 0
+        ? Prisma.sql`AND "branchId" = ANY(${caller.branchIds}::uuid[])`
+        : Prisma.sql`AND FALSE`;
+
+  const dateFromSql = query.dateFrom ? Prisma.sql`AND "paidAt" >= ${new Date(query.dateFrom)}` : Prisma.empty;
+  const dateToSql = query.dateTo ? Prisma.sql`AND "paidAt" <= ${new Date(query.dateTo)}` : Prisma.empty;
+  const eligibleStatusList = [...ALL_REVENUE_ELIGIBLE_STATUSES];
+
   const [
-    todayAgg,
-    monthAgg,
-    totalCollectedAgg,
+    paymentWindowAggs,
     refundAgg,
-    duesAgg,
-    overdueAgg,
+    invoiceDuesAggs,
     uninvoicedUnpaidMemberships,
     methodGroups,
     branchGroups,
     branches,
-    trendPayments,
+    monthlyTrendRows,
     recentPayments,
   ] = await Promise.all([
-    prisma.payment.aggregate({
-      where: {
-        organizationId: caller.organizationId,
-        ...branchScope,
-        status: { in: ALL_REVENUE_ELIGIBLE_STATUSES },
-        paidAt: { gte: todayStart },
-      },
-      _sum: { amountInr: true, refundedAmountInr: true },
-    }),
-    prisma.payment.aggregate({
-      where: {
-        organizationId: caller.organizationId,
-        ...branchScope,
-        status: { in: ALL_REVENUE_ELIGIBLE_STATUSES },
-        paidAt: { gte: monthStart },
-      },
-      _sum: { amountInr: true, refundedAmountInr: true },
-    }),
-    prisma.payment.aggregate({
-      where: basePaymentWhere,
-      _sum: { amountInr: true, refundedAmountInr: true },
-      _count: { _all: true },
-    }),
+    prisma.$queryRaw<
+      Array<{
+        todayGrossPaise: bigint;
+        todayRefundedPaise: bigint;
+        monthGrossPaise: bigint;
+        monthRefundedPaise: bigint;
+        rangeGrossPaise: bigint;
+        rangeRefundedPaise: bigint;
+      }>
+    >`
+      SELECT
+        COALESCE(ROUND(SUM("amountInr") FILTER (WHERE "paidAt" >= ${todayStart}) * 100), 0)::bigint AS "todayGrossPaise",
+        COALESCE(ROUND(SUM("refundedAmountInr") FILTER (WHERE "paidAt" >= ${todayStart}) * 100), 0)::bigint AS "todayRefundedPaise",
+        COALESCE(ROUND(SUM("amountInr") FILTER (WHERE "paidAt" >= ${monthStart}) * 100), 0)::bigint AS "monthGrossPaise",
+        COALESCE(ROUND(SUM("refundedAmountInr") FILTER (WHERE "paidAt" >= ${monthStart}) * 100), 0)::bigint AS "monthRefundedPaise",
+        COALESCE(ROUND(SUM("amountInr") FILTER (WHERE 1=1 ${dateFromSql} ${dateToSql}) * 100), 0)::bigint AS "rangeGrossPaise",
+        COALESCE(ROUND(SUM("refundedAmountInr") FILTER (WHERE 1=1 ${dateFromSql} ${dateToSql}) * 100), 0)::bigint AS "rangeRefundedPaise"
+      FROM "payments"
+      WHERE "organizationId" = ${caller.organizationId}::uuid
+        ${branchSqlFilter}
+        AND "status"::text = ANY(${eligibleStatusList}::text[])
+    `,
     prisma.refund.aggregate({
       where: {
         organizationId: caller.organizationId,
@@ -186,27 +194,25 @@ export async function getBillingDashboard(caller: AuthenticatedContext, query: B
       _sum: { amountInr: true },
       _count: { _all: true },
     }),
-    prisma.invoice.aggregate({
-      where: {
-        organizationId: caller.organizationId,
-        ...branchScope,
-        status: { in: ["ISSUED", "PARTIALLY_PAID", "PENDING", "OVERDUE"] },
-        balanceDueInr: { gt: 0 },
-      },
-      _sum: { balanceDueInr: true },
-      _count: { _all: true },
-    }),
-    prisma.invoice.aggregate({
-      where: {
-        organizationId: caller.organizationId,
-        ...branchScope,
-        status: { in: ["ISSUED", "PARTIALLY_PAID", "PENDING", "OVERDUE"] },
-        dueDate: { lt: now },
-        balanceDueInr: { gt: 0 },
-      },
-      _sum: { balanceDueInr: true },
-      _count: { _all: true },
-    }),
+    prisma.$queryRaw<
+      Array<{
+        duesPaise: bigint;
+        duesCount: bigint;
+        overduePaise: bigint;
+        overdueCount: bigint;
+      }>
+    >`
+      SELECT
+        COALESCE(ROUND(SUM("balanceDueInr") * 100), 0)::bigint AS "duesPaise",
+        COUNT(*)::bigint AS "duesCount",
+        COALESCE(ROUND(SUM("balanceDueInr") FILTER (WHERE "dueDate" < ${now}) * 100), 0)::bigint AS "overduePaise",
+        COUNT(*) FILTER (WHERE "dueDate" < ${now})::bigint AS "overdueCount"
+      FROM "invoices"
+      WHERE "organizationId" = ${caller.organizationId}::uuid
+        ${branchSqlFilter}
+        AND "status"::text IN ('ISSUED', 'PARTIALLY_PAID', 'PENDING', 'OVERDUE')
+        AND "balanceDueInr" > 0
+    `,
     prisma.membership.findMany({
       where: {
         organizationId: caller.organizationId,
@@ -250,11 +256,28 @@ export async function getBillingDashboard(caller: AuthenticatedContext, query: B
       },
       select: { id: true, code: true, name: true },
     }),
-    prisma.payment.findMany({
-      where: basePaymentWhere,
-      select: { amountInr: true, refundedAmountInr: true, paidAt: true },
-      orderBy: { paidAt: "asc" },
-    }),
+    prisma.$queryRaw<
+      Array<{
+        month: string;
+        count: bigint;
+        grossPaise: bigint;
+        refundedPaise: bigint;
+      }>
+    >`
+      SELECT
+        to_char(date_trunc('month', ("paidAt" AT TIME ZONE 'UTC') AT TIME ZONE ${tz}), 'YYYY-MM') AS "month",
+        COUNT(*)::bigint AS "count",
+        COALESCE(ROUND(SUM("amountInr") * 100), 0)::bigint AS "grossPaise",
+        COALESCE(ROUND(SUM("refundedAmountInr") * 100), 0)::bigint AS "refundedPaise"
+      FROM "payments"
+      WHERE "organizationId" = ${caller.organizationId}::uuid
+        ${branchSqlFilter}
+        AND "status"::text = ANY(${eligibleStatusList}::text[])
+        ${dateFromSql}
+        ${dateToSql}
+      GROUP BY 1
+      ORDER BY 1 ASC
+    `,
     prisma.payment.findMany({
       where: {
         organizationId: caller.organizationId,
@@ -271,17 +294,8 @@ export async function getBillingDashboard(caller: AuthenticatedContext, query: B
   ]);
 
   const branchMap = new Map(branches.map((b) => [b.id, b]));
-  const monthlyBucketPaise = new Map<string, { gross: number; refunded: number; count: number }>();
-
-  for (const p of trendPayments) {
-    const parts = getZonedDateParts(p.paidAt, tz);
-    const key = `${parts.year}-${String(parts.month).padStart(2, "0")}`;
-    const curr = monthlyBucketPaise.get(key) ?? { gross: 0, refunded: 0, count: 0 };
-    curr.gross += toPaise(p.amountInr);
-    curr.refunded += toPaise(p.refundedAmountInr);
-    curr.count += 1;
-    monthlyBucketPaise.set(key, curr);
-  }
+  const pw = paymentWindowAggs[0];
+  const invDues = invoiceDuesAggs[0];
 
   const netCollected = (gross?: Prisma.Decimal | null, ref?: Prisma.Decimal | null) =>
     paiseToRupeeNumber(Math.max(0, toPaise(gross ?? 0) - toPaise(ref ?? 0)));
@@ -308,36 +322,44 @@ export async function getBillingDashboard(caller: AuthenticatedContext, query: B
 
   return {
     timezone: tz,
-    todayRevenueInr: netCollected(todayAgg._sum.amountInr, todayAgg._sum.refundedAmountInr),
-    monthRevenueInr: netCollected(monthAgg._sum.amountInr, monthAgg._sum.refundedAmountInr),
-    totalCollectedPaymentsInr: paiseToRupeeNumber(toPaise(totalCollectedAgg._sum.amountInr ?? 0)),
-    netCollectedInr: netCollected(
-      totalCollectedAgg._sum.amountInr,
-      totalCollectedAgg._sum.refundedAmountInr
+    todayRevenueInr: paiseToRupeeNumber(
+      Math.max(0, Number(pw?.todayGrossPaise ?? 0) - Number(pw?.todayRefundedPaise ?? 0))
+    ),
+    monthRevenueInr: paiseToRupeeNumber(
+      Math.max(0, Number(pw?.monthGrossPaise ?? 0) - Number(pw?.monthRefundedPaise ?? 0))
+    ),
+    totalCollectedPaymentsInr: paiseToRupeeNumber(Number(pw?.rangeGrossPaise ?? 0)),
+    netCollectedInr: paiseToRupeeNumber(
+      Math.max(0, Number(pw?.rangeGrossPaise ?? 0) - Number(pw?.rangeRefundedPaise ?? 0))
     ),
     outstandingDuesInr: paiseToRupeeNumber(
-      toPaise(duesAgg._sum.balanceDueInr ?? 0) + extraMembershipDuesPaise
+      Number(invDues?.duesPaise ?? 0) + extraMembershipDuesPaise
     ),
-    outstandingInvoiceCount: duesAgg._count._all + extraMembershipDuesCount,
+    outstandingInvoiceCount: Number(invDues?.duesCount ?? 0) + extraMembershipDuesCount,
     overduePaymentsInr: paiseToRupeeNumber(
-      toPaise(overdueAgg._sum.balanceDueInr ?? 0) + extraOverdueMembershipPaise
+      Number(invDues?.overduePaise ?? 0) + extraOverdueMembershipPaise
     ),
-    overdueInvoiceCount: overdueAgg._count._all + extraOverdueMembershipCount,
+    overdueInvoiceCount: Number(invDues?.overdueCount ?? 0) + extraOverdueMembershipCount,
     refundTotalsInr: paiseToRupeeNumber(toPaise(refundAgg._sum.amountInr ?? 0)),
     refundCount: refundAgg._count._all,
     paymentMethodBreakdown: methodGroups.map((m) => ({
       method: m.method,
       count: m._count._all,
       grossInr: paiseToRupeeNumber(toPaise(m._sum.amountInr ?? 0)),
+      refundedInr: paiseToRupeeNumber(toPaise(m._sum.refundedAmountInr ?? 0)),
       netInr: netCollected(m._sum.amountInr, m._sum.refundedAmountInr),
     })),
-    monthlyRevenueTrends: Array.from(monthlyBucketPaise.entries()).map(([month, v]) => ({
-      month,
-      count: v.count,
-      grossRevenueInr: paiseToRupeeNumber(v.gross),
-      refundedInr: paiseToRupeeNumber(v.refunded),
-      netRevenueInr: paiseToRupeeNumber(Math.max(0, v.gross - v.refunded)),
-    })),
+    monthlyRevenueTrends: monthlyTrendRows.map((row) => {
+      const gross = Number(row.grossPaise);
+      const refunded = Number(row.refundedPaise);
+      return {
+        month: row.month,
+        count: Number(row.count),
+        grossRevenueInr: paiseToRupeeNumber(gross),
+        refundedInr: paiseToRupeeNumber(refunded),
+        netRevenueInr: paiseToRupeeNumber(Math.max(0, gross - refunded)),
+      };
+    }),
     branchWiseRevenue: branchGroups.map((g) => ({
       branchId: g.branchId,
       branchCode: branchMap.get(g.branchId)?.code ?? "",

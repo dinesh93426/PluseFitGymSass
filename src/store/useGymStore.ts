@@ -117,6 +117,8 @@ import {
   INITIAL_AI_CHAT,
 } from "@/data/engagement-fitness-ai";
 
+let activeHydrationVersion = 0;
+
 interface GymState {
   // Multi-tenant / multi-branch / role context
   gyms: GymOrganization[];
@@ -636,6 +638,8 @@ export const useGymStore = create<GymState>((set, get) => ({
       ...(previousGymId !== orgId ? resetWorkspaceData : {}),
     });
 
+    const currentVersion = ++activeHydrationVersion;
+
     try {
       const [
         membersRes,
@@ -671,72 +675,14 @@ export const useGymStore = create<GymState>((set, get) => ({
         notificationsService.list({ limit: 50 }),
       ]);
 
-      const [
-        staffRes,
-        trainersRes,
-        exercisesRes,
-        workoutRes,
-        workoutAssignRes,
-        dietRes,
-        assessRes,
-        classesRes,
-        bookingsRes,
-        waTemplatesRes,
-        waAutoRes,
-        waMsgsRes,
-        aiRecsRes,
-        usersRes,
-      ] = await Promise.allSettled([
-        auth.hasAnyPermission("staff.view", "staff.manage")
-          ? staffService.list({ branchId: scopedBranch, limit: 100 })
-          : Promise.resolve(null),
-        auth.hasAnyPermission("staff.view", "trainers.manage", "fitness.view", "classes.view")
-          ? trainersService.list({ branchId: scopedBranch, limit: 100 })
-          : Promise.resolve(null),
-        auth.hasPermission("fitness.view")
-          ? fitnessService.listExercises({ limit: 100 })
-          : Promise.resolve(null),
-        auth.hasPermission("fitness.view")
-          ? fitnessService.listWorkoutPlans({ limit: 50 })
-          : Promise.resolve(null),
-        auth.hasPermission("fitness.view")
-          ? fitnessService.listWorkoutAssignments()
-          : Promise.resolve(null),
-        auth.hasPermission("fitness.view")
-          ? fitnessService.listDietPlans({ limit: 50 })
-          : Promise.resolve(null),
-        auth.hasPermission("fitness.view")
-          ? fitnessService.listAssessments({ limit: 50 })
-          : Promise.resolve(null),
-        auth.hasPermission("classes.view")
-          ? classesService.list({ branchId: scopedBranch, limit: 50 })
-          : Promise.resolve(null),
-        auth.hasPermission("classes.view")
-          ? classesService.listBookings({ branchId: scopedBranch, limit: 100 })
-          : Promise.resolve(null),
-        auth.hasPermission("whatsapp.view")
-          ? whatsappService.listTemplates()
-          : Promise.resolve(null),
-        auth.hasPermission("automations.view")
-          ? whatsappService.listAutomations({ branchId: scopedBranch })
-          : Promise.resolve(null),
-        auth.hasPermission("whatsapp.view")
-          ? whatsappService.listMessages({ limit: 50 })
-          : Promise.resolve(null),
-        auth.hasAnyPermission("ai.recommendations.view", "ai.insights.view")
-          ? aiService.getRecommendations({ branchId: scopedBranch, limit: 50 })
-          : Promise.resolve(null),
-        auth.hasPermission("users.view")
-          ? organizationsService.listUsers()
-          : Promise.resolve(null),
-      ]);
+      if (currentVersion !== activeHydrationVersion) return;
 
       const patch: Partial<GymState> = {
         isHydrating: false,
         lastSyncedAt: new Date().toISOString(),
       };
 
-      const hydrationFailures = [
+      const coreFailures = [
         hydrationFailure("members", membersRes),
         hydrationFailure("plans", plansRes),
         hydrationFailure("payments", paymentsRes),
@@ -745,23 +691,10 @@ export const useGymStore = create<GymState>((set, get) => ({
         hydrationFailure("attendance", attendanceRes),
         hydrationFailure("leads", leadsRes),
         hydrationFailure("notifications", notificationsRes),
-        hydrationFailure("staff", staffRes),
-        hydrationFailure("trainers", trainersRes),
-        hydrationFailure("exercises", exercisesRes),
-        hydrationFailure("workout plans", workoutRes),
-        hydrationFailure("diet plans", dietRes),
-        hydrationFailure("fitness assessments", assessRes),
-        hydrationFailure("classes", classesRes),
-        hydrationFailure("class bookings", bookingsRes),
-        hydrationFailure("WhatsApp templates", waTemplatesRes),
-        hydrationFailure("automations", waAutoRes),
-        hydrationFailure("WhatsApp messages", waMsgsRes),
-        hydrationFailure("AI recommendations", aiRecsRes),
-        hydrationFailure("users", usersRes),
       ].filter((failure): failure is string => failure !== null);
       patch.hydrationError =
-        hydrationFailures.length > 0
-          ? `Some workspace data could not be loaded: ${hydrationFailures.join("; ")}`
+        coreFailures.length > 0
+          ? `Some workspace data could not be loaded: ${coreFailures.join("; ")}`
           : null;
 
       if (membersRes.status === "fulfilled" && membersRes.value) {
@@ -788,72 +721,149 @@ export const useGymStore = create<GymState>((set, get) => ({
       if (notificationsRes.status === "fulfilled" && notificationsRes.value) {
         patch.notifications = notificationsRes.value.items.map((n) => mapNotification(n));
       }
-      if (staffRes.status === "fulfilled" && staffRes.value) {
-        patch.staff = staffRes.value.items.map((s) => mapStaff(s, orgId));
-      }
-      if (trainersRes.status === "fulfilled" && trainersRes.value) {
-        patch.trainers = trainersRes.value.items.map((t) => mapTrainer(t, orgId));
-      }
-      if (exercisesRes.status === "fulfilled" && exercisesRes.value) {
-        patch.exercises = exercisesRes.value.map((e) => mapExercise(e));
-      }
-      if (workoutRes.status === "fulfilled" && workoutRes.value) {
-        patch.workoutPlans = workoutRes.value.map((w) => mapWorkoutPlan(w, orgId));
-      }
-      if (workoutAssignRes.status === "fulfilled" && workoutAssignRes.value) {
-        patch.workoutAssignments = workoutAssignRes.value.map((a) => ({
-          id: String(a.id || ""),
-          gymId: String(a.organizationId || orgId),
-          memberId: String(a.memberId || ""),
-          memberName: String((a.member as Record<string, unknown> | undefined)?.fullName || "Member"),
-          workoutPlanId: String(a.workoutPlanId || ""),
-          workoutPlanName: String((a.workoutPlan as Record<string, unknown> | undefined)?.name || "Workout Plan"),
-          trainerId: String(a.trainerId || ""),
-          trainerName: String((a.trainer as Record<string, unknown> | undefined)?.fullName || "Coach"),
-          startDate: String(a.startDate || "").slice(0, 10),
-          endDate: String(a.endDate || "").slice(0, 10),
-          frequencyPerWeek: Number((a.workoutPlan as Record<string, unknown> | undefined)?.daysPerWeek || 4),
-          completionPct: Number(a.completionPct || 0),
-          status:
-            String(a.status || "ACTIVE").toUpperCase() === "COMPLETED"
-              ? "Completed"
-              : String(a.status || "ACTIVE").toUpperCase() === "PAUSED"
-                ? "Paused"
-                : String(a.status || "ACTIVE").toUpperCase() === "REPLACED"
-                  ? "Completed"
-                  : "Active",
-          personalInstructions: String(a.notes || ""),
-        }));
-      }
-      if (dietRes.status === "fulfilled" && dietRes.value) {
-        patch.dietPlans = dietRes.value.map((d) => mapDietPlan(d, orgId));
-      }
-      if (assessRes.status === "fulfilled" && assessRes.value) {
-        patch.fitnessAssessments = assessRes.value.map((a) => mapAssessment(a, orgId));
-      }
-      if (classesRes.status === "fulfilled" && classesRes.value) {
-        patch.classes = classesRes.value.map((c) => mapClass(c, orgId));
-      }
-      if (bookingsRes.status === "fulfilled" && bookingsRes.value) {
-        patch.classBookings = bookingsRes.value.map((b) => mapClassBooking(b, orgId));
-      }
-      if (waTemplatesRes.status === "fulfilled" && waTemplatesRes.value) {
-        patch.waTemplates = waTemplatesRes.value.map((t) => mapWhatsAppTemplate(t));
-      }
-      if (waAutoRes.status === "fulfilled" && waAutoRes.value) {
-        patch.waAutomations = waAutoRes.value.map((a) => mapAutomation(a, orgId));
-      }
-      if (waMsgsRes.status === "fulfilled" && waMsgsRes.value) {
-        patch.waLogs = waMsgsRes.value.items.map((m) => mapWhatsAppMessage(m, orgId));
-      }
-      if (aiRecsRes.status === "fulfilled" && aiRecsRes.value) {
-        patch.aiRecommendations = aiRecsRes.value.items.map((r) => mapAiRecommendation(r, orgId));
-      }
-      if (usersRes.status === "fulfilled" && usersRes.value) {
-        patch.users = usersRes.value.map((u) => mapGymUser({ ...u }));
-      }
 
       set(patch);
+
+      // Defer secondary domain hydration cleanly so initial dashboard/core render does not wait or contend on DB pool
+      setTimeout(() => {
+        if (currentVersion !== activeHydrationVersion) return;
+        const latestAuth = useAuthStore.getState();
+        if (!latestAuth.isAuthenticated || !latestAuth.organization) return;
+
+        void Promise.allSettled([
+          latestAuth.hasAnyPermission("staff.view", "staff.manage")
+            ? staffService.list({ branchId: scopedBranch, limit: 100 })
+            : Promise.resolve(null),
+          latestAuth.hasAnyPermission("staff.view", "trainers.manage", "fitness.view", "classes.view")
+            ? trainersService.list({ branchId: scopedBranch, limit: 100 })
+            : Promise.resolve(null),
+          latestAuth.hasPermission("fitness.view")
+            ? fitnessService.listExercises({ limit: 100 })
+            : Promise.resolve(null),
+          latestAuth.hasPermission("fitness.view")
+            ? fitnessService.listWorkoutPlans({ limit: 50 })
+            : Promise.resolve(null),
+          latestAuth.hasPermission("fitness.view")
+            ? fitnessService.listWorkoutAssignments()
+            : Promise.resolve(null),
+          latestAuth.hasPermission("fitness.view")
+            ? fitnessService.listDietPlans({ limit: 50 })
+            : Promise.resolve(null),
+          latestAuth.hasPermission("fitness.view")
+            ? fitnessService.listAssessments({ limit: 50 })
+            : Promise.resolve(null),
+          latestAuth.hasPermission("classes.view")
+            ? classesService.list({ branchId: scopedBranch, limit: 50 })
+            : Promise.resolve(null),
+          latestAuth.hasPermission("classes.view")
+            ? classesService.listBookings({ branchId: scopedBranch, limit: 100 })
+            : Promise.resolve(null),
+          latestAuth.hasPermission("whatsapp.view")
+            ? whatsappService.listTemplates()
+            : Promise.resolve(null),
+          latestAuth.hasPermission("automations.view")
+            ? whatsappService.listAutomations({ branchId: scopedBranch })
+            : Promise.resolve(null),
+          latestAuth.hasPermission("whatsapp.view")
+            ? whatsappService.listMessages({ limit: 50 })
+            : Promise.resolve(null),
+          latestAuth.hasAnyPermission("ai.recommendations.view", "ai.insights.view")
+            ? aiService.getRecommendations({ branchId: scopedBranch, limit: 50 })
+            : Promise.resolve(null),
+          latestAuth.hasPermission("users.view")
+            ? organizationsService.listUsers()
+            : Promise.resolve(null),
+        ]).then(
+          ([
+            staffRes,
+            trainersRes,
+            exercisesRes,
+            workoutRes,
+            workoutAssignRes,
+            dietRes,
+            assessRes,
+            classesRes,
+            bookingsRes,
+            waTemplatesRes,
+            waAutoRes,
+            waMsgsRes,
+            aiRecsRes,
+            usersRes,
+          ]) => {
+            if (currentVersion !== activeHydrationVersion) return;
+            const secondaryPatch: Partial<GymState> = {};
+
+            if (staffRes.status === "fulfilled" && staffRes.value) {
+              secondaryPatch.staff = staffRes.value.items.map((s) => mapStaff(s, orgId));
+            }
+            if (trainersRes.status === "fulfilled" && trainersRes.value) {
+              secondaryPatch.trainers = trainersRes.value.items.map((t) => mapTrainer(t, orgId));
+            }
+            if (exercisesRes.status === "fulfilled" && exercisesRes.value) {
+              secondaryPatch.exercises = exercisesRes.value.map((e) => mapExercise(e));
+            }
+            if (workoutRes.status === "fulfilled" && workoutRes.value) {
+              secondaryPatch.workoutPlans = workoutRes.value.map((w) => mapWorkoutPlan(w, orgId));
+            }
+            if (workoutAssignRes.status === "fulfilled" && workoutAssignRes.value) {
+              secondaryPatch.workoutAssignments = workoutAssignRes.value.map((a) => ({
+                id: String(a.id || ""),
+                gymId: String(a.organizationId || orgId),
+                memberId: String(a.memberId || ""),
+                memberName: String((a.member as Record<string, unknown> | undefined)?.fullName || "Member"),
+                workoutPlanId: String(a.workoutPlanId || ""),
+                workoutPlanName: String((a.workoutPlan as Record<string, unknown> | undefined)?.name || "Workout Plan"),
+                trainerId: String(a.trainerId || ""),
+                trainerName: String((a.trainer as Record<string, unknown> | undefined)?.fullName || "Coach"),
+                startDate: String(a.startDate || "").slice(0, 10),
+                endDate: String(a.endDate || "").slice(0, 10),
+                frequencyPerWeek: Number((a.workoutPlan as Record<string, unknown> | undefined)?.daysPerWeek || 4),
+                completionPct: Number(a.completionPct || 0),
+                status:
+                  String(a.status || "ACTIVE").toUpperCase() === "COMPLETED"
+                    ? "Completed"
+                    : String(a.status || "ACTIVE").toUpperCase() === "PAUSED"
+                      ? "Paused"
+                      : String(a.status || "ACTIVE").toUpperCase() === "REPLACED"
+                        ? "Completed"
+                        : "Active",
+                personalInstructions: String(a.notes || ""),
+              }));
+            }
+            if (dietRes.status === "fulfilled" && dietRes.value) {
+              secondaryPatch.dietPlans = dietRes.value.map((d) => mapDietPlan(d, orgId));
+            }
+            if (assessRes.status === "fulfilled" && assessRes.value) {
+              secondaryPatch.fitnessAssessments = assessRes.value.map((a) => mapAssessment(a, orgId));
+            }
+            if (classesRes.status === "fulfilled" && classesRes.value) {
+              secondaryPatch.classes = classesRes.value.map((c) => mapClass(c, orgId));
+            }
+            if (bookingsRes.status === "fulfilled" && bookingsRes.value) {
+              secondaryPatch.classBookings = bookingsRes.value.map((b) => mapClassBooking(b, orgId));
+            }
+            if (waTemplatesRes.status === "fulfilled" && waTemplatesRes.value) {
+              secondaryPatch.waTemplates = waTemplatesRes.value.map((t) => mapWhatsAppTemplate(t));
+            }
+            if (waAutoRes.status === "fulfilled" && waAutoRes.value) {
+              secondaryPatch.waAutomations = waAutoRes.value.map((a) => mapAutomation(a, orgId));
+            }
+            if (waMsgsRes.status === "fulfilled" && waMsgsRes.value) {
+              secondaryPatch.waLogs = waMsgsRes.value.items.map((m) => mapWhatsAppMessage(m, orgId));
+            }
+            if (aiRecsRes.status === "fulfilled" && aiRecsRes.value) {
+              secondaryPatch.aiRecommendations = aiRecsRes.value.items.map((r) => mapAiRecommendation(r, orgId));
+            }
+            if (usersRes.status === "fulfilled" && usersRes.value) {
+              secondaryPatch.users = usersRes.value.map((u) => mapGymUser({ ...u }));
+            }
+
+            if (Object.keys(secondaryPatch).length > 0) {
+              set(secondaryPatch);
+            }
+          }
+        );
+      }, 200);
     } catch (err) {
       set({
         isHydrating: false,
@@ -907,7 +917,15 @@ export const useGymStore = create<GymState>((set, get) => ({
           medicalNotes: data.medicalNotes,
           internalNotes: data.notes,
         })
-        .then(() => get().hydrateFromBackend())
+        .then(() => {
+          const branch = get().activeBranchId;
+          return membersService
+            .list({ branchId: branch === "all" ? undefined : branch, limit: 100 })
+            .then((res) => {
+              const curOrgId = useAuthStore.getState().organization?.id ?? get().activeGymId;
+              set({ members: res.items.map((m) => mapMember(m, curOrgId)) });
+            });
+        })
         .catch(() => undefined);
     }
     return newMember;
@@ -929,7 +947,15 @@ export const useGymStore = create<GymState>((set, get) => ({
           medicalNotes: patch.medicalNotes,
           internalNotes: patch.notes,
         })
-        .then(() => get().hydrateFromBackend())
+        .then(() => {
+          const branch = get().activeBranchId;
+          return membersService
+            .list({ branchId: branch === "all" ? undefined : branch, limit: 100 })
+            .then((res) => {
+              const curOrgId = useAuthStore.getState().organization?.id ?? get().activeGymId;
+              set({ members: res.items.map((m) => mapMember(m, curOrgId)) });
+            });
+        })
         .catch(() => undefined);
     }
   },
@@ -958,7 +984,15 @@ export const useGymStore = create<GymState>((set, get) => ({
     if (useAuthStore.getState().isAuthenticated) {
       void membersService
         .archive(id)
-        .then(() => get().hydrateFromBackend())
+        .then(() => {
+          const branch = get().activeBranchId;
+          return membersService
+            .list({ branchId: branch === "all" ? undefined : branch, limit: 100 })
+            .then((res) => {
+              const curOrgId = useAuthStore.getState().organization?.id ?? get().activeGymId;
+              set({ members: res.items.map((m) => mapMember(m, curOrgId)) });
+            });
+        })
         .catch(() => undefined);
     }
   },

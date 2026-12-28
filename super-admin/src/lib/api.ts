@@ -52,6 +52,13 @@ export function setAdminAccessToken(token: string | null) {
   writeAdminStorage(ADMIN_AT_KEY, token);
 }
 
+export function getAdminAccessToken(): string | null {
+  if (!accessToken) {
+    accessToken = readAdminStorage(ADMIN_AT_KEY);
+  }
+  return accessToken;
+}
+
 export function setAdminRefreshToken(token: string | null) {
   writeAdminStorage(ADMIN_RT_KEY, token);
 }

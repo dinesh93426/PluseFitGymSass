@@ -804,6 +804,7 @@ model Organization {
   whatsAppUsageLedger     WhatsAppUsageLedger[]
 
   @@index([status])
+  @@index([deletedAt, createdAt])
   @@map("organizations")
 }
 
@@ -1319,6 +1320,8 @@ model OrganizationSubscription {
 
   @@unique([organizationId, providerSubscriptionId])
   @@index([organizationId, status])
+  @@index([organizationId, createdAt])
+  @@index([status, nextBillingAt])
   @@index([trialEnd])
   @@index([nextBillingAt])
   @@map("organization_subscriptions")
@@ -1358,6 +1361,7 @@ model SaaSInvoice {
 
   @@index([organizationId, createdAt])
   @@index([providerInvoiceId])
+  @@index([status, paidAt])
   @@map("saas_invoices")
 }
 
@@ -1386,6 +1390,7 @@ model SaaSPayment {
   @@unique([provider, providerEventId])
   @@unique([provider, providerPaymentId])
   @@index([organizationId, createdAt])
+  @@index([status, createdAt])
   @@map("saas_payments")
 }
 
@@ -1679,6 +1684,7 @@ model Member {
   @@index([organizationId, phone])
   @@index([organizationId, email])
   @@index([organizationId, branchId, status])
+  @@index([organizationId, deletedAt, status])
   @@index([organizationId, deletedAt, createdAt])
   @@index([organizationId, status, lastVisitAt])
   @@index([assignedTrainerId])
@@ -1765,6 +1771,8 @@ model Membership {
   @@index([organizationId, memberId, status])
   @@index([organizationId, branchId, status])
   @@index([organizationId, status, endDate])
+  @@index([organizationId, status, paymentStatus])
+  @@index([organizationId, createdAt])
   @@index([renewedFromId])
   @@index([endDate])
   @@map("memberships")
@@ -1949,6 +1957,7 @@ model Invoice {
   @@index([organizationId, branchId, status])
   @@index([organizationId, dueDate])
   @@index([organizationId, status, dueDate])
+  @@index([organizationId, status, balanceDueInr])
   @@map("invoices")
 }
 
@@ -2014,6 +2023,7 @@ model Payment {
   @@unique([organizationId, receiptNo])
   @@unique([organizationId, idempotencyKey])
   @@index([organizationId, memberId, paidAt])
+  @@index([organizationId, status, paidAt])
   @@index([organizationId, branchId, status, paidAt])
   @@index([invoiceId])
   @@map("payments")

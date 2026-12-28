@@ -3,11 +3,25 @@
 import { create } from "zustand";
 import {
   ApiClientError,
+  getAccessToken,
   refreshAccessTokenSingleFlight,
   setAccessToken,
   setRefreshToken,
   setUnauthorizedHandler,
 } from "@/api/client";
+
+function isJwtFresh(token: string | null, bufferMs = 30_000): boolean {
+  if (!token) return false;
+  try {
+    const parts = token.split(".");
+    if (parts.length !== 3) return false;
+    const payloadJson = atob(parts[1]!.replace(/-/g, "+").replace(/_/g, "/"));
+    const payload = JSON.parse(payloadJson) as { exp?: number };
+    return typeof payload.exp === "number" && payload.exp * 1000 > Date.now() + bufferMs;
+  } catch {
+    return false;
+  }
+}
 import {
   AuthOrganizationSummary,
   authService,
@@ -120,7 +134,10 @@ export const useAuthStore = create<AuthState>((set, get) => {
 
       set({ isBootstrapping: true, authError: null, bootstrapError: null });
       try {
-        const token = await refreshAccessTokenSingleFlight();
+        const storedAccess = getAccessToken();
+        const token = isJwtFresh(storedAccess)
+          ? storedAccess
+          : await refreshAccessTokenSingleFlight();
         if (!token) {
           set({
             user: null,

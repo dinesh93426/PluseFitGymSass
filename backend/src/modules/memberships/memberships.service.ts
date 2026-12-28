@@ -4,6 +4,7 @@ import { recordAuditLog } from "../../services/audit.service";
 import { AuthenticatedContext } from "../../middleware/tenantContext";
 import { AppError } from "../../utils/apiResponse";
 import { cancelPendingMembershipReminders } from "../automations/automations.service";
+import { invalidateOrgAnalyticsCache } from "../../utils/cache";
 import { resolveTrainerScopeId } from "../members/members.utils";
 import {
   addCalendarDaysInZone,
@@ -274,6 +275,8 @@ export async function assignMembership(
       },
       ipAddress,
     });
+
+    invalidateOrgAnalyticsCache(caller.organizationId);
 
     return { idempotentReplay: false, membership: serializeMembership(created, org.timezone) };
   } catch (err) {
@@ -932,6 +935,8 @@ export async function renewMembership(
         previousMembershipId: sourceMembershipId,
       }).catch(() => undefined);
     }
+
+    invalidateOrgAnalyticsCache(caller.organizationId);
 
     return {
       idempotentReplay: outcome.idempotentReplay,

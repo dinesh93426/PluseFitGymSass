@@ -44,6 +44,27 @@ export function getMemberAccessToken(): string | null {
   return memberAccessToken;
 }
 
+function isMemberJwtFresh(token: string | null, bufferMs = 30_000): boolean {
+  if (!token) return false;
+  try {
+    const parts = token.split(".");
+    if (parts.length !== 3) return false;
+    const payloadJson = atob(parts[1]!.replace(/-/g, "+").replace(/_/g, "/"));
+    const payload = JSON.parse(payloadJson) as { exp?: number };
+    return typeof payload.exp === "number" && payload.exp * 1000 > Date.now() + bufferMs;
+  } catch {
+    return false;
+  }
+}
+
+async function restoreMemberSession(): Promise<boolean> {
+  const existing = getMemberAccessToken();
+  if (isMemberJwtFresh(existing)) {
+    return true;
+  }
+  return refreshMemberSessionSilently();
+}
+
 async function refreshMemberSessionSilently(): Promise<boolean> {
   try {
     const storedRt = readMemberStorage(MEMBER_RT_KEY);
@@ -283,7 +304,7 @@ export const memberApi = {
     return res;
   },
 
-  restoreSession: refreshMemberSessionSilently,
+  restoreSession: restoreMemberSession,
 
   async logout() {
     const storedRt = readMemberStorage(MEMBER_RT_KEY);

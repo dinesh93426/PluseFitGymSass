@@ -6,6 +6,7 @@ import { AppError } from "../../utils/apiResponse";
 import { safeEmitAutomationEvent } from "../automations/automations.service";
 import { paiseToRupeeNumber, paiseToRupeeString, toPaise } from "../billing/gst.utils";
 import { generateNextDocumentNumber } from "../billing/sequence.service";
+import { invalidateOrgAnalyticsCache } from "../../utils/cache";
 import { resolveTrainerScopeId } from "../members/members.utils";
 import { CreatePaymentInput, CreateRefundInput, ListPaymentsQuery } from "./payments.validation";
 
@@ -377,6 +378,8 @@ export async function createPayment(
       }
     }
 
+    invalidateOrgAnalyticsCache(caller.organizationId);
+
     return {
       idempotentReplay: created.replay,
       pendingGatewayVerification: isOnlineGatewayMethod && resolvedStatus === "PENDING",
@@ -725,6 +728,8 @@ export async function createRefund(
     },
     ipAddress,
   });
+
+  invalidateOrgAnalyticsCache(caller.organizationId);
 
   return {
     idempotentReplay: false,

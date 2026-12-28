@@ -1,4 +1,5 @@
 import express from "express";
+import compression from "compression";
 import cors from "cors";
 import helmet from "helmet";
 import cookieParser from "cookie-parser";
@@ -20,6 +21,25 @@ export function createApp() {
 
   app.set("trust proxy", 1);
   app.disable("x-powered-by");
+  app.use(compression({ threshold: 1024 }));
+  app.use(requestLogger);
+
+  const healthHandler = (_req: express.Request, res: express.Response) => {
+    return res.status(200).json({
+      success: true,
+      message: "PulseFit OS API is alive",
+      data: {
+        status: "ok",
+        environment: env.NODE_ENV,
+        uptimeSeconds: Math.round(process.uptime()),
+        timestamp: new Date().toISOString(),
+      },
+      meta: null,
+    });
+  };
+
+  app.get("/health", healthHandler);
+  app.get("/api/health", healthHandler);
 
   const corsOptions: cors.CorsOptions = {
     origin: env.corsOrigins,
@@ -46,7 +66,6 @@ export function createApp() {
   );
   app.use(express.urlencoded({ extended: true, limit: env.REQUEST_BODY_LIMIT }));
   app.use(cookieParser());
-  app.use(requestLogger);
 
   // Meta WhatsApp Production Webhook endpoint (/api/whatsapp/webhook) — registered before rate-limiting and auth
   app.use("/api/whatsapp", whatsappWebhookDirectRouter);
@@ -68,20 +87,6 @@ export function createApp() {
     });
   });
 
-  const healthHandler = (_req: express.Request, res: express.Response) => {
-    return res.status(200).json({
-      success: true,
-      message: "PulseFit OS API is alive",
-      data: {
-        status: "ok",
-        environment: env.NODE_ENV,
-        uptimeSeconds: Math.round(process.uptime()),
-        timestamp: new Date().toISOString(),
-      },
-      meta: null,
-    });
-  };
-
   const readyHandler = async (_req: express.Request, res: express.Response) => {
     const [database, redis] = await Promise.all([checkDatabaseHealth(), checkRedisHealth()]);
     const redisRequiredAndDown = env.NODE_ENV === "production" && redis !== "connected";
@@ -99,8 +104,6 @@ export function createApp() {
     });
   };
 
-  app.get("/health", healthHandler);
-  app.get("/api/health", healthHandler);
   app.get("/ready", readyHandler);
   app.get("/api/ready", readyHandler);
 

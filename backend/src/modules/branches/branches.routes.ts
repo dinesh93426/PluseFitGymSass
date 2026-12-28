@@ -8,6 +8,7 @@ import { AppError, sendSuccess } from "../../utils/apiResponse";
 import { recordAuditLog } from "../../services/audit.service";
 import { assertOrganizationCapacity } from "../saas/entitlements.service";
 import { SYSTEM_ROLE_SLUGS } from "../rbac/permissions";
+import { appCache, invalidateOrgAnalyticsCache, invalidateOrgNamespace, orgCacheKey } from "../../utils/cache";
 
 const router = Router();
 
@@ -41,14 +42,22 @@ router.get(
   async (req, res, next) => {
     try {
       const auth = req.auth!;
-      const branches = await prisma.branch.findMany({
-        where: {
-          organizationId: auth.organizationId,
-          deletedAt: null,
-          ...(auth.allBranchesAccess ? {} : { id: { in: auth.branchIds } }),
-        },
-        orderBy: { createdAt: "asc" },
-      });
+      const scopeSuffix = auth.allBranchesAccess
+        ? "all"
+        : [...auth.branchIds].sort().join(",");
+      const branches = await appCache.getOrSet(
+        orgCacheKey(auth.organizationId, "branches", `accessible:${scopeSuffix}`),
+        45_000,
+        () =>
+          prisma.branch.findMany({
+            where: {
+              organizationId: auth.organizationId,
+              deletedAt: null,
+              ...(auth.allBranchesAccess ? {} : { id: { in: auth.branchIds } }),
+            },
+            orderBy: { createdAt: "asc" },
+          })
+      );
       return sendSuccess(res, "Accessible branches retrieved", {
         allBranchesAccess: auth.allBranchesAccess,
         branches,
@@ -67,14 +76,22 @@ router.get(
   async (req, res, next) => {
     try {
       const auth = req.auth!;
-      const branches = await prisma.branch.findMany({
-        where: {
-          organizationId: auth.organizationId,
-          deletedAt: null,
-          ...(auth.allBranchesAccess ? {} : { id: { in: auth.branchIds } }),
-        },
-        orderBy: { createdAt: "asc" },
-      });
+      const scopeSuffix = auth.allBranchesAccess
+        ? "all"
+        : [...auth.branchIds].sort().join(",");
+      const branches = await appCache.getOrSet(
+        orgCacheKey(auth.organizationId, "branches", `list:${scopeSuffix}`),
+        45_000,
+        () =>
+          prisma.branch.findMany({
+            where: {
+              organizationId: auth.organizationId,
+              deletedAt: null,
+              ...(auth.allBranchesAccess ? {} : { id: { in: auth.branchIds } }),
+            },
+            orderBy: { createdAt: "asc" },
+          })
+      );
       return sendSuccess(res, "Branches retrieved", { branches });
     } catch (err) {
       next(err);
@@ -125,6 +142,9 @@ router.post(
           },
         });
       });
+      invalidateOrgNamespace(req.auth!.organizationId, "branches");
+      invalidateOrgNamespace(req.auth!.organizationId, "profile");
+      invalidateOrgAnalyticsCache(req.auth!.organizationId);
       await recordAuditLog({
         organizationId: req.auth!.organizationId,
         actorUserId: req.auth!.userId,
@@ -170,6 +190,9 @@ router.patch(
         where: { id: existing.id },
         data: req.body,
       });
+      invalidateOrgNamespace(req.auth!.organizationId, "branches");
+      invalidateOrgNamespace(req.auth!.organizationId, "profile");
+      invalidateOrgAnalyticsCache(req.auth!.organizationId);
       await recordAuditLog({
         organizationId: req.auth!.organizationId,
         actorUserId: req.auth!.userId,
@@ -359,6 +382,9 @@ router.delete(
         where: { id: existing.id },
         data: { deletedAt: new Date(), status: "INACTIVE" },
       });
+      invalidateOrgNamespace(orgId, "branches");
+      invalidateOrgNamespace(orgId, "profile");
+      invalidateOrgAnalyticsCache(orgId);
       await recordAuditLog({
         organizationId: orgId,
         actorUserId: req.auth!.userId,

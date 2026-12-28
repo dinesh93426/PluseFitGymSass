@@ -14,7 +14,29 @@ function asRecord(value: Prisma.JsonValue | null | undefined): JsonRecord {
 export async function getOrganizationEntitlements(organizationId: string) {
   const subscription = await prisma.organizationSubscription.findFirst({
     where: { organizationId },
-    include: { subscriptionPlan: true },
+    select: {
+      id: true,
+      organizationId: true,
+      subscriptionPlanId: true,
+      status: true,
+      cycle: true,
+      currentPeriodStart: true,
+      currentPeriodEnd: true,
+      trialEnd: true,
+      gracePeriodEnd: true,
+      overrideLimits: true,
+      subscriptionPlan: {
+        select: {
+          id: true,
+          code: true,
+          name: true,
+          maxMembers: true,
+          maxBranches: true,
+          maxStaff: true,
+          entitlements: true,
+        },
+      },
+    },
     orderBy: { createdAt: "desc" },
   });
 

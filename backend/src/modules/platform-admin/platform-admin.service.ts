@@ -47,12 +47,13 @@ function mapCounts<T extends { organizationId: string; _count: { _all: number } 
 }
 
 export async function getDashboardOverview() {
+  const now = new Date();
+  const in30Days = new Date(now.getTime() + 30 * 86400000);
+  const since180Days = new Date(now.getTime() - 180 * 86400000);
+
   const [
-    totalOrganizations,
-    activeOrganizations,
-    suspendedOrganizations,
-    trialSubscriptions,
-    expiredSubscriptions,
+    orgByStatus,
+    subCountsByStatus,
     totalBranches,
     totalMembers,
     creditTotals,
@@ -60,11 +61,16 @@ export async function getDashboardOverview() {
     upcomingRenewals,
     monthlySignups,
   ] = await Promise.all([
-    prisma.organization.count({ where: { deletedAt: null } }),
-    prisma.organization.count({ where: { deletedAt: null, status: "ACTIVE" } }),
-    prisma.organization.count({ where: { deletedAt: null, status: "SUSPENDED" } }),
-    prisma.organizationSubscription.count({ where: { status: "TRIALING" } }),
-    prisma.organizationSubscription.count({ where: { status: "EXPIRED" } }),
+    prisma.organization.groupBy({
+      by: ["status"],
+      where: { deletedAt: null },
+      _count: { _all: true },
+    }),
+    prisma.organizationSubscription.groupBy({
+      by: ["status"],
+      where: { status: { in: ["TRIALING", "EXPIRED"] } },
+      _count: { _all: true },
+    }),
     prisma.branch.count({ where: { deletedAt: null } }),
     prisma.member.count({ where: { deletedAt: null } }),
     prisma.organizationCreditAccount.aggregate({
@@ -72,26 +78,50 @@ export async function getDashboardOverview() {
     }),
     prisma.organizationSubscription.findMany({
       where: { status: { in: ["ACTIVE", "GRACE"] } },
-      include: { subscriptionPlan: { select: { monthlyPriceInr: true, annualPriceInr: true } } },
+      select: {
+        cycle: true,
+        subscriptionPlan: { select: { monthlyPriceInr: true, annualPriceInr: true } },
+      },
     }),
     prisma.organizationSubscription.findMany({
       where: {
         status: { in: ["ACTIVE", "TRIALING", "GRACE"] },
-        nextBillingAt: { gte: new Date(), lte: new Date(Date.now() + 30 * 86400000) },
+        nextBillingAt: { gte: now, lte: in30Days },
       },
-      include: {
+      select: {
+        status: true,
+        nextBillingAt: true,
         organization: { select: { id: true, name: true } },
         subscriptionPlan: { select: { name: true } },
       },
       orderBy: { nextBillingAt: "asc" },
       take: 10,
     }),
-    prisma.organization.groupBy({
-      by: ["createdAt"],
-      where: { createdAt: { gte: new Date(Date.now() - 180 * 86400000) }, deletedAt: null },
-      _count: { _all: true },
-    }),
+    prisma.$queryRaw<Array<{ month: string; count: bigint }>>`
+      SELECT to_char(date_trunc('month', "createdAt"), 'YYYY-MM') AS month,
+             COUNT(*)::bigint AS count
+      FROM "organizations"
+      WHERE "deletedAt" IS NULL AND "createdAt" >= ${since180Days}
+      GROUP BY date_trunc('month', "createdAt")
+      ORDER BY date_trunc('month', "createdAt") ASC
+    `,
   ]);
+
+  let totalOrganizations = 0;
+  let activeOrganizations = 0;
+  let suspendedOrganizations = 0;
+  for (const row of orgByStatus) {
+    totalOrganizations += row._count._all;
+    if (row.status === "ACTIVE") activeOrganizations = row._count._all;
+    if (row.status === "SUSPENDED") suspendedOrganizations = row._count._all;
+  }
+
+  let trialSubscriptions = 0;
+  let expiredSubscriptions = 0;
+  for (const row of subCountsByStatus) {
+    if (row.status === "TRIALING") trialSubscriptions = row._count._all;
+    if (row.status === "EXPIRED") expiredSubscriptions = row._count._all;
+  }
 
   const mrrInr = subscriptions.reduce((sum, subscription) => {
     const monthlyPrice =
@@ -100,12 +130,6 @@ export async function getDashboardOverview() {
         : Number(subscription.subscriptionPlan.monthlyPriceInr);
     return sum + monthlyPrice;
   }, 0);
-
-  const growthByMonth = new Map<string, number>();
-  for (const row of monthlySignups) {
-    const month = row.createdAt.toISOString().slice(0, 7);
-    growthByMonth.set(month, (growthByMonth.get(month) ?? 0) + row._count._all);
-  }
 
   return {
     organizations: {
@@ -133,9 +157,10 @@ export async function getDashboardOverview() {
       status: subscription.status,
       renewalAt: subscription.nextBillingAt,
     })),
-    organizationGrowth: Array.from(growthByMonth, ([month, count]) => ({ month, count })).sort(
-      (a, b) => a.month.localeCompare(b.month)
-    ),
+    organizationGrowth: monthlySignups.map((row) => ({
+      month: row.month,
+      count: Number(row.count),
+    })),
   };
 }
 

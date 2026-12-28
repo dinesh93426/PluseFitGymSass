@@ -11,6 +11,20 @@ import {
 } from "../billing/billing.service";
 import { getCrmDashboard } from "../crm/crm.analytics";
 import { getZonedDateParts, zonedStartOfDayUtc } from "../memberships/membership.utils";
+import { appCache, invalidateOrgAnalyticsCache, orgCacheKey } from "../../utils/cache";
+
+export { invalidateOrgAnalyticsCache };
+
+function analyticsCacheSuffix(
+  metric: string,
+  caller: AuthenticatedContext,
+  query: AnalyticsFilterQuery
+) {
+  const scopeKey = caller.allBranchesAccess
+    ? "all"
+    : [...caller.branchIds].sort().join(",");
+  return `${metric}:${scopeKey}:${query.branchId ?? "all"}:${query.dateFrom ?? ""}:${query.dateTo ?? ""}:${query.page ?? 1}:${query.limit ?? 20}`;
+}
 
 export interface AnalyticsFilterQuery {
   branchId?: string;
@@ -43,19 +57,8 @@ export async function getRevenueAnalytics(caller: AuthenticatedContext, query: A
     page: 1,
     limit: 20,
   });
-  const paymentMethods = await getPaymentMethodReport(caller, {
-    branchId: query.branchId,
-    dateFrom: query.dateFrom,
-    dateTo: query.dateTo,
-    page: 1,
-    limit: 20,
-  });
 
-  const org = await prisma.organization.findFirst({
-    where: { id: caller.organizationId },
-    select: { timezone: true },
-  });
-  const tz = org?.timezone ?? "Asia/Kolkata";
+  const tz = billing.timezone ?? "Asia/Kolkata";
   const now = new Date();
   const parts = getZonedDateParts(now, tz);
   const thisMonthStart = zonedStartOfDayUtc(parts.year, parts.month, 1, tz);
@@ -65,44 +68,41 @@ export async function getRevenueAnalytics(caller: AuthenticatedContext, query: A
     1,
     tz
   );
-  const scope = buildBranchScope(caller, query.branchId);
+  const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
 
-  const [currMonthAgg, prevMonthAgg, weeklyAgg] = await Promise.all([
-    prisma.payment.aggregate({
-      where: {
-        organizationId: caller.organizationId,
-        ...scope,
-        status: { in: ["SUCCESS", "PAID", "PARTIALLY_REFUNDED"] },
-        paidAt: { gte: thisMonthStart, lte: now },
-      },
-      _sum: { amountInr: true, refundedAmountInr: true },
-      _count: { _all: true },
-    }),
-    prisma.payment.aggregate({
-      where: {
-        organizationId: caller.organizationId,
-        ...scope,
-        status: { in: ["SUCCESS", "PAID", "PARTIALLY_REFUNDED"] },
-        paidAt: { gte: prevMonthStart, lt: thisMonthStart },
-      },
-      _sum: { amountInr: true, refundedAmountInr: true },
-      _count: { _all: true },
-    }),
-    prisma.payment.aggregate({
-      where: {
-        organizationId: caller.organizationId,
-        ...scope,
-        status: { in: ["SUCCESS", "PAID", "PARTIALLY_REFUNDED"] },
-        paidAt: { gte: new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000), lte: now },
-      },
-      _sum: { amountInr: true, refundedAmountInr: true },
-    }),
-  ]);
+  if (query.branchId && !caller.allBranchesAccess && !caller.branchIds.includes(query.branchId)) {
+    throw new AppError("Forbidden: you do not have access to this branch", 403);
+  }
+  const branchSqlFilter = query.branchId
+    ? Prisma.sql`AND "branchId" = ${query.branchId}::uuid`
+    : caller.allBranchesAccess
+      ? Prisma.empty
+      : caller.branchIds.length > 0
+        ? Prisma.sql`AND "branchId" = ANY(${caller.branchIds}::uuid[])`
+        : Prisma.sql`AND FALSE`;
 
-  const currentMonthNet =
-    Number(currMonthAgg._sum.amountInr ?? 0) - Number(currMonthAgg._sum.refundedAmountInr ?? 0);
-  const previousMonthNet =
-    Number(prevMonthAgg._sum.amountInr ?? 0) - Number(prevMonthAgg._sum.refundedAmountInr ?? 0);
+  const comparisonRows = await prisma.$queryRaw<
+    Array<{
+      currMonthNet: number;
+      prevMonthNet: number;
+      weeklyNet: number;
+    }>
+  >`
+    SELECT
+      COALESCE(SUM(CASE WHEN "paidAt" >= ${thisMonthStart} AND "paidAt" <= ${now} THEN "amountInr" - "refundedAmountInr" ELSE 0 END), 0)::float8 AS "currMonthNet",
+      COALESCE(SUM(CASE WHEN "paidAt" >= ${prevMonthStart} AND "paidAt" < ${thisMonthStart} THEN "amountInr" - "refundedAmountInr" ELSE 0 END), 0)::float8 AS "prevMonthNet",
+      COALESCE(SUM(CASE WHEN "paidAt" >= ${weekAgo} AND "paidAt" <= ${now} THEN "amountInr" - "refundedAmountInr" ELSE 0 END), 0)::float8 AS "weeklyNet"
+    FROM "payments"
+    WHERE "organizationId" = ${caller.organizationId}::uuid
+      ${branchSqlFilter}
+      AND "status"::text IN ('SUCCESS', 'PAID', 'PARTIALLY_REFUNDED')
+      AND "paidAt" >= ${Math.min(prevMonthStart.getTime(), weekAgo.getTime()) === weekAgo.getTime() ? weekAgo : prevMonthStart}
+  `;
+
+  const row = comparisonRows[0];
+  const currentMonthNet = Number(row?.currMonthNet ?? 0);
+  const previousMonthNet = Number(row?.prevMonthNet ?? 0);
+  const weeklyNet = Number(row?.weeklyNet ?? 0);
   const monthOverMonthGrowthPct =
     previousMonthNet > 0
       ? round2(((currentMonthNet - previousMonthNet) / previousMonthNet) * 100)
@@ -112,11 +112,17 @@ export async function getRevenueAnalytics(caller: AuthenticatedContext, query: A
 
   return {
     billingSummary: billing,
-    paymentMethodBreakdown: paymentMethods,
+    paymentMethodBreakdown: {
+      items: billing.paymentMethodBreakdown.map((m) => ({
+        method: m.method,
+        transactionCount: m.count,
+        grossCollectedInr: m.grossInr,
+        refundedInr: m.refundedInr,
+        netRevenueInr: m.netInr,
+      })),
+    },
     comparisons: {
-      weeklyNetRevenueInr: round2(
-        Number(weeklyAgg._sum.amountInr ?? 0) - Number(weeklyAgg._sum.refundedAmountInr ?? 0)
-      ),
+      weeklyNetRevenueInr: round2(weeklyNet),
       currentMonthNetRevenueInr: round2(currentMonthNet),
       previousMonthNetRevenueInr: round2(previousMonthNet),
       monthOverMonthGrowthPct,
@@ -265,21 +271,16 @@ export async function getBranchPerformanceAnalytics(
     throw new AppError("Forbidden: you do not have access to this branch", 403);
   }
 
-  const branchWhere: Prisma.BranchWhereInput = {
-    organizationId: caller.organizationId,
-    deletedAt: null,
-    ...(query.branchId
-      ? { id: query.branchId }
-      : caller.allBranchesAccess
-        ? {}
-        : { id: { in: caller.branchIds } }),
-  };
-
-  const branches = await prisma.branch.findMany({
-    where: branchWhere,
-    select: { id: true, code: true, name: true, city: true, capacity: true, monthlyRevenueTarget: true },
-    orderBy: { name: "asc" },
-  });
+  const branchIdFilter = query.branchId
+    ? { id: query.branchId }
+    : caller.allBranchesAccess
+      ? {}
+      : { id: { in: caller.branchIds } };
+  const entityBranchScope = query.branchId
+    ? { branchId: query.branchId }
+    : caller.allBranchesAccess
+      ? {}
+      : { branchId: { in: caller.branchIds } };
 
   const dateFilter =
     query.dateFrom || query.dateTo
@@ -291,70 +292,89 @@ export async function getBranchPerformanceAnalytics(
         }
       : {};
 
-  const rows = await Promise.all(
-    branches.map(async (b) => {
-      const [activeMembers, activeMemberships, revenueAgg, duesAgg, leadsCount, convertedLeads] =
-        await Promise.all([
-          prisma.member.count({
-            where: { organizationId: caller.organizationId, branchId: b.id, deletedAt: null, status: "ACTIVE" },
-          }),
-          prisma.membership.count({
-            where: { organizationId: caller.organizationId, branchId: b.id, status: "ACTIVE" },
-          }),
-          prisma.payment.aggregate({
-            where: {
-              organizationId: caller.organizationId,
-              branchId: b.id,
-              status: { in: ["SUCCESS", "PAID", "PARTIALLY_REFUNDED"] },
-              ...dateFilter,
-            },
-            _sum: { amountInr: true, refundedAmountInr: true },
-          }),
-          prisma.invoice.aggregate({
-            where: {
-              organizationId: caller.organizationId,
-              branchId: b.id,
-              status: { in: ["ISSUED", "PARTIALLY_PAID", "PENDING", "OVERDUE"] },
-              balanceDueInr: { gt: 0 },
-            },
-            _sum: { balanceDueInr: true },
-          }),
-          prisma.lead.count({
-            where: { organizationId: caller.organizationId, branchId: b.id, deletedAt: null, isArchived: false },
-          }),
-          prisma.lead.count({
-            where: {
-              organizationId: caller.organizationId,
-              branchId: b.id,
-              deletedAt: null,
-              isArchived: false,
-              stage: "CONVERTED",
-            },
-          }),
-        ]);
+  const [branches, memberGroups, membershipGroups, revenueGroups, duesGroups, leadGroups] =
+    await Promise.all([
+      prisma.branch.findMany({
+        where: { organizationId: caller.organizationId, deletedAt: null, ...branchIdFilter },
+        select: { id: true, code: true, name: true, city: true, capacity: true, monthlyRevenueTarget: true },
+        orderBy: { name: "asc" },
+      }),
+      prisma.member.groupBy({
+        by: ["branchId"],
+        where: { organizationId: caller.organizationId, deletedAt: null, status: "ACTIVE", ...entityBranchScope },
+        _count: { _all: true },
+      }),
+      prisma.membership.groupBy({
+        by: ["branchId"],
+        where: { organizationId: caller.organizationId, status: "ACTIVE", ...entityBranchScope },
+        _count: { _all: true },
+      }),
+      prisma.payment.groupBy({
+        by: ["branchId"],
+        where: {
+          organizationId: caller.organizationId,
+          status: { in: ["SUCCESS", "PAID", "PARTIALLY_REFUNDED"] },
+          ...entityBranchScope,
+          ...dateFilter,
+        },
+        _sum: { amountInr: true, refundedAmountInr: true },
+      }),
+      prisma.invoice.groupBy({
+        by: ["branchId"],
+        where: {
+          organizationId: caller.organizationId,
+          status: { in: ["ISSUED", "PARTIALLY_PAID", "PENDING", "OVERDUE"] },
+          balanceDueInr: { gt: 0 },
+          ...entityBranchScope,
+        },
+        _sum: { balanceDueInr: true },
+      }),
+      prisma.lead.groupBy({
+        by: ["branchId", "stage"],
+        where: { organizationId: caller.organizationId, deletedAt: null, isArchived: false, ...entityBranchScope },
+        _count: { _all: true },
+      }),
+    ]);
 
-      const netRevenueInr = round2(
-        Number(revenueAgg._sum.amountInr ?? 0) - Number(revenueAgg._sum.refundedAmountInr ?? 0)
-      );
+  const activeMemberMap = new Map(memberGroups.map((g) => [g.branchId, g._count._all]));
+  const activeMembershipMap = new Map(membershipGroups.map((g) => [g.branchId, g._count._all]));
+  const revenueMap = new Map(
+    revenueGroups.map((g) => [
+      g.branchId,
+      round2(Number(g._sum.amountInr ?? 0) - Number(g._sum.refundedAmountInr ?? 0)),
+    ])
+  );
+  const duesMap = new Map(duesGroups.map((g) => [g.branchId, round2(Number(g._sum.balanceDueInr ?? 0))]));
 
+  const leadTotalsMap = new Map<string, number>();
+  const convertedLeadsMap = new Map<string, number>();
+  for (const g of leadGroups) {
+    leadTotalsMap.set(g.branchId, (leadTotalsMap.get(g.branchId) ?? 0) + g._count._all);
+    if (g.stage === "CONVERTED") {
+      convertedLeadsMap.set(g.branchId, (convertedLeadsMap.get(g.branchId) ?? 0) + g._count._all);
+    }
+  }
+
+  return branches
+    .map((b) => {
+      const totalLeads = leadTotalsMap.get(b.id) ?? 0;
+      const convertedLeads = convertedLeadsMap.get(b.id) ?? 0;
       return {
         branchId: b.id,
         branchCode: b.code,
         branchName: b.name,
         city: b.city,
         monthlyRevenueTargetInr: Number(b.monthlyRevenueTarget),
-        activeMembers,
-        activeMemberships,
-        netRevenueInr,
-        outstandingDuesInr: round2(Number(duesAgg._sum.balanceDueInr ?? 0)),
-        totalLeads: leadsCount,
+        activeMembers: activeMemberMap.get(b.id) ?? 0,
+        activeMemberships: activeMembershipMap.get(b.id) ?? 0,
+        netRevenueInr: revenueMap.get(b.id) ?? 0,
+        outstandingDuesInr: duesMap.get(b.id) ?? 0,
+        totalLeads,
         convertedLeads,
-        leadConversionRatePct: leadsCount > 0 ? round2((convertedLeads / leadsCount) * 100) : 0,
+        leadConversionRatePct: totalLeads > 0 ? round2((convertedLeads / totalLeads) * 100) : 0,
       };
     })
-  );
-
-  return rows.sort((a, b) => b.netRevenueInr - a.netRevenueInr);
+    .sort((a, b) => b.netRevenueInr - a.netRevenueInr);
 }
 
 export async function getTrainerPerformanceAnalytics(
@@ -429,23 +449,27 @@ export async function getConsolidatedAnalyticsOverview(
   caller: AuthenticatedContext,
   query: AnalyticsFilterQuery
 ) {
-  const [revenue, memberships, retention] = await Promise.all([
-    getRevenueAnalytics(caller, query),
-    getMembershipAnalytics(caller, query),
-    getMemberRetentionAnalytics(caller, query),
-  ]);
-  const [leads, branches, trainers] = await Promise.all([
-    getLeadConversionAnalytics(caller, query),
-    getBranchPerformanceAnalytics(caller, query),
-    getTrainerPerformanceAnalytics(caller, query),
-  ]);
+  return appCache.getOrSet(
+    orgCacheKey(caller.organizationId, "analytics", analyticsCacheSuffix("overview", caller, query)),
+    20_000,
+    async () => {
+      const [revenue, memberships, retention, leads, branches, trainers] = await Promise.all([
+        getRevenueAnalytics(caller, query),
+        getMembershipAnalytics(caller, query),
+        getMemberRetentionAnalytics(caller, query),
+        getLeadConversionAnalytics(caller, query),
+        getBranchPerformanceAnalytics(caller, query),
+        getTrainerPerformanceAnalytics(caller, query),
+      ]);
 
-  return {
-    revenue,
-    memberships,
-    retention,
-    leads,
-    branches,
-    trainers,
-  };
+      return {
+        revenue,
+        memberships,
+        retention,
+        leads,
+        branches,
+        trainers,
+      };
+    }
+  );
 }

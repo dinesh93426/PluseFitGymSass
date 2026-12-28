@@ -38,6 +38,9 @@ const executionWorker = new Worker(
     connection,
     prefix: env.QUEUE_PREFIX,
     concurrency: env.WORKER_CONCURRENCY,
+    drainDelay: 30,
+    stalledInterval: 60000,
+    lockDuration: 60000,
   }
 );
 
@@ -54,6 +57,9 @@ const scheduledRemindersWorker = new Worker(
     connection,
     prefix: env.QUEUE_PREFIX,
     concurrency: env.WORKER_CONCURRENCY,
+    drainDelay: 30,
+    stalledInterval: 60000,
+    lockDuration: 60000,
   }
 );
 
@@ -64,25 +70,25 @@ const expiryWorker = new Worker(
     const emailResult = await runMembershipRenewalEmailSweep();
     return { automationResult, emailResult };
   },
-  { connection, prefix: env.QUEUE_PREFIX, concurrency: 2 }
+  { connection, prefix: env.QUEUE_PREFIX, concurrency: 2, drainDelay: 30, stalledInterval: 60000, lockDuration: 60000 }
 );
 
 const paymentDueWorker = new Worker(
   QUEUE_NAMES.PAYMENT_REMINDER_CHECKS,
   async () => runAutomationSweeps({ sweepType: "PAYMENT_REMINDER" }),
-  { connection, prefix: env.QUEUE_PREFIX, concurrency: 2 }
+  { connection, prefix: env.QUEUE_PREFIX, concurrency: 2, drainDelay: 30, stalledInterval: 60000, lockDuration: 60000 }
 );
 
 const birthdayWorker = new Worker(
   QUEUE_NAMES.BIRTHDAY_MESSAGES,
   async () => runAutomationSweeps({ sweepType: "BIRTHDAY" }),
-  { connection, prefix: env.QUEUE_PREFIX, concurrency: 2 }
+  { connection, prefix: env.QUEUE_PREFIX, concurrency: 2, drainDelay: 30, stalledInterval: 60000, lockDuration: 60000 }
 );
 
 const leadFollowUpWorker = new Worker(
   QUEUE_NAMES.LEAD_FOLLOWUPS,
   async () => runAutomationSweeps({ sweepType: "LEAD_FOLLOWUP" }),
-  { connection, prefix: env.QUEUE_PREFIX, concurrency: 2 }
+  { connection, prefix: env.QUEUE_PREFIX, concurrency: 2, drainDelay: 30, stalledInterval: 60000, lockDuration: 60000 }
 );
 
 const aiInsightsWorker = new Worker(
@@ -132,19 +138,19 @@ const aiInsightsWorker = new Worker(
     }
     return { processedOrganizations: results.length, results };
   },
-  { connection, prefix: env.QUEUE_PREFIX, concurrency: 2 }
+  { connection, prefix: env.QUEUE_PREFIX, concurrency: 2, drainDelay: 30, stalledInterval: 60000, lockDuration: 60000 }
 );
 
 const saasLifecycleWorker = new Worker(
   QUEUE_NAMES.SAAS_LIFECYCLE,
   async () => runSubscriptionLifecycleSweep(),
-  { connection, prefix: env.QUEUE_PREFIX, concurrency: 1 }
+  { connection, prefix: env.QUEUE_PREFIX, concurrency: 1, drainDelay: 30, stalledInterval: 60000, lockDuration: 60000 }
 );
 
 const creditMaintenanceWorker = new Worker(
   QUEUE_NAMES.CREDIT_MAINTENANCE,
   async () => runCreditMaintenanceSweep(),
-  { connection, prefix: env.QUEUE_PREFIX, concurrency: 1 }
+  { connection, prefix: env.QUEUE_PREFIX, concurrency: 1, drainDelay: 30, stalledInterval: 60000, lockDuration: 60000 }
 );
 
 workers.push(

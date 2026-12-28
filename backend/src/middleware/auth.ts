@@ -27,68 +27,86 @@ export async function authenticate(req: Request, _res: Response, next: NextFunct
       throw new AppError("Invalid or expired access token", 401);
     }
 
-    const user = await prisma.user.findFirst({
-      where: {
-        id: decoded.sub,
-        organizationId: decoded.orgId,
-        deletedAt: null,
-      },
-      include: {
-        organization: {
-          select: { id: true, status: true, deletedAt: true },
-        },
-        role: {
-          include: {
-            rolePermissions: { include: { permission: true } },
-          },
-        },
-        userRoles: {
-          include: {
-            role: {
-              include: {
-                rolePermissions: { include: { permission: true } },
-              },
-            },
-          },
-        },
-        userBranches: {
-          select: { branchId: true },
-        },
-      },
-    });
+    const rows = await prisma.$queryRaw<
+      Array<{
+        id: string;
+        organizationId: string | null;
+        email: string;
+        fullName: string;
+        status: string;
+        branchId: string | null;
+        allBranchesAccess: boolean;
+        orgStatus: string | null;
+        orgDeletedAt: Date | null;
+        roleSlugs: string[] | null;
+        permissionCodes: string[] | null;
+        userBranchIds: string[] | null;
+      }>
+    >`
+      SELECT
+        u."id",
+        u."organizationId",
+        u."email",
+        u."fullName",
+        u."status"::text AS "status",
+        u."branchId",
+        u."allBranchesAccess",
+        o."status"::text AS "orgStatus",
+        o."deletedAt" AS "orgDeletedAt",
+        ARRAY(
+          SELECT DISTINCT r."slug"
+          FROM "roles" r
+          WHERE r."slug" <> ${SYSTEM_ROLE_SLUGS.SUPER_ADMIN}
+            AND (
+              r."id" = u."roleId"
+              OR EXISTS (
+                SELECT 1 FROM "user_roles" ur
+                WHERE ur."userId" = u."id" AND ur."roleId" = r."id"
+              )
+            )
+        ) AS "roleSlugs",
+        ARRAY(
+          SELECT DISTINCT p."code"
+          FROM "permissions" p
+          INNER JOIN "role_permissions" rp ON rp."permissionId" = p."id"
+          INNER JOIN "roles" r ON r."id" = rp."roleId"
+          WHERE r."slug" <> ${SYSTEM_ROLE_SLUGS.SUPER_ADMIN}
+            AND (
+              r."id" = u."roleId"
+              OR EXISTS (
+                SELECT 1 FROM "user_roles" ur
+                WHERE ur."userId" = u."id" AND ur."roleId" = r."id"
+              )
+            )
+        ) AS "permissionCodes",
+        ARRAY(
+          SELECT DISTINCT ub."branchId"::text
+          FROM "user_branches" ub
+          WHERE ub."userId" = u."id"
+        ) AS "userBranchIds"
+      FROM "users" u
+      LEFT JOIN "organizations" o ON o."id" = u."organizationId"
+      WHERE u."id" = ${decoded.sub}::uuid
+        AND u."organizationId" = ${decoded.orgId}::uuid
+        AND u."deletedAt" IS NULL
+      LIMIT 1
+    `;
 
+    const user = rows[0];
     if (!user || user.status !== "ACTIVE" || !user.organizationId) {
       throw new AppError("Account is inactive or no longer exists", 401);
     }
 
-    if (!user.organization || user.organization.deletedAt || user.organization.status === "SUSPENDED") {
+    if (user.orgDeletedAt || user.orgStatus === "SUSPENDED" || !user.orgStatus) {
       throw new AppError("Organization is suspended or unavailable", 403);
     }
 
-    const roleSlugSet = new Set<string>();
-    const permissionSet = new Set<string>();
-
-    if (user.role && user.role.slug !== SYSTEM_ROLE_SLUGS.SUPER_ADMIN) {
-      roleSlugSet.add(user.role.slug);
-      for (const rp of user.role.rolePermissions) {
-        permissionSet.add(rp.permission.code);
-      }
-    }
-
-    for (const ur of user.userRoles) {
-      if (ur.role.slug === SYSTEM_ROLE_SLUGS.SUPER_ADMIN) continue;
-      roleSlugSet.add(ur.role.slug);
-      for (const rp of ur.role.rolePermissions) {
-        permissionSet.add(rp.permission.code);
-      }
-    }
-
-    const branchIdSet = new Set<string>(user.userBranches.map((ub) => ub.branchId));
+    const roles = user.roleSlugs ?? [];
+    const branchIdSet = new Set<string>(user.userBranchIds ?? []);
     if (user.branchId) {
       branchIdSet.add(user.branchId);
     }
 
-    const roles = Array.from(roleSlugSet);
     const isTopOrgAdmin = roles.includes(SYSTEM_ROLE_SLUGS.GYM_OWNER);
     const isBranchLimited =
       roles.includes(SYSTEM_ROLE_SLUGS.BRANCH_MANAGER) ||
@@ -100,7 +118,7 @@ export async function authenticate(req: Request, _res: Response, next: NextFunct
       email: user.email,
       fullName: user.fullName,
       roles,
-      permissions: Array.from(permissionSet),
+      permissions: user.permissionCodes ?? [],
       branchIds: Array.from(branchIdSet),
       allBranchesAccess: !isBranchLimited && (isTopOrgAdmin || user.allBranchesAccess),
     };

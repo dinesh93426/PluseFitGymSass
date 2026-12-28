@@ -19,7 +19,10 @@ function normalizeCloudPgUrl(rawUrl: string): string | undefined {
       parsed.searchParams.set("pool_timeout", "30");
     }
     if (!parsed.searchParams.has("connection_limit")) {
-      parsed.searchParams.set("connection_limit", "5");
+      parsed.searchParams.set(
+        "connection_limit",
+        process.env.PRISMA_CONNECTION_LIMIT?.trim() || "12"
+      );
     }
     if (parsed.hostname.includes("-pooler") && !parsed.searchParams.has("pgbouncer")) {
       parsed.searchParams.set("pgbouncer", "true");

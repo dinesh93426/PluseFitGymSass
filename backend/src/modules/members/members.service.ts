@@ -4,6 +4,7 @@ import { recordAuditLog } from "../../services/audit.service";
 import { AuthenticatedContext } from "../../middleware/tenantContext";
 import { AppError } from "../../utils/apiResponse";
 import { safeEmitAutomationEvent } from "../automations/automations.service";
+import { invalidateOrgAnalyticsCache } from "../../utils/cache";
 import { assertOrganizationCapacity } from "../saas/entitlements.service";
 import { getZonedDateParts, zonedStartOfDayUtc } from "../memberships/membership.utils";
 import {
@@ -202,6 +203,8 @@ export async function createMember(
     memberId: created.id,
     dedupKeySuffix: created.id,
   });
+
+  invalidateOrgAnalyticsCache(caller.organizationId);
 
   return serializeMember(created, canSensitive);
 }

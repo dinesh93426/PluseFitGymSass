@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
   Building2,
@@ -15,24 +16,54 @@ import {
   WalletCards,
 } from "lucide-react";
 import { exportRowsToCsv } from "@/components/marketing/marketing-helpers";
-import { motion } from "framer-motion";
 import { KpiCard } from "@/components/shared/kpi-card";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { RevenueAnalyticsCard } from "@/components/dashboard/revenue-analytics-card";
-import { MembershipAnalyticsCard } from "@/components/dashboard/membership-analytics-card";
-import { AttendanceAnalyticsCard } from "@/components/dashboard/attendance-analytics-card";
-import {
-  RecentTransactionsTableCard,
-  RenewalsTableCard,
-} from "@/components/dashboard/renewals-and-transactions";
-import {
-  AiBusinessInsightsCard,
-  CrmOverviewCard,
-  RecentActivitiesTimeline,
-} from "@/components/dashboard/crm-ai-activities";
+
+const ChartSkeleton = () => (
+  <Card className="lg:col-span-6 p-6">
+    <Skeleton className="h-5 w-44" />
+    <Skeleton className="mt-4 h-56 w-full rounded-xl" />
+  </Card>
+);
+
+const RevenueAnalyticsCard = dynamic(
+  () => import("@/components/dashboard/revenue-analytics-card").then((m) => m.RevenueAnalyticsCard),
+  { ssr: false, loading: () => <ChartSkeleton /> }
+);
+const MembershipAnalyticsCard = dynamic(
+  () => import("@/components/dashboard/membership-analytics-card").then((m) => m.MembershipAnalyticsCard),
+  { ssr: false, loading: () => <ChartSkeleton /> }
+);
+const AttendanceAnalyticsCard = dynamic(
+  () => import("@/components/dashboard/attendance-analytics-card").then((m) => m.AttendanceAnalyticsCard),
+  { ssr: false, loading: () => <ChartSkeleton /> }
+);
+const RecentTransactionsTableCard = dynamic(
+  () =>
+    import("@/components/dashboard/renewals-and-transactions").then(
+      (m) => m.RecentTransactionsTableCard
+    ),
+  { ssr: false, loading: () => <ChartSkeleton /> }
+);
+const RenewalsTableCard = dynamic(
+  () => import("@/components/dashboard/renewals-and-transactions").then((m) => m.RenewalsTableCard),
+  { ssr: false, loading: () => <ChartSkeleton /> }
+);
+const AiBusinessInsightsCard = dynamic(
+  () => import("@/components/dashboard/crm-ai-activities").then((m) => m.AiBusinessInsightsCard),
+  { ssr: false, loading: () => <ChartSkeleton /> }
+);
+const CrmOverviewCard = dynamic(
+  () => import("@/components/dashboard/crm-ai-activities").then((m) => m.CrmOverviewCard),
+  { ssr: false, loading: () => <ChartSkeleton /> }
+);
+const RecentActivitiesTimeline = dynamic(
+  () => import("@/components/dashboard/crm-ai-activities").then((m) => m.RecentActivitiesTimeline),
+  { ssr: false, loading: () => <ChartSkeleton /> }
+);
 import { useAuthStore } from "@/store/useAuthStore";
 import { useGymStore } from "@/store/useGymStore";
 import { useTenantContext } from "@/hooks/useFilteredData";
@@ -213,12 +244,7 @@ export default function DashboardClient() {
   const inactiveCount = scopedMembers.filter((m) => m.visitsThisMonth <= 2).length;
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.2 }}
-      className="dashboard-page space-y-6"
-    >
+    <div className="dashboard-page space-y-6">
       {/* 1. Deep Teal Owner Dashboard Hero Header */}
       <div className="dashboard-hero flex flex-col gap-4 rounded-2xl border border-[#064943] bg-[#075B55] p-5 text-white shadow-[0_6px_20px_rgba(7,91,85,0.12)] sm:p-6 lg:flex-row lg:items-center lg:justify-between">
         <div>
@@ -477,6 +503,6 @@ export default function DashboardClient() {
           </CardContent>
         </Card>
       </div>
-    </motion.div>
+    </div>
   );
 }

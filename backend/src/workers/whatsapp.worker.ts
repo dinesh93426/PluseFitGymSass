@@ -25,6 +25,9 @@ const deliveryWorker = new Worker(
     connection,
     prefix: env.QUEUE_PREFIX,
     concurrency: env.WORKER_CONCURRENCY,
+    drainDelay: 30,
+    stalledInterval: 60000,
+    lockDuration: 60000,
   }
 );
 
@@ -38,6 +41,9 @@ const retryWorker = new Worker(
     connection,
     prefix: env.QUEUE_PREFIX,
     concurrency: env.WORKER_CONCURRENCY,
+    drainDelay: 30,
+    stalledInterval: 60000,
+    lockDuration: 60000,
   }
 );
 

@@ -5,6 +5,7 @@ import { authenticate, requireOrganization, requirePermission } from "../../midd
 import { validateRequest } from "../../middleware/validateRequest";
 import { AppError, sendSuccess } from "../../utils/apiResponse";
 import { recordAuditLog } from "../../services/audit.service";
+import { appCache, invalidateOrgCache, orgCacheKey } from "../../utils/cache";
 
 const router = Router();
 
@@ -29,15 +30,20 @@ router.get(
   requirePermission("organizations.view"),
   async (req, res, next) => {
     try {
-      const org = await prisma.organization.findFirst({
-        where: { id: req.auth!.organizationId, deletedAt: null },
-        include: {
-          branches: {
-            where: { deletedAt: null },
-            select: { id: true, code: true, name: true, city: true, status: true },
-          },
-        },
-      });
+      const org = await appCache.getOrSet(
+        orgCacheKey(req.auth!.organizationId, "profile", "current"),
+        45_000,
+        async () =>
+          prisma.organization.findFirst({
+            where: { id: req.auth!.organizationId, deletedAt: null },
+            include: {
+              branches: {
+                where: { deletedAt: null },
+                select: { id: true, code: true, name: true, city: true, status: true },
+              },
+            },
+          })
+      );
       if (!org) throw new AppError("Organization not found", 404);
       return sendSuccess(res, "Organization retrieved", org);
     } catch (err) {
@@ -58,6 +64,7 @@ router.patch(
         where: { id: req.auth!.organizationId },
         data: req.body,
       });
+      invalidateOrgCache(req.auth!.organizationId);
       await recordAuditLog({
         organizationId: req.auth!.organizationId,
         actorUserId: req.auth!.userId,
