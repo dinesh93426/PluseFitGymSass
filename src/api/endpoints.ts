@@ -157,6 +157,7 @@ export const API_ENDPOINTS = {
     TEST_MESSAGE: "/whatsapp/test-message",
     MESSAGE_STATS: "/whatsapp/messages/stats",
     CAMPAIGNS: "/whatsapp/campaigns",
+    MEDIA_UPLOAD: "/whatsapp/media/upload",
     TEMPLATES: "/whatsapp/templates",
     TEMPLATE_SYNC: "/whatsapp/templates/sync",
   },

@@ -7,6 +7,7 @@ import {
   FileText,
   GitBranch,
   History,
+  ImagePlus,
   LayoutDashboard,
   Megaphone,
   MessageSquareText,
@@ -37,6 +38,12 @@ export default function WhatsAppAutomationPage() {
         description="Centralized VYQORA WhatsApp service: monitor your credit wallet, enable reminder schedules, and track member delivery history."
         actions={
           <div className="flex flex-wrap gap-2">
+            <Link href="/campaigns?offer=1">
+              <Button>
+                <ImagePlus className="h-4 w-4" />
+                Send Offer Image
+              </Button>
+            </Link>
             <Link href="/campaigns">
               <Button variant="outline">
                 <Megaphone className="h-4 w-4 text-[#075B55]" />

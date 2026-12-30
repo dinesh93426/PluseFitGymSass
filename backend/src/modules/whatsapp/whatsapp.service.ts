@@ -48,6 +48,7 @@ import {
   SendTestWhatsAppMessageInput,
   SendWhatsAppMessageInput,
   UpdateWhatsAppTemplateInput,
+  UploadWhatsAppMediaInput,
   UpsertWhatsAppConsentInput,
 } from "./whatsapp.validation";
 
@@ -865,6 +866,52 @@ export async function assertWhatsAppCompliancePolicy(params: {
 // TEMPLATES
 // -----------------------------------------------------------------------------
 
+export async function uploadWhatsAppOfferMedia(
+  caller: AuthenticatedContext,
+  input: UploadWhatsAppMediaInput,
+  ipAddress?: string
+) {
+  const sender = await resolveWhatsAppSender(caller.organizationId);
+  const provider = getWhatsAppProviderAdapter();
+  if (!provider.uploadMedia) {
+    throw new AppError("Active WhatsApp provider adapter does not support media upload", 400);
+  }
+
+  const strippedBase64 = input.dataBase64.replace(/^data:[^;]+;base64,/i, "").trim();
+  const buffer = Buffer.from(strippedBase64, "base64");
+  if (buffer.length === 0) {
+    throw new AppError("Uploaded image file was empty", 400);
+  }
+  if (buffer.length > 5 * 1024 * 1024) {
+    throw new AppError("Offer image must be under 5 MB", 400);
+  }
+
+  const { mediaId } = await provider.uploadMedia({
+    phoneNumberId: sender.phoneNumberId,
+    accessToken: sender.accessToken,
+    buffer,
+    mimeType: input.mimeType,
+    fileName: input.fileName,
+  });
+
+  await recordAuditLog({
+    organizationId: caller.organizationId,
+    actorUserId: caller.userId,
+    action: "WHATSAPP_MEDIA_UPLOADED",
+    targetType: "WhatsAppMedia",
+    targetId: mediaId,
+    metadata: { mimeType: input.mimeType, bytes: buffer.length, fileName: input.fileName },
+    ipAddress,
+  });
+
+  return {
+    mediaId,
+    mediaUrl: `meta-media:${mediaId}`,
+    mimeType: input.mimeType,
+    bytes: buffer.length,
+  };
+}
+
 export async function createWhatsAppTemplate(
   caller: AuthenticatedContext,
   input: CreateWhatsAppTemplateInput,
@@ -879,23 +926,25 @@ export async function createWhatsAppTemplate(
   let approvalStatus: WhatsAppTemplateStatus = WhatsAppTemplateStatus.DRAFT;
 
   if (input.submitToMeta) {
-    if (!conn || conn.status !== "CONNECTED" || !conn.encryptedAccessToken) {
-      throw new AppError("Connect an active WhatsApp Business account before submitting templates to Meta", 400);
-    }
+    const sender = await resolveWhatsAppSender(caller.organizationId);
     const provider = getWhatsAppProviderAdapter();
     if (provider.submitTemplate) {
+      const normalizedHeaderType =
+        input.headerType && input.headerType !== "NONE" ? input.headerType : null;
       const submitted = await provider.submitTemplate({
-        wabaId: conn.wabaId,
-        accessToken: decryptSecret(conn.encryptedAccessToken),
+        wabaId: sender.wabaId,
+        accessToken: sender.accessToken,
         name: input.name,
         category: input.category,
         language: input.language,
+        headerType: normalizedHeaderType,
         bodyText: input.bodyText,
-        headerText: input.headerText ?? null,
+        headerText: normalizedHeaderType === "TEXT" ? (input.headerText ?? null) : null,
         footerText: input.footerText ?? null,
+        sampleValues: Object.values(input.sampleValuesJson ?? {}),
       });
       metaTemplateId = submitted.metaTemplateId;
-      approvalStatus = submitted.status === "APPROVED" ? "PENDING" : submitted.status;
+      approvalStatus = submitted.status === "APPROVED" ? "APPROVED" : "PENDING";
     }
   }
 
@@ -908,7 +957,7 @@ export async function createWhatsAppTemplate(
       templateKey: input.templateKey ?? null,
       category: input.category,
       language: input.language,
-      headerType: input.headerType ?? null,
+      headerType: input.headerType && input.headerType !== "NONE" ? input.headerType : null,
       headerText: input.headerText ?? null,
       bodyText: input.bodyText,
       footerText: input.footerText ?? null,
@@ -937,6 +986,7 @@ export async function listWhatsAppTemplates(
   caller: AuthenticatedContext,
   query: ListWhatsAppTemplatesQuery
 ) {
+  await seedDefaultWhatsAppTemplatesForOrg(caller.organizationId);
   return prisma.whatsAppTemplate.findMany({
     where: {
       organizationId: caller.organizationId,
@@ -1033,6 +1083,8 @@ export async function syncWhatsAppTemplatesFromProvider(
       : null;
 
     const target = exactMatch ?? fallbackMatch;
+    const defaultSpec = DEFAULT_GYM_WHATSAPP_TEMPLATES.find((d) => d.name === r.name);
+    const resolvedHeaderType = r.headerType ?? defaultSpec?.headerType ?? null;
     if (target) {
       await prisma.whatsAppTemplate.update({
         where: { id: target.id },
@@ -1041,6 +1093,7 @@ export async function syncWhatsAppTemplatesFromProvider(
           language: r.language,
           metaTemplateId: r.metaTemplateId,
           category: r.category,
+          ...(resolvedHeaderType ? { headerType: resolvedHeaderType } : {}),
           approvalStatus: r.status,
           rejectionReason: r.rejectedReason ?? null,
           lastSyncedAt: now,
@@ -1048,7 +1101,6 @@ export async function syncWhatsAppTemplatesFromProvider(
       });
       synced.push(target.id);
     } else {
-      const defaultSpec = DEFAULT_GYM_WHATSAPP_TEMPLATES.find((d) => d.name === r.name);
       const created = await prisma.whatsAppTemplate.create({
         data: {
           organizationId: caller.organizationId,
@@ -1058,6 +1110,7 @@ export async function syncWhatsAppTemplatesFromProvider(
           templateKey: defaultSpec?.templateKey ?? null,
           category: r.category,
           language: r.language,
+          headerType: resolvedHeaderType,
           bodyText: defaultSpec?.bodyText ?? "Synced from Meta WhatsApp Business Manager",
           footerText: defaultSpec?.footerText ?? null,
           variables: defaultSpec ? [...defaultSpec.variables] : [],
@@ -1080,6 +1133,7 @@ export async function syncWhatsAppTemplatesFromProvider(
       "gym_membership_expiring_notice",
       "gym_membership_expired_notice",
       "gym_birthday_greeting",
+      "gym_special_offer_promo",
     ];
     const sampleMap: Record<string, string[]> = {
       gym_renewal_reminder_7d: ["Aarav Sharma", "Gold Plan", "VYQORA Gym", "31 Dec 2026"],
@@ -1087,6 +1141,12 @@ export async function syncWhatsAppTemplatesFromProvider(
       gym_membership_expiring_notice: ["Aarav Sharma", "Gold Plan", "VYQORA Gym", "31 Dec 2026"],
       gym_membership_expired_notice: ["Aarav Sharma", "Gold Plan", "VYQORA Gym", "31 Dec 2026"],
       gym_birthday_greeting: ["Aarav Sharma", "VYQORA Gym"],
+      gym_special_offer_promo: [
+        "Aarav Sharma",
+        "VYQORA Gym",
+        "Flat 20% off annual renewal this week!",
+        "31 Dec 2026",
+      ],
     };
 
     for (const tplName of coreScheduleTemplateNames) {
@@ -1107,6 +1167,7 @@ export async function syncWhatsAppTemplatesFromProvider(
           name: localTpl.name,
           category: localTpl.category,
           language: localTpl.language,
+          headerType: localTpl.headerType,
           bodyText: localTpl.bodyText,
           headerText: localTpl.headerText,
           footerText: localTpl.footerText,
@@ -1220,9 +1281,6 @@ export async function createWhatsAppCampaign(
   input: CreateWhatsAppCampaignInput,
   ipAddress?: string
 ) {
-  if (env.NODE_ENV === "production" && !env.isRedisConfigured) {
-    throw new AppError("WhatsApp campaign delivery is unavailable because the production queue is not configured", 503);
-  }
   if (input.branchId && !caller.allBranchesAccess && !caller.branchIds.includes(input.branchId)) {
     throw new AppError("Forbidden: you do not have access to this branch", 403);
   }
@@ -1238,17 +1296,21 @@ export async function createWhatsAppCampaign(
   });
   if (existing) return { campaign: existing, idempotentReplay: true };
 
-  const { conn } = await getActiveConnectionWithDecryptedToken(caller.organizationId);
+  const sender = await resolveWhatsAppSender(caller.organizationId);
+  await assertWhatsAppMessagingAllowed(caller.organizationId);
+
   const template = await prisma.whatsAppTemplate.findFirst({
     where: {
       id: input.templateId,
       organizationId: caller.organizationId,
-      connectionId: conn.id,
       approvalStatus: WhatsAppTemplateStatus.APPROVED,
     },
   });
   if (!template) {
-    throw new AppError("Choose an approved WhatsApp template belonging to your connected Meta account", 400);
+    throw new AppError("Choose an approved WhatsApp template before sending", 400);
+  }
+  if (String(template.headerType ?? "").toUpperCase() === "IMAGE" && !input.mediaUrl) {
+    throw new AppError("Upload or paste an offer image URL for this image-header template", 400);
   }
 
   const now = new Date();
@@ -1257,7 +1319,18 @@ export async function createWhatsAppCampaign(
   const scope = campaignBranchScope(caller, input.branchId);
   let memberIds: string[];
 
-  if (input.audienceType === "SELECTED_MEMBERS") {
+  if (input.audienceType === "ALL_MEMBERS") {
+    const members = await prisma.member.findMany({
+      where: {
+        organizationId: caller.organizationId,
+        deletedAt: null,
+        phone: { not: "" },
+        ...scope,
+      },
+      select: { id: true },
+    });
+    memberIds = members.map((member) => member.id);
+  } else if (input.audienceType === "SELECTED_MEMBERS") {
     const selected = await prisma.member.findMany({
       where: {
         organizationId: caller.organizationId,
@@ -1341,7 +1414,45 @@ export async function createWhatsAppCampaign(
   });
   if (members.length === 0) throw new AppError("No matching members were found for this campaign", 400);
 
-  const phoneNumbers = members.map((member) => normalizePhone(member.phone));
+  const phoneNumbers = Array.from(new Set(members.map((member) => normalizePhone(member.phone))));
+  if (input.autoOptInMembers && phoneNumbers.length > 0) {
+    const existingConsents = await prisma.whatsAppConsent.findMany({
+      where: { organizationId: caller.organizationId, phone: { in: phoneNumbers } },
+      select: { phone: true, optedOut: true },
+    });
+    const optedOutPhones = new Set(
+      existingConsents.filter((c) => c.optedOut).map((c) => c.phone)
+    );
+    const toOptIn = members.filter((m) => !optedOutPhones.has(normalizePhone(m.phone)));
+    for (let i = 0; i < toOptIn.length; i += 20) {
+      await Promise.all(
+        toOptIn.slice(i, i + 20).map((m) => {
+          const normalized = normalizePhone(m.phone);
+          return prisma.whatsAppConsent.upsert({
+            where: { organizationId_phone: { organizationId: caller.organizationId, phone: normalized } },
+            create: {
+              organizationId: caller.organizationId,
+              memberId: m.id,
+              phone: normalized,
+              transactionalStatus: ConsentStatus.OPTED_IN,
+              promotionalStatus: ConsentStatus.OPTED_IN,
+              optedOut: false,
+              optInAt: now,
+              optInSource: "CAMPAIGN_BROADCAST_CONFIRMED",
+            },
+            update: {
+              memberId: m.id,
+              transactionalStatus: ConsentStatus.OPTED_IN,
+              promotionalStatus: ConsentStatus.OPTED_IN,
+              optInAt: now,
+              optInSource: "CAMPAIGN_BROADCAST_CONFIRMED",
+            },
+          });
+        })
+      );
+    }
+  }
+
   const consents = await prisma.whatsAppConsent.findMany({
     where: { organizationId: caller.organizationId, phone: { in: phoneNumbers } },
     select: { phone: true, optedOut: true, transactionalStatus: true, promotionalStatus: true },
@@ -1354,7 +1465,10 @@ export async function createWhatsAppCampaign(
       consent.promotionalStatus === ConsentStatus.OPTED_IN;
   });
   if (eligibleMembers.length === 0) {
-    throw new AppError("No members match the campaign audience and recorded WhatsApp consent requirements", 400);
+    throw new AppError(
+      "No eligible opted-in members matched this audience. Confirm WhatsApp member consent before sending.",
+      400
+    );
   }
 
   const scheduledAt = input.scheduledFor ? new Date(input.scheduledFor) : now;
@@ -1364,7 +1478,7 @@ export async function createWhatsAppCampaign(
     campaign = await prisma.whatsAppCampaign.create({
       data: {
         organizationId: caller.organizationId,
-        connectionId: conn.id,
+        connectionId: sender.conn?.id ?? null,
         templateId: template.id,
         branchId: input.branchId ?? null,
         name: input.name,
@@ -1374,6 +1488,9 @@ export async function createWhatsAppCampaign(
           renewalWithinDays: input.renewalWithinDays,
           inactiveDays: input.inactiveDays,
           branchId: input.branchId ?? null,
+          mediaUrl: input.mediaUrl ?? null,
+          offerDetails: input.offerDetails ?? null,
+          offerValidTill: input.offerValidTill ?? null,
         },
         status,
         scheduledAt,
@@ -1403,7 +1520,7 @@ export async function createWhatsAppCampaign(
     where: { id: caller.organizationId },
     select: { name: true, phone: true, locale: true },
   });
-  const queued: string[] = [];
+  const queuedItems: Array<{ messageId: string; jobRecordId?: string }> = [];
   for (let offset = 0; offset < eligibleMembers.length; offset += 10) {
     const batch = eligibleMembers.slice(offset, offset + 10);
     const results = await Promise.all(batch.map(async (member) => {
@@ -1416,6 +1533,8 @@ export async function createWhatsAppCampaign(
         gym_phone: organization.phone,
         membership_plan: membership?.membershipPlan.name ?? "",
         expiry_date: membership?.endDate.toLocaleDateString(organization.locale) ?? "",
+        offer_details: input.offerDetails ?? input.description ?? "Special member offer",
+        offer_valid_till: input.offerValidTill ?? "this weekend",
       };
       const result = await queueWhatsAppMessage(
         caller,
@@ -1426,6 +1545,8 @@ export async function createWhatsAppCampaign(
           templateId: template.id,
           language: template.language,
           templateParameters: template.variables.map((variable) => values[variable] ?? ""),
+          ...(input.mediaUrl ? { mediaUrl: input.mediaUrl } : {}),
+          ...(input.offerDetails ? { mediaCaption: input.offerDetails } : {}),
           scheduledFor: scheduledAt.toISOString(),
           idempotencyKey: `cmp:${campaign.id}:${member.id}`,
         },
@@ -1435,9 +1556,40 @@ export async function createWhatsAppCampaign(
           dedupKey: `wa-campaign:${campaign.id}:${member.id}`,
         }
       );
-      return result.message.id;
+      return {
+        messageId: result.message.id,
+        jobRecordId: "job" in result ? result.job?.jobRecordId : undefined,
+      };
     }));
-    queued.push(...results);
+    queuedItems.push(...results);
+  }
+
+  let sentCount = 0;
+  let failedCount = 0;
+  if (status === "RUNNING" && !env.isRedisConfigured && queuedItems.length > 0) {
+    for (let offset = 0; offset < queuedItems.length; offset += 5) {
+      const batch = queuedItems.slice(offset, offset + 5);
+      const settled = await Promise.all(
+        batch.map(async (item) => {
+          try {
+            const res = await processWhatsAppDeliveryJob(item.messageId, item.jobRecordId);
+            return res.status === "SENT" || res.status === "DELIVERED" || res.status === "READ"
+              ? "SENT"
+              : "FAILED";
+          } catch {
+            return "FAILED";
+          }
+        })
+      );
+      sentCount += settled.filter((s) => s === "SENT").length;
+      failedCount += settled.filter((s) => s === "FAILED").length;
+    }
+    await prisma.whatsAppCampaign.update({
+      where: { id: campaign.id },
+      data: {
+        status: sentCount > 0 ? "COMPLETED" : "FAILED",
+      },
+    }).catch(() => undefined);
   }
 
   await recordAuditLog({
@@ -1450,15 +1602,24 @@ export async function createWhatsAppCampaign(
       audienceSize: eligibleMembers.length,
       status,
       templateId: template.id,
-      queuedCount: queued.length,
+      queuedCount: queuedItems.length,
+      sentCount,
+      failedCount,
     },
     ipAddress,
   });
 
   return {
-    campaign: { ...campaign, queuedCount: queued.length },
+    campaign: { ...campaign, queuedCount: queuedItems.length },
     idempotentReplay: false,
-    usage: { queued: queued.length, delivered: 0, read: 0, failed: 0, estimatedMetaCost: null },
+    usage: {
+      queued: Math.max(0, queuedItems.length - sentCount - failedCount),
+      sent: sentCount,
+      delivered: 0,
+      read: 0,
+      failed: failedCount,
+      estimatedMetaCost: null,
+    },
   };
 }
 
@@ -1755,6 +1916,7 @@ export async function processWhatsAppDeliveryJob(
       textBody: msg.textBody ?? undefined,
       templateName: msg.templateName ?? msg.template?.name ?? undefined,
       languageCode: msg.template?.language ?? "en",
+      templateHeaderType: msg.template?.headerType ?? null,
       templateParameters: paramsArray,
       mediaUrl: msg.mediaUrl ?? undefined,
       mediaCaption: msg.mediaCaption ?? undefined,

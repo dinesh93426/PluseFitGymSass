@@ -565,6 +565,7 @@ export interface WhatsAppTemplate {
   templateCategory?: TemplateCategory;
   channel?: CommunicationChannel;
   language: string;
+  headerType?: string | null;
   body: string;
   status: "Approved" | "Pending Review";
   isActive?: boolean;

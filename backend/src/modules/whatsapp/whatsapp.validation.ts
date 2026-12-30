@@ -57,6 +57,15 @@ export const confirmPhoneVerificationSchema = z.object({
   code: z.string().trim().regex(/^\d{4,8}$/, "Enter the numeric verification code from Meta"),
 });
 
+const mediaReferenceSchema = z
+  .string()
+  .trim()
+  .max(1000)
+  .refine(
+    (value) => /^https?:\/\//i.test(value) || /^meta-media:[a-zA-Z0-9._-]+$/.test(value),
+    { message: "Must be an uploaded Meta media reference or an HTTP(S) URL" }
+  );
+
 export const sendWhatsAppMessageSchema = z
   .object({
     branchId: z.string().uuid().optional(),
@@ -69,7 +78,7 @@ export const sendWhatsAppMessageSchema = z
     language: z.string().trim().min(2).max(16).default("en"),
     templateParameters: z.array(z.union([z.string(), z.number()])).max(20).default([]),
     textBody: z.string().trim().min(1).max(4096).optional(),
-    mediaUrl: z.string().trim().url().optional(),
+    mediaUrl: mediaReferenceSchema.optional(),
     mediaCaption: z.string().trim().max(1024).optional(),
     scheduledFor: z
       .string()
@@ -156,11 +165,18 @@ export const listWhatsAppTemplatesQuerySchema = z.object({
   q: z.string().trim().max(120).optional(),
 });
 
+export const uploadWhatsAppMediaSchema = z.object({
+  fileName: z.string().trim().min(1).max(160).default("offer-image.jpg"),
+  mimeType: z.enum(["image/jpeg", "image/png", "image/webp"]),
+  dataBase64: z.string().trim().min(16).max(2_000_000),
+});
+
 export const createWhatsAppCampaignSchema = z.object({
   name: z.string().trim().min(2).max(160),
   description: z.string().trim().max(1000).optional(),
   templateId: z.string().uuid(),
   audienceType: z.enum([
+    "ALL_MEMBERS",
     "ACTIVE_MEMBERS",
     "EXPIRED_MEMBERSHIPS",
     "UPCOMING_RENEWALS",
@@ -171,6 +187,10 @@ export const createWhatsAppCampaignSchema = z.object({
   branchId: z.string().uuid().optional(),
   renewalWithinDays: z.coerce.number().int().min(1).max(90).default(14),
   inactiveDays: z.coerce.number().int().min(1).max(365).default(30),
+  mediaUrl: mediaReferenceSchema.optional(),
+  offerDetails: z.string().trim().max(500).optional(),
+  offerValidTill: z.string().trim().max(80).optional(),
+  autoOptInMembers: z.boolean().default(false),
   scheduledFor: z
     .string()
     .trim()
@@ -212,3 +232,4 @@ export type UpdateWhatsAppTemplateInput = z.infer<typeof updateWhatsAppTemplateS
 export type ListWhatsAppTemplatesQuery = z.infer<typeof listWhatsAppTemplatesQuerySchema>;
 export type CreateWhatsAppCampaignInput = z.infer<typeof createWhatsAppCampaignSchema>;
 export type ListWhatsAppCampaignsQuery = z.infer<typeof listWhatsAppCampaignsQuerySchema>;
+export type UploadWhatsAppMediaInput = z.infer<typeof uploadWhatsAppMediaSchema>;

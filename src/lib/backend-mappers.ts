@@ -863,13 +863,25 @@ export function mapClassBooking(b: AnyRec, orgId: string): ClassBooking {
 }
 
 export function mapWhatsAppTemplate(t: AnyRec): WhatsAppTemplate {
+  const catRaw = str(t.category).toUpperCase();
+  const category: WhatsAppTemplate["category"] =
+    catRaw === "MARKETING"
+      ? "Marketing"
+      : catRaw === "AUTHENTICATION"
+        ? "Authentication"
+        : "Utility";
+  const variables = Array.isArray(t.variables)
+    ? t.variables.map((v) => str(v)).filter(Boolean)
+    : [];
+  const headerTypeRaw = str(t.headerType).toUpperCase();
   return {
     id: str(t.id),
     name: str(t.name),
-    category: "Utility",
+    category,
     language: str(t.language || "en"),
+    headerType: headerTypeRaw || null,
     body: str(t.bodyText || t.body || ""),
-    variables: [],
+    variables,
     status: str(t.approvalStatus).toUpperCase() === "APPROVED" ? "Approved" : "Pending Review",
     isActive: t.isActive !== false,
   };

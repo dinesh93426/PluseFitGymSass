@@ -32,6 +32,7 @@ export const DYNAMIC_TEMPLATE_VARIABLES = [
 ] as const;
 
 export const PRESET_AUDIENCES = [
+  "All members",
   "All active members",
   "Expiring members",
   "Expired members",
@@ -77,7 +78,12 @@ export function renderTemplatePreview(
   body: string,
   sampleMember?: Member | null,
   gymName = "IronPeak Fitness",
-  gymPhone = "+91 22 4890 7700"
+  gymPhone = "+91 22 4890 7700",
+  extra?: {
+    variables?: string[];
+    offerDetails?: string;
+    offerValidTill?: string;
+  }
 ): string {
   const vars: Record<string, string> = {
     member_name: sampleMember?.fullName ?? "Aarav Sharma",
@@ -93,8 +99,16 @@ export function renderTemplatePreview(
     trainer: "Vikramjeet Singh",
     gym_phone: gymPhone,
     pay_link: "https://pay.pulsefit.demo/upi/inv104",
+    offer_details: extra?.offerDetails?.trim() || "Flat 20% off annual renewal this week!",
+    offer_valid_till: extra?.offerValidTill?.trim() || "31 Dec 2026",
   };
-  return body.replace(/\{\{(\w+)\}\}/g, (_, key: string) => vars[key] ?? `{{${key}}}`);
+  return body.replace(/\{\{(\w+)\}\}/g, (_, key: string) => {
+    if (/^\d+$/.test(key) && extra?.variables) {
+      const varName = extra.variables[Number(key) - 1];
+      if (varName && vars[varName]) return vars[varName];
+    }
+    return vars[key] ?? `{{${key}}}`;
+  });
 }
 
 export function getAgeGroup(dob?: string): string {
@@ -195,6 +209,9 @@ export function evaluatePresetAudience(
   let candidates: { phone: string }[] = [];
 
   switch (preset) {
+    case "All members":
+      candidates = members.filter((m) => m.gymId === gymId && branchMatch(m.branchId) && Boolean(m.phone));
+      break;
     case "All active members":
       candidates = members.filter((m) => m.gymId === gymId && branchMatch(m.branchId) && m.status === "Active");
       break;

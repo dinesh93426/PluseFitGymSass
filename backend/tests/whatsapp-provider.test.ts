@@ -69,3 +69,49 @@ test("Meta Embedded Signup does not register a phone when WABA webhook subscript
 
   assert.equal(requestCount, 1);
 });
+
+test("MetaCloudWhatsAppProvider sends IMAGE header components using meta-media ID or URL", async () => {
+  const provider = new MetaCloudWhatsAppProvider();
+  const capturedBodies: Array<Record<string, unknown>> = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (_input: string | URL | Request, init?: RequestInit) => {
+    capturedBodies.push(JSON.parse(String(init?.body ?? "{}")));
+    return new Response(
+      JSON.stringify({ messages: [{ id: "wamid.offer_test_1", message_status: "accepted" }] }),
+      { status: 200, headers: { "Content-Type": "application/json" } }
+    );
+  }) as typeof fetch;
+
+  try {
+    await provider.sendMessage({
+      phoneNumberId: "phone_test_67890",
+      accessToken: "test_access_token",
+      toPhone: "+919876543210",
+      messageType: "TEMPLATE",
+      templateName: "gym_special_offer_promo",
+      languageCode: "en",
+      templateHeaderType: "IMAGE",
+      mediaUrl: "meta-media:9988776655",
+      templateParameters: ["Aarav", "VYQORA Gym", "20% Off Annual Plan", "31 Dec 2026"],
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  assert.equal(capturedBodies.length, 1);
+  assert.deepEqual((capturedBodies[0]?.template as Record<string, unknown>)?.components, [
+    {
+      type: "header",
+      parameters: [{ type: "image", image: { id: "9988776655" } }],
+    },
+    {
+      type: "body",
+      parameters: [
+        { type: "text", text: "Aarav" },
+        { type: "text", text: "VYQORA Gym" },
+        { type: "text", text: "20% Off Annual Plan" },
+        { type: "text", text: "31 Dec 2026" },
+      ],
+    },
+  ]);
+});

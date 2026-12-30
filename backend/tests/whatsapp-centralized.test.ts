@@ -465,7 +465,52 @@ test("Centralized Mode: Gym A (500 cr) & Gym B (200 cr) operate with zero per-gy
 
   const walAFinal = await prisma.whatsAppWallet.findUniqueOrThrow({ where: { organizationId: gymA.orgId } });
   const walBFinal = await prisma.whatsAppWallet.findUniqueOrThrow({ where: { organizationId: gymB.orgId } });
-  assert.equal(walAFinal.balanceCredits, 497); // 499 - 2 (MARKETING cost)
+  assert.equal(walAFinal.balanceCredits, 498); // 499 - 1 (1 credit per message)
   assert.equal(walBFinal.balanceCredits, 0);
   assert.equal(walBFinal.autoPaused, true);
+
+  // Offer Image + Text broadcast to ALL_MEMBERS reduces 1 credit per member cleanly
+  const offerTpl = await prisma.whatsAppTemplate.upsert({
+    where: {
+      organizationId_name_language: {
+        organizationId: gymA.orgId,
+        name: "gym_special_offer_promo",
+        language: "en",
+      },
+    },
+    create: {
+      organizationId: gymA.orgId,
+      name: "gym_special_offer_promo",
+      displayName: "Special Offer Image + Text",
+      templateKey: "PROMOTIONAL_OFFER",
+      category: "MARKETING",
+      language: "en",
+      headerType: "IMAGE",
+      bodyText: "Hi {{1}}, special offer at {{2}}! {{3}} Offer valid till {{4}}.",
+      variables: ["member_name", "gym_name", "offer_details", "offer_valid_till"],
+      approvalStatus: "APPROVED",
+    },
+    update: {
+      headerType: "IMAGE",
+      approvalStatus: "APPROVED",
+      variables: ["member_name", "gym_name", "offer_details", "offer_valid_till"],
+    },
+  });
+
+  const offerCampaignRes = await apiRequest(server, "POST", "/api/v1/whatsapp/campaigns", {
+    token: gymA.ownerToken,
+    body: {
+      name: "New Year Offer Image Blast",
+      templateId: offerTpl.id,
+      audienceType: "ALL_MEMBERS",
+      mediaUrl: "https://example.com/vyqora-offer.jpg",
+      offerDetails: "Flat 25% off annual renewal this weekend!",
+      offerValidTill: "31 Dec 2026",
+      autoOptInMembers: true,
+      idempotencyKey: `offer-blast-${runId}`,
+    },
+  });
+  assert.equal(offerCampaignRes.status, 202);
+  const walAfterOffer = await prisma.whatsAppWallet.findUniqueOrThrow({ where: { organizationId: gymA.orgId } });
+  assert.equal(walAfterOffer.balanceCredits, 497);
 });

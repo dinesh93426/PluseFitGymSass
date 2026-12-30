@@ -6,6 +6,7 @@ export interface DefaultGymTemplateSpec {
   name: string;
   displayName: string;
   category: WhatsAppTemplateCategory;
+  headerType?: string | null;
   bodyText: string;
   footerText: string;
   variables: string[];
@@ -156,6 +157,23 @@ export const DEFAULT_GYM_WHATSAPP_TEMPLATES: readonly DefaultGymTemplateSpec[] =
     variables: ["member_name", "membership_plan", "gym_name", "expiry_date"],
     sampleValuesJson: {},
   },
+  {
+    templateKey: "PROMOTIONAL_OFFER",
+    name: "gym_special_offer_promo",
+    displayName: "Special Offer Image + Text",
+    category: "MARKETING",
+    headerType: "IMAGE",
+    bodyText:
+      "Hi {{1}}, special offer at {{2}}! {{3}} Offer valid till {{4}}. Reply or visit us today.",
+    footerText: "Reply STOP to opt out",
+    variables: ["member_name", "gym_name", "offer_details", "offer_valid_till"],
+    sampleValuesJson: {
+      member_name: "Aarav Sharma",
+      gym_name: "VYQORA Gym",
+      offer_details: "Flat 20% off annual renewal this week!",
+      offer_valid_till: "31 Dec 2026",
+    },
+  },
 ];
 
 /**
@@ -170,6 +188,7 @@ export async function seedDefaultWhatsAppTemplatesForOrg(organizationId: string)
       templateKey: tpl.templateKey,
       category: tpl.category,
       language: "en",
+      headerType: tpl.headerType ?? null,
       bodyText: tpl.bodyText,
       footerText: tpl.footerText,
       variables: [...tpl.variables],

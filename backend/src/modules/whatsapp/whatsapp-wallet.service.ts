@@ -1055,6 +1055,7 @@ export async function adminSyncCentralizedTemplatesAllGyms(admin: PlatformAdminC
           templateKey: tpl.templateKey,
           category: tpl.category,
           language: "en",
+          headerType: tpl.headerType ?? null,
           bodyText: tpl.bodyText,
           footerText: tpl.footerText,
           variables: [...tpl.variables],
@@ -1069,6 +1070,8 @@ export async function adminSyncCentralizedTemplatesAllGyms(admin: PlatformAdminC
     const syncedAt = new Date();
     const remoteNames = new Set(remoteTemplates.map((r) => r.name));
     for (const r of remoteTemplates) {
+      const defaultSpec = DEFAULT_GYM_WHATSAPP_TEMPLATES.find((d) => d.name === r.name);
+      const resolvedHeaderType = r.headerType ?? defaultSpec?.headerType ?? null;
       // Update any seeded "en" default row for the same template name if Meta dialect differs (e.g., en_US)
       await prisma.whatsAppTemplate.updateMany({
         where: {
@@ -1080,13 +1083,13 @@ export async function adminSyncCentralizedTemplatesAllGyms(admin: PlatformAdminC
           language: r.language,
           metaTemplateId: r.metaTemplateId,
           category: r.category,
+          ...(resolvedHeaderType ? { headerType: resolvedHeaderType } : {}),
           approvalStatus: r.status,
           rejectionReason: r.rejectedReason ?? null,
           lastSyncedAt: syncedAt,
         },
       });
 
-      const defaultSpec = DEFAULT_GYM_WHATSAPP_TEMPLATES.find((d) => d.name === r.name);
       await prisma.whatsAppTemplate.createMany({
         data: orgIds.map((organizationId) => ({
           organizationId,
@@ -1095,6 +1098,7 @@ export async function adminSyncCentralizedTemplatesAllGyms(admin: PlatformAdminC
           templateKey: defaultSpec?.templateKey ?? null,
           category: r.category,
           language: r.language,
+          headerType: resolvedHeaderType,
           bodyText: defaultSpec?.bodyText ?? "Synced from VYQORA Centralized Meta WABA",
           footerText: defaultSpec?.footerText ?? null,
           variables: defaultSpec ? [...defaultSpec.variables] : [],
@@ -1115,6 +1119,7 @@ export async function adminSyncCentralizedTemplatesAllGyms(admin: PlatformAdminC
         data: {
           metaTemplateId: r.metaTemplateId,
           category: r.category,
+          ...(resolvedHeaderType ? { headerType: resolvedHeaderType } : {}),
           approvalStatus: r.status,
           rejectionReason: r.rejectedReason ?? null,
           lastSyncedAt: syncedAt,
@@ -1130,6 +1135,12 @@ export async function adminSyncCentralizedTemplatesAllGyms(admin: PlatformAdminC
         gym_membership_expiring_notice: ["Aarav Sharma", "Gold Plan", "VYQORA Gym", "31 Dec 2026"],
         gym_membership_expired_notice: ["Aarav Sharma", "Gold Plan", "VYQORA Gym", "31 Dec 2026"],
         gym_birthday_greeting: ["Aarav Sharma", "VYQORA Gym"],
+        gym_special_offer_promo: [
+          "Aarav Sharma",
+          "VYQORA Gym",
+          "Flat 20% off annual membership renewal this week!",
+          "31 Dec 2026",
+        ],
       };
       for (const tpl of DEFAULT_GYM_WHATSAPP_TEMPLATES) {
         if (!sampleMap[tpl.name] || remoteNames.has(tpl.name)) continue;
@@ -1140,6 +1151,7 @@ export async function adminSyncCentralizedTemplatesAllGyms(admin: PlatformAdminC
             name: tpl.name,
             category: tpl.category,
             language: "en",
+            headerType: tpl.headerType ?? null,
             bodyText: tpl.bodyText,
             footerText: tpl.footerText,
             sampleValues: sampleMap[tpl.name],

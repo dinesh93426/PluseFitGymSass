@@ -247,6 +247,20 @@ export const whatsappService = {
     return res.data;
   },
 
+  async uploadOfferMedia(payload: {
+    fileName: string;
+    mimeType: "image/jpeg" | "image/png" | "image/webp";
+    dataBase64: string;
+  }) {
+    const res = await apiClient.post<{
+      mediaId: string;
+      mediaUrl: string;
+      mimeType: string;
+      bytes: number;
+    }>(API_ENDPOINTS.WHATSAPP.MEDIA_UPLOAD, payload);
+    return res.data;
+  },
+
   async createTemplate(payload: Record<string, unknown>) {
     const res = await apiClient.post<Record<string, unknown>>(API_ENDPOINTS.WHATSAPP.TEMPLATES, payload);
     return res.data;

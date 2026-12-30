@@ -1,3 +1,4 @@
+import { deflateSync } from "node:zlib";
 import { WhatsAppTemplateCategory, WhatsAppTemplateStatus } from "@prisma/client";
 import { env } from "../../config/env";
 import { AppError } from "../../utils/apiResponse";
@@ -17,6 +18,7 @@ export interface ProviderTemplateRecord {
   category: WhatsAppTemplateCategory;
   status: WhatsAppTemplateStatus;
   rejectedReason?: string | null;
+  headerType?: string | null;
   components?: unknown;
 }
 
@@ -28,6 +30,7 @@ export interface SendProviderMessageInput {
   textBody?: string;
   templateName?: string;
   languageCode?: string;
+  templateHeaderType?: string | null;
   templateParameters?: Array<string | number>;
   mediaUrl?: string;
   mediaCaption?: string;
@@ -78,6 +81,13 @@ export interface WhatsAppProviderAdapter {
     accessToken: string;
   }): Promise<ProviderConnectionTestResult>;
   sendMessage(input: SendProviderMessageInput): Promise<ProviderSendMessageResult>;
+  uploadMedia?(input: {
+    phoneNumberId: string;
+    accessToken: string;
+    buffer: Buffer;
+    mimeType: string;
+    fileName: string;
+  }): Promise<{ mediaId: string }>;
   fetchTemplates(input: { wabaId: string; accessToken: string }): Promise<ProviderTemplateRecord[]>;
   submitTemplate?(input: {
     wabaId: string;
@@ -86,10 +96,78 @@ export interface WhatsAppProviderAdapter {
     category: WhatsAppTemplateCategory;
     language: string;
     bodyText: string;
+    headerType?: string | null;
     headerText?: string | null;
+    headerHandle?: string | null;
     footerText?: string | null;
     sampleValues?: string[];
   }): Promise<{ metaTemplateId: string; status: WhatsAppTemplateStatus }>;
+}
+
+const PNG_CRC_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n += 1) {
+    let c = n;
+    for (let k = 0; k < 8; k += 1) {
+      c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    }
+    table[n] = c >>> 0;
+  }
+  return table;
+})();
+
+function pngChunk(type: string, data: Buffer): Buffer {
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(data.length, 0);
+  const typeBuf = Buffer.from(type, "ascii");
+  const combined = Buffer.concat([typeBuf, data]);
+  let crc = 0xffffffff;
+  for (let i = 0; i < combined.length; i += 1) {
+    crc = PNG_CRC_TABLE[(crc ^ combined[i]!) & 0xff]! ^ (crc >>> 8);
+  }
+  const crcBuf = Buffer.alloc(4);
+  crcBuf.writeUInt32BE((crc ^ 0xffffffff) >>> 0, 0);
+  return Buffer.concat([len, typeBuf, data, crcBuf]);
+}
+
+function buildSamplePromoPng(width = 128, height = 128): Buffer {
+  const stride = width * 3 + 1;
+  const raw = Buffer.alloc(stride * height);
+  for (let y = 0; y < height; y += 1) {
+    const rowStart = y * stride;
+    raw[rowStart] = 0;
+    for (let x = 0; x < width; x += 1) {
+      const px = rowStart + 1 + x * 3;
+      raw[px] = 15;
+      raw[px + 1] = 76;
+      raw[px + 2] = 69;
+    }
+  }
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 2;
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    pngChunk("IHDR", ihdr),
+    pngChunk("IDAT", deflateSync(raw)),
+    pngChunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+function extractHeaderType(components: unknown): string | null {
+  if (!Array.isArray(components)) return null;
+  for (const item of components) {
+    if (item && typeof item === "object") {
+      const rec = item as Record<string, unknown>;
+      if (String(rec.type ?? "").toUpperCase() === "HEADER") {
+        const format = String(rec.format ?? "").toUpperCase();
+        return format || null;
+      }
+    }
+  }
+  return null;
 }
 
 function normalizeE164Digits(phone: string): string {
@@ -302,24 +380,40 @@ export class MetaCloudWhatsAppProvider implements WhatsAppProviderAdapter {
       body.text = { preview_url: false, body: input.textBody ?? "" };
     } else if (input.messageType === "IMAGE") {
       body.type = "image";
-      body.image = { link: input.mediaUrl, ...(input.mediaCaption ? { caption: input.mediaCaption } : {}) };
+      const mediaRef = input.mediaUrl?.startsWith("meta-media:")
+        ? { id: input.mediaUrl.slice("meta-media:".length) }
+        : { link: input.mediaUrl };
+      body.image = { ...mediaRef, ...(input.mediaCaption ? { caption: input.mediaCaption } : {}) };
     } else if (input.messageType === "DOCUMENT") {
       body.type = "document";
-      body.document = { link: input.mediaUrl, ...(input.mediaCaption ? { caption: input.mediaCaption } : {}) };
+      const mediaRef = input.mediaUrl?.startsWith("meta-media:")
+        ? { id: input.mediaUrl.slice("meta-media:".length) }
+        : { link: input.mediaUrl };
+      body.document = { ...mediaRef, ...(input.mediaCaption ? { caption: input.mediaCaption } : {}) };
     } else {
       body.type = "template";
-      const components =
-        input.templateParameters && input.templateParameters.length > 0
-          ? [
-              {
-                type: "body",
-                parameters: input.templateParameters.map((val) => ({
-                  type: "text",
-                  text: String(val),
-                })),
-              },
-            ]
-          : [];
+      const components: Array<Record<string, unknown>> = [];
+      if (String(input.templateHeaderType ?? "").toUpperCase() === "IMAGE") {
+        if (!input.mediaUrl) {
+          throw new AppError("Offer image is required for IMAGE-header WhatsApp templates", 400);
+        }
+        const imagePayload = input.mediaUrl.startsWith("meta-media:")
+          ? { id: input.mediaUrl.slice("meta-media:".length) }
+          : { link: input.mediaUrl };
+        components.push({
+          type: "header",
+          parameters: [{ type: "image", image: imagePayload }],
+        });
+      }
+      if (input.templateParameters && input.templateParameters.length > 0) {
+        components.push({
+          type: "body",
+          parameters: input.templateParameters.map((val) => ({
+            type: "text",
+            text: String(val),
+          })),
+        });
+      }
       body.template = {
         name: input.templateName,
         language: { code: input.languageCode ?? "en" },
@@ -346,6 +440,82 @@ export class MetaCloudWhatsAppProvider implements WhatsAppProviderAdapter {
     };
   }
 
+  async uploadMedia(input: {
+    phoneNumberId: string;
+    accessToken: string;
+    buffer: Buffer;
+    mimeType: string;
+    fileName: string;
+  }): Promise<{ mediaId: string }> {
+    const form = new FormData();
+    form.append("messaging_product", "whatsapp");
+    form.append("type", input.mimeType);
+    form.append(
+      "file",
+      new Blob([new Uint8Array(input.buffer)], { type: input.mimeType }),
+      input.fileName
+    );
+
+    const response = await fetch(this.baseUrl(`${input.phoneNumberId}/media`), {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${input.accessToken}`,
+      },
+      body: form,
+    });
+
+    const json = (await response.json().catch(() => ({}))) as {
+      id?: string;
+      error?: { message?: string; code?: number };
+    };
+    if (!response.ok || !json.id) {
+      const code = json.error?.code ? String(json.error.code) : String(response.status);
+      const msg = json.error?.message ?? `Meta media upload HTTP ${response.status}`;
+      throw new AppError(`WhatsApp media upload error [${code}]: ${msg}`, response.status >= 500 ? 502 : 400);
+    }
+
+    return { mediaId: json.id };
+  }
+
+  private async uploadSampleImageHandleForTemplate(accessToken: string): Promise<string> {
+    if (!env.META_APP_ID) {
+      throw new AppError(
+        "META_APP_ID is required to auto-submit IMAGE-header templates to Meta. Create the IMAGE template in Meta WhatsApp Manager and click Sync Templates.",
+        400
+      );
+    }
+    const pngBuffer = buildSamplePromoPng(128, 128);
+    const sessionRes = await this.graphRequest<{ id?: string }>(
+      `${env.META_APP_ID}/uploads?file_length=${pngBuffer.length}&file_type=image/png`,
+      accessToken,
+      { method: "POST" }
+    );
+    if (!sessionRes.id) {
+      throw new AppError("Meta Resumable Upload session did not return an upload ID", 502);
+    }
+
+    const uploadRes = await fetch(this.baseUrl(sessionRes.id), {
+      method: "POST",
+      headers: {
+        Authorization: `OAuth ${accessToken}`,
+        file_offset: "0",
+        "Content-Type": "application/octet-stream",
+      },
+      body: new Uint8Array(pngBuffer),
+    });
+    const uploadJson = (await uploadRes.json().catch(() => ({}))) as {
+      h?: string;
+      error?: { message?: string };
+    };
+    if (!uploadRes.ok || !uploadJson.h) {
+      throw new AppError(
+        uploadJson.error?.message ?? "Failed to upload sample header image for Meta template",
+        502
+      );
+    }
+    return uploadJson.h;
+  }
+
   async fetchTemplates(input: {
     wabaId: string;
     accessToken: string;
@@ -369,6 +539,7 @@ export class MetaCloudWhatsAppProvider implements WhatsAppProviderAdapter {
       category: mapMetaTemplateCategory(t.category),
       status: mapMetaTemplateStatus(t.status),
       rejectedReason: t.rejected_reason ?? null,
+      headerType: extractHeaderType(t.components),
       components: t.components,
     }));
   }
@@ -380,12 +551,21 @@ export class MetaCloudWhatsAppProvider implements WhatsAppProviderAdapter {
     category: WhatsAppTemplateCategory;
     language: string;
     bodyText: string;
+    headerType?: string | null;
     headerText?: string | null;
+    headerHandle?: string | null;
     footerText?: string | null;
     sampleValues?: string[];
   }): Promise<{ metaTemplateId: string; status: WhatsAppTemplateStatus }> {
     const components: Array<Record<string, unknown>> = [];
-    if (input.headerText) {
+    if (String(input.headerType ?? "").toUpperCase() === "IMAGE") {
+      const handle = input.headerHandle || (await this.uploadSampleImageHandleForTemplate(input.accessToken));
+      components.push({
+        type: "HEADER",
+        format: "IMAGE",
+        example: { header_handle: [handle] },
+      });
+    } else if (input.headerText) {
       components.push({ type: "HEADER", format: "TEXT", text: input.headerText });
     }
     const placeholderMatches = Array.from(input.bodyText.matchAll(/\{\{(\d+)\}\}/g));

@@ -2,10 +2,14 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  ImagePlus,
+  Loader2,
   Megaphone,
   MessageSquareText,
   Plus,
+  RefreshCw,
   Search,
+  Upload,
   Users,
 } from "lucide-react";
 import { KpiCard } from "@/components/shared/kpi-card";
@@ -20,8 +24,9 @@ import { SelectField } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useGymStore } from "@/store/useGymStore";
 import { useTenantContext } from "@/hooks/useFilteredData";
-import { CommunicationChannel, WhatsAppCampaign } from "@/types/gym";
+import { CommunicationChannel, WhatsAppCampaign, WhatsAppTemplate } from "@/types/gym";
 import { formatDate } from "@/lib/format";
+import { mapWhatsAppTemplate } from "@/lib/backend-mappers";
 import {
   evaluateAudienceSegment,
   evaluatePresetAudience,
@@ -30,6 +35,37 @@ import {
 } from "./marketing-helpers";
 import { toast } from "sonner";
 import { whatsappService } from "@/services/whatsapp.service";
+
+async function compressOfferImageFile(
+  file: File
+): Promise<{ dataBase64: string; previewDataUrl: string; mimeType: "image/jpeg" }> {
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("Could not decode image file"));
+      el.src = objectUrl;
+    });
+    const maxDim = 1200;
+    const scale = Math.min(1, maxDim / Math.max(img.width || maxDim, img.height || maxDim));
+    const width = Math.max(1, Math.round(img.width * scale));
+    const height = Math.max(1, Math.round(img.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Canvas image processing unavailable");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(img, 0, 0, width, height);
+    const previewDataUrl = canvas.toDataURL("image/jpeg", 0.86);
+    const dataBase64 = previewDataUrl.replace(/^data:[^;]+;base64,/i, "");
+    return { dataBase64, previewDataUrl, mimeType: "image/jpeg" };
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
 
 interface CampaignsManagerProps {
   preselectedSegmentName?: string;
@@ -59,10 +95,33 @@ export function CampaignsManager({ preselectedSegmentName }: CampaignsManagerPro
   const [templateName, setTemplateName] = useState("");
   const [scheduledDate, setScheduledDate] = useState(new Date().toISOString().slice(0, 10));
   const [scheduledTime, setScheduledTime] = useState("10:00");
+  const [offerDetails, setOfferDetails] = useState("");
+  const [offerValidTill, setOfferValidTill] = useState("31 Dec 2026");
+  const [offerMediaUrl, setOfferMediaUrl] = useState("");
+  const [offerImagePreview, setOfferImagePreview] = useState("");
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [submittingCampaign, setSubmittingCampaign] = useState(false);
+  const [autoOptInMembers, setAutoOptInMembers] = useState(true);
+  const [liveTemplates, setLiveTemplates] = useState<WhatsAppTemplate[]>([]);
+  const [syncingTemplates, setSyncingTemplates] = useState(false);
 
   // Delete confirmation
   const [liveCampaigns, setLiveCampaigns] = useState<WhatsAppCampaign[]>([]);
   const [campaignsLoading, setCampaignsLoading] = useState(true);
+
+  const mergedTemplates = useMemo(
+    () => (liveTemplates.length > 0 ? liveTemplates : waTemplates),
+    [liveTemplates, waTemplates]
+  );
+
+  const refreshTemplates = useCallback(async () => {
+    try {
+      const items = await whatsappService.listTemplates();
+      setLiveTemplates(items.map((t) => mapWhatsAppTemplate(t)));
+    } catch {
+      // Fall back silently to store templates
+    }
+  }, []);
 
   const refreshCampaigns = useCallback(async () => {
     try {
@@ -112,13 +171,25 @@ export function CampaignsManager({ preselectedSegmentName }: CampaignsManagerPro
   useEffect(() => {
     let active = true;
     void Promise.resolve().then(() => {
-      if (active) return refreshCampaigns();
+      if (active) {
+        return Promise.all([refreshCampaigns(), refreshTemplates()]);
+      }
       return undefined;
     });
     return () => {
       active = false;
     };
-  }, [refreshCampaigns]);
+  }, [refreshCampaigns, refreshTemplates]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("offer") === "1") {
+      setSegmentChoice("All members");
+      setTemplateName("gym_special_offer_promo");
+      setCreateOpen(true);
+    }
+  }, []);
 
   const gymCampaigns = useMemo(
     () =>
@@ -185,15 +256,100 @@ export function CampaignsManager({ preselectedSegmentName }: CampaignsManagerPro
     commSettings.autoExcludeOptOuts,
   ]);
 
-  const effectiveTemplateName = waTemplates.some(
-    (template) => template.name === templateName && template.status === "Approved"
+  const approvedTemplates = useMemo(
+    () => mergedTemplates.filter((template) => template.status === "Approved"),
+    [mergedTemplates]
+  );
+
+  const effectiveTemplateName = approvedTemplates.some(
+    (template) => template.name === templateName
   )
     ? templateName
-    : waTemplates.find((template) => template.status === "Approved")?.name ?? "";
+    : approvedTemplates.find(
+        (template) =>
+          template.name === "gym_special_offer_promo" ||
+          String(template.headerType ?? "").toUpperCase() === "IMAGE"
+      )?.name ??
+      approvedTemplates[0]?.name ??
+      "";
   const selectedTemplate = useMemo(
-    () => waTemplates.find((t) => t.name === effectiveTemplateName && t.status === "Approved"),
-    [waTemplates, effectiveTemplateName]
+    () => approvedTemplates.find((t) => t.name === effectiveTemplateName),
+    [approvedTemplates, effectiveTemplateName]
   );
+  const offerPromoTemplate = useMemo(
+    () => mergedTemplates.find((t) => t.name === "gym_special_offer_promo"),
+    [mergedTemplates]
+  );
+  const needsOfferImage =
+    String(selectedTemplate?.headerType ?? "").toUpperCase() === "IMAGE" ||
+    selectedTemplate?.name === "gym_special_offer_promo";
+  const hasOfferVars =
+    Boolean(selectedTemplate?.variables?.includes("offer_details")) ||
+    selectedTemplate?.name === "gym_special_offer_promo";
+
+  const openOfferBroadcastModal = () => {
+    setSegmentChoice("All members");
+    if (offerPromoTemplate?.status === "Approved") {
+      setTemplateName(offerPromoTemplate.name);
+    } else {
+      const anyImageApproved = approvedTemplates.find(
+        (t) => String(t.headerType ?? "").toUpperCase() === "IMAGE"
+      );
+      if (anyImageApproved) setTemplateName(anyImageApproved.name);
+    }
+    if (!name.trim()) {
+      setName("Special Gym Offer");
+    }
+    setCreateOpen(true);
+  };
+
+  const handleSyncTemplates = async () => {
+    setSyncingTemplates(true);
+    try {
+      const res = (await whatsappService.syncTemplates()) as {
+        approvedCount?: number;
+        submittedForApprovalCount?: number;
+      };
+      await refreshTemplates();
+      toast.success(
+        `Synced ${res.approvedCount ?? 0} approved template(s)${
+          res.submittedForApprovalCount
+            ? ` and submitted ${res.submittedForApprovalCount} to Meta for review`
+            : ""
+        }.`
+      );
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to sync WhatsApp templates");
+    } finally {
+      setSyncingTemplates(false);
+    }
+  };
+
+  const handleOfferFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      toast.error("Choose a JPG, PNG, or WebP offer image");
+      return;
+    }
+    setUploadingImage(true);
+    try {
+      const compressed = await compressOfferImageFile(file);
+      const uploaded = await whatsappService.uploadOfferMedia({
+        fileName: file.name.replace(/\.[^.]+$/, ".jpg") || "offer-image.jpg",
+        mimeType: compressed.mimeType,
+        dataBase64: compressed.dataBase64,
+      });
+      setOfferMediaUrl(uploaded.mediaUrl);
+      setOfferImagePreview(compressed.previewDataUrl);
+      toast.success("Offer image uploaded to WhatsApp Cloud");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Offer image upload failed");
+    } finally {
+      setUploadingImage(false);
+      e.target.value = "";
+    }
+  };
 
   const totalReached = gymCampaigns.reduce((s, c) => s + c.delivered, 0);
   const runningCount = gymCampaigns.filter((c) => c.status === "Running").length;
@@ -205,6 +361,14 @@ export function CampaignsManager({ preselectedSegmentName }: CampaignsManagerPro
     }
     if (channel !== "WhatsApp" || !selectedTemplate) {
       toast.error("Select an approved WhatsApp template before creating a campaign");
+      return;
+    }
+    if (needsOfferImage && !offerMediaUrl.trim()) {
+      toast.error("Upload or paste an Offer Image before sending this image template");
+      return;
+    }
+    if (hasOfferVars && !offerDetails.trim()) {
+      toast.error("Enter the offer message text to send along with your offer image");
       return;
     }
     let audienceType: string;
@@ -223,6 +387,7 @@ export function CampaignsManager({ preselectedSegmentName }: CampaignsManagerPro
       ).matched.filter((match) => match.type === "Member").map((match) => match.id);
     } else {
       const presetTypes: Record<string, string> = {
+        "All members": "ALL_MEMBERS",
         "All active members": "ACTIVE_MEMBERS",
         "Expiring members": "UPCOMING_RENEWALS",
         "Expired members": "EXPIRED_MEMBERSHIPS",
@@ -242,6 +407,7 @@ export function CampaignsManager({ preselectedSegmentName }: CampaignsManagerPro
       ? new Date(`${scheduledDate}T${scheduledTime}:00`).toISOString()
       : undefined;
     const idempotencyKey = globalThis.crypto.randomUUID();
+    setSubmittingCampaign(true);
     try {
       const result = await whatsappService.createCampaign(
         {
@@ -251,30 +417,49 @@ export function CampaignsManager({ preselectedSegmentName }: CampaignsManagerPro
           audienceType,
           memberIds,
           branchId: activeBranchId === "all" ? undefined : activeBranchId,
+          mediaUrl: offerMediaUrl.trim() || undefined,
+          offerDetails: offerDetails.trim() || undefined,
+          offerValidTill: offerValidTill.trim() || undefined,
+          autoOptInMembers,
           scheduledFor,
           idempotencyKey,
         },
         idempotencyKey
       );
       const created = result.campaign as Record<string, unknown> | undefined;
+      const usage = result.usage as Record<string, unknown> | undefined;
       const count = Number(created?.audienceSize ?? audienceStats.count);
+      const sentNow = Number(usage?.sent ?? 0);
       await refreshCampaigns();
       toast.success(
         targetStatus === "Scheduled"
-          ? `Campaign scheduled for ${formatDate(scheduledDate)} ${scheduledTime} (${count} consented recipients)`
-          : `Campaign queued for ${count} consented recipients`
+          ? `Offer scheduled for ${formatDate(scheduledDate)} ${scheduledTime} (${count} recipients)`
+          : sentNow > 0
+            ? `Sent to ${sentNow} of ${count} members (1 credit deducted per delivered message)`
+            : `Campaign queued for ${count} recipients (1 credit per message)`
       );
       setName("");
       setDescription("");
+      setOfferDetails("");
+      setOfferMediaUrl("");
+      setOfferImagePreview("");
       setCreateOpen(false);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Unable to create WhatsApp campaign");
+    } finally {
+      setSubmittingCampaign(false);
     }
   };
 
   const audienceOptions = [
     ...PRESET_AUDIENCES.filter((a) =>
-      ["All active members", "Expiring members", "Expired members", "Inactive members"].includes(a)
+      [
+        "All members",
+        "All active members",
+        "Expiring members",
+        "Expired members",
+        "Inactive members",
+      ].includes(a)
     ).map((a) => ({ label: `Preset: ${a}`, value: a })),
     ...audienceSegments
       .filter((s) => s.gymId === activeGymId)
@@ -339,10 +524,16 @@ export function CampaignsManager({ preselectedSegmentName }: CampaignsManagerPro
               />
             </div>
           </div>
-          <Button onClick={() => setCreateOpen(true)}>
-            <Plus className="h-4 w-4" />
-            Create Campaign
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={openOfferBroadcastModal}>
+              <ImagePlus className="h-4 w-4 text-[#075B55]" />
+              Send Offer Image to All
+            </Button>
+            <Button onClick={() => setCreateOpen(true)}>
+              <Plus className="h-4 w-4" />
+              Create Campaign
+            </Button>
+          </div>
         </CardContent>
       </Card>
 
@@ -413,30 +604,40 @@ export function CampaignsManager({ preselectedSegmentName }: CampaignsManagerPro
 
       {/* Create Campaign Modal */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Create WhatsApp Campaign</DialogTitle>
+            <DialogTitle>Send WhatsApp Offer / Campaign</DialogTitle>
             <DialogDescription>
-              Campaign delivery uses this gym&apos;s connected Meta number. Only members with recorded consent and an approved template are queued.
+              Broadcast an offer image + text to all members at once via VYQORA Official WhatsApp. Each delivered message deducts <strong>1 credit</strong>.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
+            {offerPromoTemplate && offerPromoTemplate.status !== "Approved" ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                <span>
+                  Offer Image template (<code>gym_special_offer_promo</code>) is currently{" "}
+                  <strong>{offerPromoTemplate.status}</strong>. Sync once Meta approves it to use image headers.
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void handleSyncTemplates()}
+                  disabled={syncingTemplates}
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${syncingTemplates ? "animate-spin" : ""}`} />
+                  Sync Templates
+                </Button>
+              </div>
+            ) : null}
+
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1 sm:col-span-2">
                 <Label>Campaign Name</Label>
                 <Input
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g., Republic Day Annual Upgrade Drive"
-                />
-              </div>
-              <div className="space-y-1 sm:col-span-2">
-                <Label>Campaign Description</Label>
-                <Textarea
-                  rows={2}
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Internal note on offer goals and conversion target..."
+                  placeholder="e.g., New Year Offer Image Blast"
                 />
               </div>
               <div className="space-y-1">
@@ -448,17 +649,86 @@ export function CampaignsManager({ preselectedSegmentName }: CampaignsManagerPro
                 />
               </div>
               <div className="space-y-1">
-                <Label>Communication Channel</Label>
-                <Input value="WhatsApp Business Cloud API" readOnly aria-label="Communication channel" />
-              </div>
-              <div className="space-y-1">
-                <Label>Message Template</Label>
+                <Label>Approved Message Template</Label>
                 <SelectField
                   value={effectiveTemplateName}
                   onChange={(e) => setTemplateName(e.target.value)}
-                  options={waTemplates
-                    .filter((template) => template.status === "Approved")
-                    .map((template) => ({ label: template.name, value: template.name }))}
+                  options={
+                    approvedTemplates.length > 0
+                      ? approvedTemplates.map((template) => ({
+                          label:
+                            String(template.headerType ?? "").toUpperCase() === "IMAGE"
+                              ? `${template.name} (Image + Text)`
+                              : template.name,
+                          value: template.name,
+                        }))
+                      : [{ label: "No approved template — Sync Meta Templates", value: "" }]
+                  }
+                />
+              </div>
+
+              <div className="space-y-2 sm:col-span-2 rounded-lg border border-[#E4EAE5] bg-[#F7FAF8] p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label className="text-xs font-semibold text-[#0F332E]">
+                    Offer Image {needsOfferImage ? "(Required for Image Template)" : "(Optional)"}
+                  </Label>
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#075B55] bg-white px-2.5 py-1 text-xs font-medium text-[#075B55] hover:bg-[#E8F3EF]">
+                    {uploadingImage ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="h-3.5 w-3.5" />
+                    )}
+                    {uploadingImage ? "Uploading..." : "Upload Offer Image"}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      className="hidden"
+                      onChange={(e) => void handleOfferFileSelect(e)}
+                      disabled={uploadingImage}
+                    />
+                  </label>
+                </div>
+                <Input
+                  value={offerMediaUrl}
+                  onChange={(e) => {
+                    setOfferMediaUrl(e.target.value);
+                    if (/^https?:\/\//i.test(e.target.value)) {
+                      setOfferImagePreview(e.target.value);
+                    }
+                  }}
+                  placeholder="Upload an image above or paste an HTTPS image URL..."
+                />
+                {offerImagePreview ? (
+                  <div className="mt-2 flex items-center gap-3">
+                    <img
+                      src={offerImagePreview}
+                      alt="Offer preview"
+                      className="h-20 w-32 rounded-md border border-[#E4EAE5] object-cover"
+                    />
+                    <div className="text-xs text-[#4C5C58]">
+                      <p className="font-medium text-[#0F332E]">Offer image ready</p>
+                      <p className="truncate max-w-xs">{offerMediaUrl}</p>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+
+              <div className="space-y-1 sm:col-span-2">
+                <Label>Offer Text {hasOfferVars ? "*" : "(Optional note)"}</Label>
+                <Textarea
+                  rows={2}
+                  value={offerDetails}
+                  onChange={(e) => setOfferDetails(e.target.value)}
+                  placeholder="e.g., Flat 20% off annual renewal + free 1-week PT session!"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <Label>Offer Valid Till</Label>
+                <Input
+                  value={offerValidTill}
+                  onChange={(e) => setOfferValidTill(e.target.value)}
+                  placeholder="e.g., 31 Dec 2026"
                 />
               </div>
               <div className="grid grid-cols-2 gap-2">
@@ -481,31 +751,58 @@ export function CampaignsManager({ preselectedSegmentName }: CampaignsManagerPro
               </div>
             </div>
 
-            {/* Audience Size & Consent Summary */}
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#A8D5C8] bg-[#E8F3EF] px-3.5 py-2.5 text-xs">
-              <div>
-                <span className="font-semibold text-[#075B55]">
-                  Matching Live Audience: {audienceStats.count} contacts
-                </span>
-                <span className="ml-2 text-[#B45309]">
-                  ({audienceStats.excluded} locally opted-out excluded; backend also validates consent)
-                </span>
+            {/* Audience Size & 1-Credit Cost Summary */}
+            <div className="space-y-2 rounded-lg border border-[#A8D5C8] bg-[#E8F3EF] px-3.5 py-2.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="font-semibold text-[#075B55]">
+                    Audience: {audienceStats.count} member(s)
+                  </span>
+                  <span className="ml-2 text-[#B45309]">
+                    ({audienceStats.excluded} opted-out excluded)
+                  </span>
+                </div>
+                <Badge variant="neutral">
+                  1 credit / msg · Est. {audienceStats.count} credit(s)
+                </Badge>
               </div>
-              <Badge variant="neutral">Server-validated audience</Badge>
+              <label className="flex items-start gap-2 text-[11px] text-[#0F332E] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={autoOptInMembers}
+                  onChange={(e) => setAutoOptInMembers(e.target.checked)}
+                  className="mt-0.5 rounded border-[#075B55]"
+                />
+                <span>
+                  Confirm members in this audience have consented to gym WhatsApp offers (any member who replied STOP remains opted out).
+                </span>
+              </label>
             </div>
 
             {/* Template Preview */}
             {selectedTemplate ? (
               <div className="rounded-lg border border-[#E4EAE5] bg-[#EEF2EA] p-3 text-xs">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-[#84918D]">
-                  Campaign Message Preview ({channel})
+                  WhatsApp Message Preview
                 </p>
-                <p className="mt-1.5 leading-relaxed text-[#202C2B]">
+                {offerImagePreview ? (
+                  <img
+                    src={offerImagePreview}
+                    alt="WhatsApp offer header preview"
+                    className="mt-2 max-h-40 rounded-md border border-[#DCE5DF] object-cover"
+                  />
+                ) : null}
+                <p className="mt-2 leading-relaxed text-[#202C2B]">
                   {renderTemplatePreview(
                     selectedTemplate.body,
                     members[0],
                     activeGym?.name ?? commSettings.businessProfileName,
-                    commSettings.whatsappPhoneNumber
+                    commSettings.whatsappPhoneNumber,
+                    {
+                      variables: selectedTemplate.variables,
+                      offerDetails,
+                      offerValidTill,
+                    }
                   )}
                 </p>
               </div>
@@ -515,12 +812,25 @@ export function CampaignsManager({ preselectedSegmentName }: CampaignsManagerPro
               <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
                 Cancel
               </Button>
-              <Button type="button" variant="outline" onClick={() => void submitCampaign("Scheduled")}>
-                Schedule campaign
+              <Button
+                type="button"
+                variant="outline"
+                disabled={submittingCampaign || uploadingImage}
+                onClick={() => void submitCampaign("Scheduled")}
+              >
+                Schedule Offer
               </Button>
-              <Button type="button" onClick={() => void submitCampaign("Running")}>
-                <MessageSquareText className="h-4 w-4" />
-                Send campaign now
+              <Button
+                type="button"
+                disabled={submittingCampaign || uploadingImage || !selectedTemplate}
+                onClick={() => void submitCampaign("Running")}
+              >
+                {submittingCampaign ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <MessageSquareText className="h-4 w-4" />
+                )}
+                {submittingCampaign ? "Sending..." : `Send to All (${audienceStats.count})`}
               </Button>
             </div>
           </div>

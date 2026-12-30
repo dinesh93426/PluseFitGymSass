@@ -29,6 +29,7 @@ import {
   sendWhatsAppMessageSchema,
   toggleCentralizedScheduleSchema,
   updateWhatsAppTemplateSchema,
+  uploadWhatsAppMediaSchema,
   upsertWhatsAppConsentSchema,
 } from "./whatsapp.validation";
 
@@ -307,6 +308,21 @@ router.post(
         result,
         result.idempotentReplay ? 200 : 202
       );
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.post(
+  "/media/upload",
+  whatsappSendRateLimiter,
+  requirePermission("whatsapp.send"),
+  validateRequest({ body: uploadWhatsAppMediaSchema }),
+  async (req, res, next) => {
+    try {
+      const result = await waService.uploadWhatsAppOfferMedia(req.auth!, req.body, req.ip);
+      return sendSuccess(res, "Offer image uploaded to WhatsApp Cloud media", result, 201);
     } catch (err) {
       next(err);
     }

@@ -363,8 +363,25 @@ body {
   color: #f5f7fa;
 }
 
-.app-shell .app-data-table tbody td [class*="202C2B"] {
+.app-shell .app-data-table tbody td [class*="202C2B"]:not(.app-badge) {
   color: #f5f7fa !important;
+}
+
+.app-shell .app-data-table tbody td .app-badge[class*="202C2B"] {
+  color: #202c2b !important;
+}
+
+.app-shell .app-data-table tbody td .app-button[class*="607387"] {
+  color: rgba(245, 247, 250, 0.86);
+}
+
+.app-shell .app-data-table tbody td .app-button[class*="607387"]:hover {
+  background-color: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+.app-shell .app-data-table tbody td a[class*="075B55"] {
+  color: #7fe3c9;
 }
 
 .app-shell .app-data-table tbody td:first-child {
@@ -376,8 +393,10 @@ body {
 }
 
 .app-shell .app-data-table tbody td p[class*="84918D"],
-.app-shell .app-data-table tbody td span[class*="84918D"] {
-  color: rgba(255, 255, 255, 0.66);
+.app-shell .app-data-table tbody td span[class*="84918D"],
+.app-shell .app-data-table tbody td code[class*="84918D"],
+.app-shell .app-data-table tbody td [class*="A3ADA8"] {
+  color: rgba(255, 255, 255, 0.68);
 }
 
 .app-shell .app-data-table > div:last-child {
