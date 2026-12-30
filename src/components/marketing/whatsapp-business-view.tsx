@@ -29,9 +29,44 @@ import {
 import { useAuthStore } from "@/store/useAuthStore";
 import { toast } from "sonner";
 
+interface SyncedTemplateOption {
+  id: string;
+  name: string;
+  displayName?: string;
+  language: string;
+  approvalStatus: string;
+  bodyText?: string;
+  variables?: string[];
+}
+
+function extractBodyParamCount(bodyText?: string, variables?: string[]): number {
+  if (Array.isArray(variables) && variables.length > 0) return variables.length;
+  if (!bodyText) return 0;
+  let max = 0;
+  for (const m of bodyText.matchAll(/\{\{(\d+)\}\}/g)) {
+    const idx = Number(m[1] ?? 0);
+    if (idx > max) max = idx;
+  }
+  return max;
+}
+
+function defaultTestParamValue(varName: string | undefined, idx: number): string {
+  const key = (varName ?? "").toLowerCase();
+  if (key.includes("member") || key.includes("lead")) return "Dinesh";
+  if (key.includes("gym")) return "VYQORA Gym";
+  if (key.includes("plan")) return "Gold Plan";
+  if (key.includes("date")) return "31 Dec 2026";
+  if (key.includes("amount")) return "1500";
+  if (key.includes("time")) return "06:00 PM";
+  if (key.includes("receipt")) return "RCP-1001";
+  const fallbacks = ["Dinesh", "Gold Plan", "VYQORA Gym", "31 Dec 2026"];
+  return fallbacks[idx] ?? `Value ${idx + 1}`;
+}
+
 export function WhatsAppBusinessView() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const [overview, setOverview] = useState<CentralizedWhatsAppOverview | null>(null);
+  const [syncedTemplates, setSyncedTemplates] = useState<SyncedTemplateOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [togglingKey, setTogglingKey] = useState<string | null>(null);
@@ -39,8 +74,9 @@ export function WhatsAppBusinessView() {
 
   // Optional test delivery check (uses VYQORA managed sender; never exposes tokens)
   const [testRecipient, setTestRecipient] = useState("");
-  const [testTemplateName, setTestTemplateName] = useState("hello_world");
-  const [testLang, setTestLang] = useState("en_US");
+  const [testTemplateName, setTestTemplateName] = useState("");
+  const [testLang, setTestLang] = useState("en");
+  const [testParams, setTestParams] = useState<string[]>([]);
   const [sendingTest, setSendingTest] = useState(false);
   const [testResult, setTestResult] = useState<{
     metaMessageId: string;
@@ -48,27 +84,87 @@ export function WhatsAppBusinessView() {
     senderDisplayName?: string;
   } | null>(null);
 
-  const loadOverview = useCallback(async () => {
-    if (!isAuthenticated) {
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setError("");
-    try {
-      const data = await whatsappService.getCentralizedOverview();
-      setOverview(data);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Could not load VYQORA WhatsApp automation status."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [isAuthenticated]);
+  const applyTemplateSelection = useCallback(
+    (tplName: string, list: SyncedTemplateOption[]) => {
+      const matched = list.find((t) => t.name === tplName);
+      setTestTemplateName(tplName);
+      if (matched) {
+        setTestLang(matched.language || "en");
+        const count = extractBodyParamCount(matched.bodyText, matched.variables);
+        setTestParams(
+          Array.from({ length: count }, (_, idx) =>
+            defaultTestParamValue(matched.variables?.[idx], idx)
+          )
+        );
+      } else {
+        setTestParams([]);
+      }
+    },
+    []
+  );
+
+  const loadOverview = useCallback(
+    async (silent = false) => {
+      if (!isAuthenticated) {
+        setLoading(false);
+        return;
+      }
+      if (!silent) {
+        setLoading(true);
+      }
+      setError("");
+      try {
+        const [data, tplList] = await Promise.all([
+          whatsappService.getCentralizedOverview(),
+          whatsappService.listTemplates().catch(() => []),
+        ]);
+        setOverview(data);
+
+        const mappedTemplates = (tplList as Array<Record<string, unknown>>).map((t) => ({
+          id: String(t.id ?? ""),
+          name: String(t.name ?? ""),
+          displayName: typeof t.displayName === "string" ? t.displayName : undefined,
+          language: String(t.language ?? "en"),
+          approvalStatus: String(t.approvalStatus ?? "DRAFT"),
+          bodyText: typeof t.bodyText === "string" ? t.bodyText : undefined,
+          variables: Array.isArray(t.variables) ? t.variables.map(String) : [],
+        }));
+        setSyncedTemplates(mappedTemplates);
+
+        setTestTemplateName((prev) => {
+          if (prev && mappedTemplates.some((t) => t.name === prev)) return prev;
+          const preferred =
+            mappedTemplates.find(
+              (t) => t.approvalStatus === "APPROVED" && t.name !== "hello_world"
+            ) ??
+            mappedTemplates.find((t) => t.approvalStatus === "APPROVED") ??
+            mappedTemplates.find((t) => t.name === "gym_birthday_greeting") ??
+            mappedTemplates[0];
+          if (preferred) {
+            setTestLang(preferred.language || "en");
+            const count = extractBodyParamCount(preferred.bodyText, preferred.variables);
+            setTestParams(
+              Array.from({ length: count }, (_, idx) =>
+                defaultTestParamValue(preferred.variables?.[idx], idx)
+              )
+            );
+            return preferred.name;
+          }
+          return prev || "gym_birthday_greeting";
+        });
+      } catch (err) {
+        setError(
+          err instanceof Error ? err.message : "Could not load VYQORA WhatsApp automation status."
+        );
+      } finally {
+        setLoading(false);
+      }
+    },
+    [isAuthenticated]
+  );
 
   useEffect(() => {
-    void loadOverview();
+    void loadOverview(false);
   }, [loadOverview]);
 
   const handleToggleSchedule = async (
@@ -91,7 +187,7 @@ export function WhatsAppBusinessView() {
             : `Updated schedule successfully`
         );
       }
-      await loadOverview();
+      await loadOverview(true);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not update automation schedule");
     } finally {
@@ -102,9 +198,19 @@ export function WhatsAppBusinessView() {
   const handleSyncTemplates = async () => {
     setSyncingTemplates(true);
     try {
-      const res = await whatsappService.syncTemplates();
-      toast.success(`Synced ${(res as { syncedCount?: number }).syncedCount ?? 0} approved template(s)`);
-      await loadOverview();
+      const res = (await whatsappService.syncTemplates()) as {
+        syncedCount?: number;
+        approvedCount?: number;
+        submittedForApprovalCount?: number;
+      };
+      const approved = res.approvedCount ?? res.syncedCount ?? 0;
+      const submitted = res.submittedForApprovalCount ?? 0;
+      toast.success(
+        submitted > 0
+          ? `Synced ${approved} approved template(s) and submitted ${submitted} missing template(s) to Meta for approval.`
+          : `Synced ${approved} approved template(s) from Meta.`
+      );
+      await loadOverview(true);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Template synchronization failed");
     } finally {
@@ -118,10 +224,12 @@ export function WhatsAppBusinessView() {
     setSendingTest(true);
     setTestResult(null);
     try {
+      const cleanedParams = testParams.map((p) => p.trim()).filter((p) => p.length > 0);
       const res = await whatsappService.sendTestMessage({
         recipientPhone: testRecipient.trim(),
-        templateName: testTemplateName.trim() || "hello_world",
-        languageCode: testLang.trim() || "en_US",
+        templateName: testTemplateName.trim() || "gym_birthday_greeting",
+        languageCode: testLang.trim() || "en",
+        templateParameters: cleanedParams,
       });
       setTestResult({
         metaMessageId: res.metaMessageId,
@@ -129,7 +237,7 @@ export function WhatsAppBusinessView() {
         senderDisplayName: res.senderDisplayName ?? res.displayPhoneNumber,
       });
       toast.success("Test message sent via VYQORA WhatsApp service");
-      await loadOverview();
+      await loadOverview(true);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to send test WhatsApp message");
     } finally {
@@ -194,7 +302,7 @@ export function WhatsAppBusinessView() {
               <Coins className="h-4 w-4 text-[#075B55]" />
             </div>
             <p className="mt-2 text-2xl font-bold text-[#075B55] tabular-nums">
-              {loading ? "…" : (wallet?.availableCredits ?? 0).toLocaleString("en-IN")}
+              {loading && !overview ? "…" : (wallet?.availableCredits ?? 0).toLocaleString("en-IN")}
             </p>
             <p className="mt-1 text-[11px] text-[#84918D]">
               Utility: {wallet?.utilityCostCredits ?? 1} cr · Marketing: {wallet?.marketingCostCredits ?? 2} cr
@@ -209,7 +317,7 @@ export function WhatsAppBusinessView() {
               <Sparkles className="h-4 w-4 text-[#075B55]" />
             </div>
             <p className="mt-2 text-2xl font-bold text-[#202C2B] tabular-nums">
-              {loading ? "…" : (wallet?.totalAllocatedCredits ?? 0).toLocaleString("en-IN")}
+              {loading && !overview ? "…" : (wallet?.totalAllocatedCredits ?? 0).toLocaleString("en-IN")}
             </p>
             <p className="mt-1 text-[11px] text-[#84918D]">Allocated &amp; bonus credits from VYQORA</p>
           </CardContent>
@@ -222,7 +330,7 @@ export function WhatsAppBusinessView() {
               <MessageSquareText className="h-4 w-4 text-[#075B55]" />
             </div>
             <p className="mt-2 text-2xl font-bold text-[#202C2B] tabular-nums">
-              {loading ? "…" : (wallet?.usedCredits ?? 0).toLocaleString("en-IN")}
+              {loading && !overview ? "…" : (wallet?.usedCredits ?? 0).toLocaleString("en-IN")}
             </p>
             <p className="mt-1 text-[11px] text-[#84918D]">
               {(stats?.delivered ?? 0)} delivered · {(stats?.failed ?? 0)} failed
@@ -491,26 +599,69 @@ export function WhatsAppBusinessView() {
                     required
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="space-y-1">
-                    <Label htmlFor="wa-test-tpl">Template</Label>
+                <div className="space-y-1">
+                  <Label htmlFor="wa-test-tpl">Approved Template</Label>
+                  {syncedTemplates.length > 0 ? (
+                    <select
+                      id="wa-test-tpl"
+                      value={testTemplateName}
+                      onChange={(e) => applyTemplateSelection(e.target.value, syncedTemplates)}
+                      className="h-9 w-full rounded-md border border-[#DCE5DF] bg-white px-2.5 text-xs text-[#202C2B] focus:outline-none focus:ring-2 focus:ring-[#075B55]"
+                    >
+                      {[...syncedTemplates]
+                        .sort((a, b) => {
+                          const aRank = a.approvalStatus === "APPROVED" && a.name !== "hello_world" ? 0 : a.approvalStatus === "APPROVED" ? 1 : 2;
+                          const bRank = b.approvalStatus === "APPROVED" && b.name !== "hello_world" ? 0 : b.approvalStatus === "APPROVED" ? 1 : 2;
+                          return aRank - bRank || a.name.localeCompare(b.name);
+                        })
+                        .map((tpl) => (
+                          <option key={`${tpl.id || tpl.name}-${tpl.language}`} value={tpl.name}>
+                            {tpl.name} ({tpl.approvalStatus} · {tpl.language})
+                          </option>
+                        ))}
+                    </select>
+                  ) : (
                     <Input
                       id="wa-test-tpl"
                       value={testTemplateName}
                       onChange={(e) => setTestTemplateName(e.target.value)}
-                      placeholder="hello_world"
+                      placeholder="gym_birthday_greeting"
                     />
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="wa-test-lang">Language</Label>
-                    <Input
-                      id="wa-test-lang"
-                      value={testLang}
-                      onChange={(e) => setTestLang(e.target.value)}
-                      placeholder="en_US"
-                    />
-                  </div>
+                  )}
                 </div>
+                <div className="space-y-1">
+                  <Label htmlFor="wa-test-lang">Language Code</Label>
+                  <Input
+                    id="wa-test-lang"
+                    value={testLang}
+                    onChange={(e) => setTestLang(e.target.value)}
+                    placeholder="en"
+                  />
+                </div>
+                {testParams.length > 0 && (
+                  <div className="space-y-1.5 rounded-lg border border-[#E4EAE5] bg-[#FAFBF9] p-2.5">
+                    <p className="text-[11px] font-medium text-[#5D6B65]">
+                      Template Parameters ({testParams.length})
+                    </p>
+                    {testParams.map((val, idx) => (
+                      <Input
+                        key={idx}
+                        value={val}
+                        onChange={(e) => {
+                          const next = [...testParams];
+                          next[idx] = e.target.value;
+                          setTestParams(next);
+                        }}
+                        placeholder={`Parameter {{${idx + 1}}}`}
+                      />
+                    ))}
+                  </div>
+                )}
+                {testTemplateName === "hello_world" && (
+                  <p className="text-[11px] text-amber-700">
+                    Note: Meta restricts <code>hello_world</code> to Meta&apos;s Public Test Number (#131058). Choose an approved <code>gym_*</code> template above for live delivery.
+                  </p>
+                )}
                 <Button
                   type="submit"
                   className="w-full"

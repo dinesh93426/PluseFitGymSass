@@ -1067,15 +1067,37 @@ export async function adminSyncCentralizedTemplatesAllGyms(admin: PlatformAdminC
     });
 
     const syncedAt = new Date();
+    const remoteNames = new Set(remoteTemplates.map((r) => r.name));
     for (const r of remoteTemplates) {
+      // Update any seeded "en" default row for the same template name if Meta dialect differs (e.g., en_US)
+      await prisma.whatsAppTemplate.updateMany({
+        where: {
+          organizationId: { in: orgIds },
+          name: r.name,
+          metaTemplateId: null,
+        },
+        data: {
+          language: r.language,
+          metaTemplateId: r.metaTemplateId,
+          category: r.category,
+          approvalStatus: r.status,
+          rejectionReason: r.rejectedReason ?? null,
+          lastSyncedAt: syncedAt,
+        },
+      });
+
+      const defaultSpec = DEFAULT_GYM_WHATSAPP_TEMPLATES.find((d) => d.name === r.name);
       await prisma.whatsAppTemplate.createMany({
         data: orgIds.map((organizationId) => ({
           organizationId,
           name: r.name,
-          displayName: r.name.replace(/_/g, " "),
+          displayName: defaultSpec?.displayName ?? r.name.replace(/_/g, " "),
+          templateKey: defaultSpec?.templateKey ?? null,
           category: r.category,
           language: r.language,
-          bodyText: "Synced from VYQORA Centralized Meta WABA",
+          bodyText: defaultSpec?.bodyText ?? "Synced from VYQORA Centralized Meta WABA",
+          footerText: defaultSpec?.footerText ?? null,
+          variables: defaultSpec ? [...defaultSpec.variables] : [],
           metaTemplateId: r.metaTemplateId,
           approvalStatus: r.status,
           rejectionReason: r.rejectedReason ?? null,
@@ -1098,6 +1120,46 @@ export async function adminSyncCentralizedTemplatesAllGyms(admin: PlatformAdminC
           lastSyncedAt: syncedAt,
         },
       });
+    }
+
+    // Submit missing core schedule templates to Meta WABA if not yet created
+    if (provider.submitTemplate) {
+      const sampleMap: Record<string, string[]> = {
+        gym_renewal_reminder_7d: ["Aarav Sharma", "Gold Plan", "VYQORA Gym", "31 Dec 2026"],
+        gym_renewal_reminder_3d: ["Aarav Sharma", "Gold Plan", "VYQORA Gym", "31 Dec 2026"],
+        gym_membership_expiring_notice: ["Aarav Sharma", "Gold Plan", "VYQORA Gym", "31 Dec 2026"],
+        gym_membership_expired_notice: ["Aarav Sharma", "Gold Plan", "VYQORA Gym", "31 Dec 2026"],
+        gym_birthday_greeting: ["Aarav Sharma", "VYQORA Gym"],
+      };
+      for (const tpl of DEFAULT_GYM_WHATSAPP_TEMPLATES) {
+        if (!sampleMap[tpl.name] || remoteNames.has(tpl.name)) continue;
+        try {
+          const submitted = await provider.submitTemplate({
+            wabaId,
+            accessToken,
+            name: tpl.name,
+            category: tpl.category,
+            language: "en",
+            bodyText: tpl.bodyText,
+            footerText: tpl.footerText,
+            sampleValues: sampleMap[tpl.name],
+          });
+          await prisma.whatsAppTemplate.updateMany({
+            where: {
+              organizationId: { in: orgIds },
+              name: tpl.name,
+              metaTemplateId: null,
+            },
+            data: {
+              metaTemplateId: submitted.metaTemplateId,
+              approvalStatus: submitted.status === "APPROVED" ? "APPROVED" : "PENDING",
+              lastSyncedAt: syncedAt,
+            },
+          });
+        } catch {
+          // Non-fatal per template
+        }
+      }
     }
   }
 

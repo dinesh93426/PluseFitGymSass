@@ -28,7 +28,7 @@ import {
   maskSecret,
   verifyMetaWebhookSignature,
 } from "../../utils/encryption";
-import { seedDefaultWhatsAppTemplatesForOrg } from "./whatsapp.defaults";
+import { DEFAULT_GYM_WHATSAPP_TEMPLATES, seedDefaultWhatsAppTemplatesForOrg } from "./whatsapp.defaults";
 import { getWhatsAppProviderAdapter } from "./whatsapp.provider";
 import {
   assertWhatsAppMessagingAllowed,
@@ -1003,8 +1003,11 @@ export async function syncWhatsAppTemplatesFromProvider(
   await seedDefaultWhatsAppTemplatesForOrg(caller.organizationId);
 
   const synced: string[] = [];
+  const remoteNames = new Set(remoteTemplates.map((r) => r.name));
+  const now = new Date();
+
   for (const r of remoteTemplates) {
-    const existing = await prisma.whatsAppTemplate.findUnique({
+    const exactMatch = await prisma.whatsAppTemplate.findUnique({
       where: {
         organizationId_name_language: {
           organizationId: caller.organizationId,
@@ -1013,43 +1016,155 @@ export async function syncWhatsAppTemplatesFromProvider(
         },
       },
     });
-    if (existing) {
+
+    // If Meta template uses e.g. "en_US" / "en_GB" while seeded default row used "en",
+    // update that seeded row in-place so existing Automation rule links immediately see APPROVED.
+    const baseLang = r.language.split("_")[0]?.toLowerCase() ?? "en";
+    const fallbackMatch = !exactMatch
+      ? await prisma.whatsAppTemplate.findFirst({
+          where: {
+            organizationId: caller.organizationId,
+            name: r.name,
+            metaTemplateId: null,
+            language: { startsWith: baseLang },
+          },
+          orderBy: { createdAt: "asc" },
+        })
+      : null;
+
+    const target = exactMatch ?? fallbackMatch;
+    if (target) {
       await prisma.whatsAppTemplate.update({
-        where: { id: existing.id },
+        where: { id: target.id },
         data: {
           connectionId: sender.conn?.id ?? null,
+          language: r.language,
           metaTemplateId: r.metaTemplateId,
           category: r.category,
           approvalStatus: r.status,
           rejectionReason: r.rejectedReason ?? null,
-          lastSyncedAt: new Date(),
+          lastSyncedAt: now,
         },
       });
-      synced.push(existing.id);
+      synced.push(target.id);
     } else {
+      const defaultSpec = DEFAULT_GYM_WHATSAPP_TEMPLATES.find((d) => d.name === r.name);
       const created = await prisma.whatsAppTemplate.create({
         data: {
           organizationId: caller.organizationId,
           connectionId: sender.conn?.id ?? null,
           name: r.name,
-          displayName: r.name.replace(/_/g, " "),
+          displayName: defaultSpec?.displayName ?? r.name.replace(/_/g, " "),
+          templateKey: defaultSpec?.templateKey ?? null,
           category: r.category,
           language: r.language,
-          bodyText: "Synced from Meta WhatsApp Business Manager",
+          bodyText: defaultSpec?.bodyText ?? "Synced from Meta WhatsApp Business Manager",
+          footerText: defaultSpec?.footerText ?? null,
+          variables: defaultSpec ? [...defaultSpec.variables] : [],
           metaTemplateId: r.metaTemplateId,
           approvalStatus: r.status,
           rejectionReason: r.rejectedReason ?? null,
-          lastSyncedAt: new Date(),
+          lastSyncedAt: now,
         },
       });
       synced.push(created.id);
     }
   }
 
+  // Auto-submit core automated schedule templates if they do not exist on Meta yet
+  let submittedForApprovalCount = 0;
+  if (provider.submitTemplate) {
+    const coreScheduleTemplateNames = [
+      "gym_renewal_reminder_7d",
+      "gym_renewal_reminder_3d",
+      "gym_membership_expiring_notice",
+      "gym_membership_expired_notice",
+      "gym_birthday_greeting",
+    ];
+    const sampleMap: Record<string, string[]> = {
+      gym_renewal_reminder_7d: ["Aarav Sharma", "Gold Plan", "VYQORA Gym", "31 Dec 2026"],
+      gym_renewal_reminder_3d: ["Aarav Sharma", "Gold Plan", "VYQORA Gym", "31 Dec 2026"],
+      gym_membership_expiring_notice: ["Aarav Sharma", "Gold Plan", "VYQORA Gym", "31 Dec 2026"],
+      gym_membership_expired_notice: ["Aarav Sharma", "Gold Plan", "VYQORA Gym", "31 Dec 2026"],
+      gym_birthday_greeting: ["Aarav Sharma", "VYQORA Gym"],
+    };
+
+    for (const tplName of coreScheduleTemplateNames) {
+      if (remoteNames.has(tplName)) continue;
+      const localTpl = await prisma.whatsAppTemplate.findFirst({
+        where: {
+          organizationId: caller.organizationId,
+          name: tplName,
+          approvalStatus: WhatsAppTemplateStatus.DRAFT,
+          metaTemplateId: null,
+        },
+      });
+      if (!localTpl) continue;
+      try {
+        const submitted = await provider.submitTemplate({
+          wabaId: sender.wabaId,
+          accessToken: sender.accessToken,
+          name: localTpl.name,
+          category: localTpl.category,
+          language: localTpl.language,
+          bodyText: localTpl.bodyText,
+          headerText: localTpl.headerText,
+          footerText: localTpl.footerText,
+          sampleValues: sampleMap[tplName],
+        });
+        await prisma.whatsAppTemplate.update({
+          where: { id: localTpl.id },
+          data: {
+            connectionId: sender.conn?.id ?? null,
+            metaTemplateId: submitted.metaTemplateId,
+            approvalStatus:
+              submitted.status === WhatsAppTemplateStatus.APPROVED
+                ? WhatsAppTemplateStatus.APPROVED
+                : WhatsAppTemplateStatus.PENDING,
+            lastSyncedAt: now,
+          },
+        });
+        submittedForApprovalCount += 1;
+        synced.push(localTpl.id);
+      } catch {
+        // Non-fatal: continue syncing already-approved Meta templates cleanly
+      }
+    }
+  }
+
+  // Re-link any Automation rules still pointing to a DRAFT template if an APPROVED version now exists
+  const approvedTemplates = await prisma.whatsAppTemplate.findMany({
+    where: {
+      organizationId: caller.organizationId,
+      approvalStatus: WhatsAppTemplateStatus.APPROVED,
+    },
+    select: { id: true, name: true, templateKey: true },
+  });
+  if (approvedTemplates.length > 0) {
+    const orgAutomations = await prisma.automation.findMany({
+      where: { organizationId: caller.organizationId, deletedAt: null },
+      include: { template: { select: { id: true, name: true, templateKey: true, approvalStatus: true } } },
+    });
+    for (const rule of orgAutomations) {
+      if (!rule.template || rule.template.approvalStatus === WhatsAppTemplateStatus.APPROVED) continue;
+      const better = approvedTemplates.find(
+        (t) =>
+          t.name === rule.template?.name ||
+          (rule.template?.templateKey && t.templateKey === rule.template.templateKey)
+      );
+      if (better && better.id !== rule.templateId) {
+        await prisma.automation.update({
+          where: { id: rule.id },
+          data: { templateId: better.id },
+        });
+      }
+    }
+  }
+
   if (sender.conn) {
     await prisma.whatsAppConnection.update({
       where: { id: sender.conn.id },
-      data: { lastSyncedAt: new Date() },
+      data: { lastSyncedAt: now },
     });
   }
 
@@ -1059,11 +1174,21 @@ export async function syncWhatsAppTemplatesFromProvider(
     action: "WHATSAPP_TEMPLATES_SYNCED",
     targetType: sender.conn ? "WhatsAppConnection" : "Organization",
     targetId: sender.conn?.id ?? caller.organizationId,
-    metadata: { syncedCount: synced.length, mode: sender.isCentralized ? "CENTRALIZED" : "DEDICATED" },
+    metadata: {
+      syncedCount: synced.length,
+      approvedCount: approvedTemplates.length,
+      submittedForApprovalCount,
+      mode: sender.isCentralized ? "CENTRALIZED" : "DEDICATED",
+    },
     ipAddress,
   });
 
-  return { syncedCount: synced.length, templateIds: synced };
+  return {
+    syncedCount: synced.length,
+    approvedCount: approvedTemplates.length,
+    submittedForApprovalCount,
+    templateIds: synced,
+  };
 }
 
 function campaignBranchScope(caller: AuthenticatedContext, branchId?: string) {

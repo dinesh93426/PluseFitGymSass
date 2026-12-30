@@ -19,7 +19,11 @@ import { recordAuditLog } from "../../services/audit.service";
 import { AppError } from "../../utils/apiResponse";
 import { getZonedDateParts, zonedStartOfDayUtc } from "../memberships/membership.utils";
 import { seedDefaultWhatsAppTemplatesForOrg } from "../whatsapp/whatsapp.defaults";
-import { processWhatsAppDeliveryJob, queueWhatsAppMessage } from "../whatsapp/whatsapp.service";
+import {
+  processWhatsAppDeliveryJob,
+  queueWhatsAppMessage,
+  syncWhatsAppTemplatesFromProvider,
+} from "../whatsapp/whatsapp.service";
 import {
   AutomationConditions,
   AutomationDashboardQuery,
@@ -1505,11 +1509,31 @@ export async function toggleCentralizedSchedule(
       ? SCHEDULE_SPEC_MAP
       : SCHEDULE_SPEC_MAP.filter((s) => s.scheduleKey === input.scheduleKey);
 
+  // If enabling schedules and any linked template is still DRAFT/PENDING locally,
+  // sync latest approvals from Meta before checking template readiness.
+  if (input.enabled) {
+    const unapprovedCount = await prisma.automation.count({
+      where: {
+        organizationId: caller.organizationId,
+        branchId: null,
+        deletedAt: null,
+        triggerEvent: { in: targets.map((t) => t.triggerEvent) },
+        OR: [
+          { templateId: null },
+          { template: { approvalStatus: { not: "APPROVED" } } },
+        ],
+      },
+    });
+    if (unapprovedCount > 0) {
+      await syncWhatsAppTemplatesFromProvider(caller, ipAddress).catch(() => undefined);
+    }
+  }
+
   const updated: Array<{ scheduleKey: string; status: AutomationStatus }> = [];
   const blocked: Array<{ scheduleKey: string; reason: string }> = [];
 
   for (const spec of targets) {
-    const rule = await prisma.automation.findFirst({
+    let rule = await prisma.automation.findFirst({
       where: {
         organizationId: caller.organizationId,
         branchId: null,
@@ -1517,11 +1541,35 @@ export async function toggleCentralizedSchedule(
         ...(spec.triggerEvent === "BIRTHDAY" ? {} : { triggerOffsetDays: spec.triggerOffsetDays }),
         deletedAt: null,
       },
-      include: { template: { select: { approvalStatus: true, name: true } } },
+      include: { template: { select: { id: true, approvalStatus: true, name: true, templateKey: true } } },
     });
     if (!rule) continue;
 
     if (input.enabled) {
+      if (!rule.template || rule.template.approvalStatus !== "APPROVED") {
+        // Re-check if an APPROVED template with matching name/templateKey exists in another dialect
+        if (rule.template) {
+          const approvedSibling = await prisma.whatsAppTemplate.findFirst({
+            where: {
+              organizationId: caller.organizationId,
+              approvalStatus: "APPROVED",
+              OR: [
+                { name: rule.template.name },
+                ...(rule.template.templateKey ? [{ templateKey: rule.template.templateKey }] : []),
+              ],
+            },
+            select: { id: true, approvalStatus: true, name: true, templateKey: true },
+          });
+          if (approvedSibling) {
+            await prisma.automation.update({
+              where: { id: rule.id },
+              data: { templateId: approvedSibling.id },
+            });
+            rule = { ...rule, templateId: approvedSibling.id, template: approvedSibling };
+          }
+        }
+      }
+
       if (!rule.template || rule.template.approvalStatus !== "APPROVED") {
         blocked.push({
           scheduleKey: spec.scheduleKey,

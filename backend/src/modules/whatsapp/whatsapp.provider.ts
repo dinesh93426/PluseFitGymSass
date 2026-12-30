@@ -88,6 +88,7 @@ export interface WhatsAppProviderAdapter {
     bodyText: string;
     headerText?: string | null;
     footerText?: string | null;
+    sampleValues?: string[];
   }): Promise<{ metaTemplateId: string; status: WhatsAppTemplateStatus }>;
 }
 
@@ -381,12 +382,29 @@ export class MetaCloudWhatsAppProvider implements WhatsAppProviderAdapter {
     bodyText: string;
     headerText?: string | null;
     footerText?: string | null;
+    sampleValues?: string[];
   }): Promise<{ metaTemplateId: string; status: WhatsAppTemplateStatus }> {
     const components: Array<Record<string, unknown>> = [];
     if (input.headerText) {
       components.push({ type: "HEADER", format: "TEXT", text: input.headerText });
     }
-    components.push({ type: "BODY", text: input.bodyText });
+    const placeholderMatches = Array.from(input.bodyText.matchAll(/\{\{(\d+)\}\}/g));
+    const maxVarIndex = placeholderMatches.reduce(
+      (max, m) => Math.max(max, Number(m[1] ?? 0)),
+      0
+    );
+    const bodyComponent: Record<string, unknown> = { type: "BODY", text: input.bodyText };
+    if (maxVarIndex > 0) {
+      const defaults = ["Aarav Sharma", "Gold Plan", "VYQORA Gym", "31 Dec 2026", "500"];
+      const samples = Array.from({ length: maxVarIndex }, (_, idx) => {
+        const provided = input.sampleValues?.[idx];
+        return provided && provided.trim().length > 0
+          ? provided.trim()
+          : (defaults[idx] ?? `Sample ${idx + 1}`);
+      });
+      bodyComponent.example = { body_text: [samples] };
+    }
+    components.push(bodyComponent);
     if (input.footerText) {
       components.push({ type: "FOOTER", text: input.footerText });
     }
