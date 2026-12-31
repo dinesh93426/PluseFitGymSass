@@ -1,6 +1,6 @@
 [package]
 name = "fitboat-admin"
-version = "1.0.0"
+version = "1.0.1"
 description = "FitBoat Super Admin Desktop Application"
 authors = ["FitBoat"]
 edition = "2021"

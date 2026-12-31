@@ -18,7 +18,7 @@ pub fn run() {
             )
             .title("VYQORA — Gym Management")
             .inner_size(1360.0, 860.0)
-            .min_inner_size(1024.0, 680.0)
+            .min_inner_size(360.0, 560.0)
             .resizable(true)
             .maximizable(true)
             .minimizable(true)
