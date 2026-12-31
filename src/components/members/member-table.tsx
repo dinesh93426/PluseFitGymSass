@@ -160,7 +160,123 @@ export function MemberTable({
         </div>
       )}
 
-      <div className="overflow-x-auto">
+      {/* Mobile Member Cards */}
+      <div className="divide-y divide-[#EEF2EA] md:hidden">
+        {paginated.length === 0 ? (
+          <div className="px-4 py-12 text-center">
+            <p className="text-sm font-medium text-[#202C2B]">No members match your criteria</p>
+            <p className="mt-1 text-xs text-[#84918D]">
+              Try adjusting the segmentation pill, search query, or branch selector.
+            </p>
+          </div>
+        ) : (
+          paginated.map((m) => {
+            const isSelected = selectedIds.includes(m.id);
+            return (
+              <div
+                key={m.id}
+                className={cn("p-3.5 space-y-3 transition-colors", isSelected && "bg-[#E8F3EF]")}
+              >
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${m.fullName}`}
+                      checked={isSelected}
+                      onChange={() => toggleOne(m.id)}
+                      className="mt-1.5 h-5 w-5 shrink-0 rounded border-[#D6E1DA] accent-[#075B55] cursor-pointer"
+                    />
+                    <Link href={`/members/${m.id}`} className="flex items-center gap-2.5 min-w-0">
+                      {m.avatarUrl ? (
+                        <Image
+                          src={m.avatarUrl}
+                          alt={m.fullName}
+                          width={36}
+                          height={36}
+                          unoptimized
+                          className="h-9 w-9 shrink-0 rounded-full border border-[#E4EAE5] object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#E8F3EF] text-xs font-semibold text-[#075B55]">
+                          {getInitials(m.fullName)}
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-[#202C2B]">{m.fullName}</p>
+                        <p className="font-mono text-[11px] text-[#84918D]">{m.memberCode} · {m.phone}</p>
+                      </div>
+                    </Link>
+                  </div>
+                  <MembershipBadge status={m.status} />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#FAFBF9] px-3 py-2 text-xs">
+                  <div className="min-w-0">
+                    <p className="text-[10px] text-[#84918D]">Plan</p>
+                    <p className="truncate font-medium text-[#202C2B]">{m.currentPlanName}</p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] text-[#84918D]">Expiry Date</p>
+                    <p className="font-mono font-medium text-[#202C2B]">{formatDate(m.planEndDate)}</p>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <Link href={`/members/${m.id}`} className="flex-1">
+                    <Button size="sm" variant="outline" className="w-full">
+                      <Eye className="h-3.5 w-3.5" />
+                      Profile
+                    </Button>
+                  </Link>
+                  <Button size="sm" variant="outline" onClick={() => onEdit(m)}>
+                    <Edit2 className="h-3.5 w-3.5" />
+                    Edit
+                  </Button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button size="icon" variant="outline" title="More Actions">
+                        <MoreHorizontal className="h-4 w-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent className="w-48">
+                      <DropdownMenuItem onClick={() => onRenew(m)}>
+                        <RefreshCw className="h-3.5 w-3.5 text-[#075B55]" />
+                        Renew Membership
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => onFreeze(m)}>
+                        <PauseCircle className="h-3.5 w-3.5 text-[#6D9FC4]" />
+                        Freeze Membership
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => onTransfer(m)}>
+                        <ArrowLeftRight className="h-3.5 w-3.5 text-[#84918D]" />
+                        Transfer Membership
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => onChangeTrainer(m)}>
+                        <Dumbbell className="h-3.5 w-3.5 text-[#075B55]" />
+                        Change Trainer
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => onUpdateStatus(m)}>
+                        <ShieldCheck className="h-3.5 w-3.5 text-[#27845C]" />
+                        Update Status
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        onClick={() => onDelete(m)}
+                        className="text-[#D96C6C] focus:bg-[#F9EBEB] focus:text-[#D96C6C]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Delete Member
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      <div className="hidden overflow-x-auto md:block">
         <table className="w-full text-left text-sm">
           <thead>
             <tr className="border-b border-[#E4EAE5] bg-[#EEF2EA] text-[11px] font-semibold uppercase tracking-wider text-[#84918D]">

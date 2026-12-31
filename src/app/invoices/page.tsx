@@ -368,7 +368,7 @@ export default function InvoicesPage() {
               { label: "Pending", value: "Pending" },
               { label: "Overdue", value: "Overdue" },
             ]}
-            className="w-40"
+            className="w-full sm:w-40"
           />
         }
       />

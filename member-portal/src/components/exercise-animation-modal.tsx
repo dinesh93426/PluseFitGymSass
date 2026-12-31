@@ -824,15 +824,15 @@ export function ExerciseDetailModal({
       onClick={onClose}
     >
       <div
-        className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl"
+        className="flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-[#E4EAE5] px-5 py-4">
+        <div className="flex items-center justify-between border-b border-[#E4EAE5] px-4 py-3.5 sm:px-5 sm:py-4">
           <div className="min-w-0 pr-3">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[#075B55]">
               {current.category || "Exercise"} {current.equipment ? `• ${current.equipment}` : ""}
             </p>
-            <h2 className="truncate text-lg font-extrabold uppercase tracking-tight text-[#202C2B]">
+            <h2 className="truncate text-base sm:text-lg font-extrabold uppercase tracking-tight text-[#202C2B]">
               {current.exerciseName}
             </h2>
           </div>
@@ -840,14 +840,14 @@ export function ExerciseDetailModal({
             type="button"
             onClick={onClose}
             aria-label="Close exercise modal"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#E4EAE5] bg-[#F8FAF7] text-[#202C2B] hover:bg-[#EEF2EA]"
+            className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full border border-[#E4EAE5] bg-[#F8FAF7] text-[#202C2B] hover:bg-[#EEF2EA]"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
-          <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-[#F4F5E9] p-1">
+        <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-5">
+          <div className="grid grid-cols-3 gap-1 rounded-xl bg-[#F4F5E9] p-1">
             {(
               [
                 { id: "animation", label: hasVideo ? "3D Animation" : "2D Animation" },
@@ -859,7 +859,7 @@ export function ExerciseDetailModal({
                 key={t.id}
                 type="button"
                 onClick={() => setTab(t.id)}
-                className={`rounded-lg px-2 py-2 text-xs font-semibold transition-colors ${
+                className={`min-h-10 rounded-lg px-1.5 sm:px-2 py-2 text-[11px] sm:text-xs font-semibold transition-colors ${
                   tab === t.id
                     ? "bg-[#075B55] text-white shadow-xs"
                     : "text-[#51605A] hover:text-[#202C2B]"
@@ -902,7 +902,7 @@ export function ExerciseDetailModal({
                           ? setDurationSec((v) => Math.max(5, v - 5))
                           : setSetsCount((v) => Math.max(1, v - 1))
                       }
-                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#D4DDD6] bg-white text-[#202C2B] hover:bg-[#EEF2EA]"
+                      className="flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-[#D4DDD6] bg-white text-[#202C2B] hover:bg-[#EEF2EA]"
                       aria-label="Decrease"
                     >
                       <Minus className="h-3.5 w-3.5" />
@@ -917,7 +917,7 @@ export function ExerciseDetailModal({
                           ? setDurationSec((v) => Math.min(3600, v + 5))
                           : setSetsCount((v) => Math.min(20, v + 1))
                       }
-                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#D4DDD6] bg-white text-[#202C2B] hover:bg-[#EEF2EA]"
+                      className="flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-[#D4DDD6] bg-white text-[#202C2B] hover:bg-[#EEF2EA]"
                       aria-label="Increase"
                     >
                       <Plus className="h-3.5 w-3.5" />

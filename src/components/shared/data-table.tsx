@@ -24,6 +24,7 @@ interface DataTableProps<T> {
   toolbar?: React.ReactNode;
   emptyMessage?: string;
   onRowClick?: (row: T) => void;
+  renderMobileCard?: (row: T) => React.ReactNode;
 }
 
 export function DataTable<T>({
@@ -35,6 +36,7 @@ export function DataTable<T>({
   toolbar,
   emptyMessage = "No matching records found.",
   onRowClick,
+  renderMobileCard,
 }: DataTableProps<T>) {
   const [query, setQuery] = React.useState("");
   const [sortKey, setSortKey] = React.useState<string | null>(null);
@@ -98,7 +100,48 @@ export function DataTable<T>({
         </div>
       )}
 
-      <div className="overflow-x-auto">
+      {/* Mobile Card List */}
+      <div className="divide-y divide-white/10 p-3 space-y-2.5 md:hidden">
+        {paginated.length === 0 ? (
+          <div className="py-10 text-center text-sm text-white/70">{emptyMessage}</div>
+        ) : (
+          paginated.map((row, idx) =>
+            renderMobileCard ? (
+              <div
+                key={idx}
+                onClick={onRowClick ? () => onRowClick(row) : undefined}
+                className={cn(
+                  "rounded-2xl bg-[#2A2B2E] p-3.5 text-sm text-[#F5F7FA]",
+                  onRowClick && "cursor-pointer active:scale-[0.99]"
+                )}
+              >
+                {renderMobileCard(row)}
+              </div>
+            ) : (
+              <div
+                key={idx}
+                onClick={onRowClick ? () => onRowClick(row) : undefined}
+                className={cn(
+                  "rounded-2xl bg-[#2A2B2E] p-3.5 text-sm text-[#F5F7FA] space-y-2",
+                  onRowClick && "cursor-pointer active:scale-[0.99]"
+                )}
+              >
+                {columns.map((col) => (
+                  <div key={col.key} className="flex items-start justify-between gap-3 text-xs">
+                    <span className="shrink-0 font-medium text-white/60">{col.header}</span>
+                    <div className="min-w-0 text-right [&_button]:text-white [&_a]:text-[#7fe3c9]">
+                      {col.render(row)}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )
+          )
+        )}
+      </div>
+
+      {/* Desktop & Tablet Table */}
+      <div className="hidden overflow-x-auto md:block">
         <table className="w-full text-left text-sm">
           <thead>
             <tr className="border-b border-[#E4EAE5] bg-[#EEF2EA] text-[11px] font-semibold uppercase tracking-wider text-[#202C2B]/75">
@@ -149,7 +192,7 @@ export function DataTable<T>({
         </table>
       </div>
 
-      <div className="flex items-center justify-between border-t border-[#E4EAE5] bg-white px-4 py-3 text-xs text-[#84918D]">
+      <div className="flex flex-col gap-2 border-t border-[#E4EAE5] bg-white px-4 py-3 text-xs text-[#84918D] sm:flex-row sm:items-center sm:justify-between">
         <span className="tabular-nums">
           Showing {sorted.length === 0 ? 0 : (safePage - 1) * pageSize + 1}–
           {Math.min(safePage * pageSize, sorted.length)} of {sorted.length}

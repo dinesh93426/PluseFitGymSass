@@ -14,10 +14,10 @@ const buttonVariants = cva(
         destructive: "bg-[#D96C6C] text-white hover:bg-[#C55A5A] shadow-xs",
       },
       size: {
-        default: "h-10 px-4 py-2",
-        sm: "h-9 px-3 text-xs",
-        lg: "h-12 px-5 text-sm",
-        icon: "h-9 w-9",
+        default: "min-h-11 sm:min-h-10 h-11 sm:h-10 px-4 py-2",
+        sm: "min-h-10 sm:min-h-9 h-10 sm:h-9 px-3 text-xs",
+        lg: "min-h-12 h-12 px-5 text-sm",
+        icon: "min-h-10 min-w-10 sm:min-h-9 sm:min-w-9 h-10 w-10 sm:h-9 sm:w-9",
       },
     },
     defaultVariants: {

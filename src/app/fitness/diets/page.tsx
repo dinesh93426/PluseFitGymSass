@@ -339,7 +339,7 @@ export default function DietPlansPage() {
             </div>
 
             {/* Auto-calculated nutrition summary */}
-            <div className="grid grid-cols-4 gap-2 rounded-xl border border-[#A8D5C8] bg-[#E8F3EF] p-3 text-center text-xs">
+            <div className="grid grid-cols-2 gap-2 rounded-xl border border-[#A8D5C8] bg-[#E8F3EF] p-3 text-center text-xs sm:grid-cols-4">
               <div>
                 <p className="text-[10px] text-[#075B55]">Est. Daily Calories</p>
                 <p className="font-bold text-[#202C2B] tabular-nums">{computedTotals.calories} kcal</p>
@@ -394,7 +394,7 @@ export default function DietPlansPage() {
                       placeholder="Protein (g)"
                     />
                   </div>
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                     <Input
                       type="number"
                       value={m.carbsGrams ?? 0}

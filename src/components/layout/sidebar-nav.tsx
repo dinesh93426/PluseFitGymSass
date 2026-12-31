@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { VyqoraLogoMark, VyqoraWordmark } from "@/components/brand/vyqora-logo";
@@ -176,6 +176,20 @@ export function SidebarNav() {
   const activeGymId = useGymStore((s) => s.activeGymId);
   const activeGym = gyms.find((g) => g.id === activeGymId) ?? gyms[0];
 
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileNavOpen(false);
+    };
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [mobileNavOpen, setMobileNavOpen]);
+
   return (
     <>
       {/* Desktop Sidebar */}
@@ -230,36 +244,59 @@ export function SidebarNav() {
         )}
       </aside>
 
-      {/* Mobile Drawer */}
-      {mobileNavOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div
-            className="fixed inset-0 bg-[#064943]/35"
-            onClick={() => setMobileNavOpen(false)}
-          />
-          <aside className="app-sidebar relative z-10 flex w-[264px] flex-col bg-white border-r border-[#E4EAE5] h-full shadow-xl">
-            <div className="app-sidebar-brand flex h-14 items-center justify-between border-b border-[#064943] bg-[#075B55] px-4 text-white">
-              <div className="flex items-center gap-2.5">
-                <VyqoraLogoMark className="h-8 w-8 shrink-0" />
-                <div>
-                  <p className="text-sm font-bold text-white">
-                    <VyqoraWordmark variant="light" />
-                  </p>
-                  <p className="text-[10px] text-[#A8D5C8]">{activeGym?.name}</p>
-                </div>
+      {/* Mobile Slide-In Drawer */}
+      <div
+        className={cn(
+          "fixed inset-0 z-50 flex lg:hidden transition-opacity duration-200",
+          mobileNavOpen ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"
+        )}
+        aria-hidden={!mobileNavOpen}
+      >
+        <div
+          className="fixed inset-0 bg-[#064943]/45 backdrop-blur-[1px]"
+          onClick={() => setMobileNavOpen(false)}
+        />
+        <aside
+          className={cn(
+            "app-sidebar relative z-10 flex w-[min(82vw,280px)] flex-col bg-white border-r border-[#E4EAE5] h-full shadow-2xl transition-transform duration-200 ease-out",
+            mobileNavOpen ? "translate-x-0" : "-translate-x-full"
+          )}
+        >
+          <div className="app-sidebar-brand flex h-14 items-center justify-between border-b border-[#064943] bg-[#075B55] px-4 text-white">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <VyqoraLogoMark className="h-8 w-8 shrink-0" />
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold text-white">
+                  <VyqoraWordmark variant="light" />
+                </p>
+                <p className="truncate text-[10px] text-[#A8D5C8]">{activeGym?.name}</p>
               </div>
-              <button
-                type="button"
-                onClick={() => setMobileNavOpen(false)}
-                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2.5 text-[#A8D5C8] hover:bg-[#0B7168] hover:text-white"
-              >
-                <X className="h-4 w-4" />
-              </button>
             </div>
-            <SidebarList collapsed={false} onNavigate={() => setMobileNavOpen(false)} />
-          </aside>
-        </div>
-      )}
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(false)}
+              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2.5 text-[#A8D5C8] hover:bg-[#0B7168] hover:text-white cursor-pointer"
+              aria-label="Close menu"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+          <SidebarList collapsed={false} onNavigate={() => setMobileNavOpen(false)} />
+          <div className="border-t border-[#E4EAE5] p-3">
+            <div className="rounded-xl border border-[#DCECE5] bg-[#E8F3EF]/60 p-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold text-[#075B55]">
+                  {activeGym?.subscriptionTier} Plan
+                </span>
+                <span className="inline-flex h-2 w-2 rounded-full bg-[#27845C]" />
+              </div>
+              <p className="mt-0.5 text-[11px] text-[#84918D]">
+                WhatsApp Cloud &amp; eSSL Sync Active
+              </p>
+            </div>
+          </div>
+        </aside>
+      </div>
     </>
   );
 }

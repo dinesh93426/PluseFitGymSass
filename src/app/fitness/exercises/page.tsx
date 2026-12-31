@@ -160,9 +160,9 @@ export default function ExerciseLibraryPage() {
       {/* Filter Bar */}
       <Card>
         <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
-          <div className="flex flex-1 flex-wrap items-center gap-2.5 min-w-[260px]">
+          <div className="flex flex-1 flex-wrap items-center gap-2.5 min-w-0">
             <div className="relative w-full sm:w-64">
-              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[#A3ADA8]" />
+              <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-[#A3ADA8]" />
               <Input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
@@ -170,7 +170,7 @@ export default function ExerciseLibraryPage() {
                 className="pl-9"
               />
             </div>
-            <div className="w-48">
+            <div className="w-full sm:w-48">
               <SelectField
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value)}
@@ -180,7 +180,7 @@ export default function ExerciseLibraryPage() {
                 ]}
               />
             </div>
-            <div className="w-40">
+            <div className="w-full sm:w-40">
               <SelectField
                 value={diffFilter}
                 onChange={(e) => setDiffFilter(e.target.value)}

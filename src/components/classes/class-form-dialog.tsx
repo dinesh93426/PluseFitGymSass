@@ -248,7 +248,7 @@ export function ClassFormDialog({
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-3 rounded-xl border border-[#E4EAE5] p-4">
               <p className="text-xs font-bold uppercase tracking-wider text-[#84918D]">3. Capacity</p>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                 <div className="space-y-1">
                   <Label>Max Cap</Label>
                   <Input type="number" min={1} value={capacity} onChange={(e) => setCapacity(Number(e.target.value) || 1)} />

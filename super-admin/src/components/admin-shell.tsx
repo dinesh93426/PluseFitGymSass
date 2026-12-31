@@ -24,7 +24,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAdminAuth } from "@/auth/admin-auth-provider";
 import { VyqoraLogoMark, VyqoraWordmark } from "@/components/vyqora-logo";
 
@@ -64,6 +64,20 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { user, logout } = useAdminAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileOpen(false);
+    };
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [mobileOpen]);
 
   const permittedNav = navigation.filter((item) => {
     if (item.superAdminOnly && user?.role !== "SUPER_ADMIN") return false;
@@ -119,24 +133,24 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         />
       )}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-[264px] flex-col bg-[#064943] text-white shadow-xl transition-transform lg:static lg:translate-x-0 lg:shadow-none ${
+        className={`fixed inset-y-0 left-0 z-40 flex w-[min(82vw,264px)] flex-col bg-[#064943] text-white shadow-xl transition-transform duration-200 ease-out lg:static lg:translate-x-0 lg:shadow-none ${
           mobileOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <div className="flex h-[74px] items-center justify-between gap-3 border-b border-white/10 px-5">
-          <div className="flex items-center gap-3">
-            <VyqoraLogoMark className="h-10 w-10 shrink-0 shadow-sm" />
-            <div>
-              <p className="text-sm font-bold tracking-tight text-white">
+        <div className="flex h-16 lg:h-[74px] items-center justify-between gap-2 border-b border-white/10 px-4 lg:px-5">
+          <div className="flex items-center gap-3 min-w-0">
+            <VyqoraLogoMark className="h-9 w-9 lg:h-10 lg:w-10 shrink-0 shadow-sm" />
+            <div className="min-w-0">
+              <p className="truncate text-sm font-bold tracking-tight text-white">
                 <VyqoraWordmark variant="light" />
               </p>
-              <p className="text-[11px] font-medium text-[#A8D5C8]">Platform control center</p>
+              <p className="truncate text-[11px] font-medium text-[#A8D5C8]">Platform control center</p>
             </div>
           </div>
           <button
             type="button"
             onClick={() => setMobileOpen(false)}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-white/80 hover:bg-white/10 lg:hidden"
+            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-white/80 hover:bg-white/10 lg:hidden"
             aria-label="Close navigation"
           >
             <X size={18} />
@@ -170,31 +184,31 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       <div className="flex min-h-screen min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex min-h-[74px] items-center justify-between border-b border-[#E4EAE5] bg-white/95 px-4 pt-[env(safe-area-inset-top)] backdrop-blur md:px-8">
-          <div className="flex items-center gap-3">
+        <header className="sticky top-0 z-20 flex min-h-16 lg:min-h-[74px] items-center justify-between gap-2 border-b border-[#E4EAE5] bg-white/95 px-3 sm:px-4 pt-[env(safe-area-inset-top)] backdrop-blur md:px-8">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[#E4EAE5] bg-white p-2.5 text-[#202C2B] hover:bg-[#F4F5E9] lg:hidden"
+              className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl border border-[#E4EAE5] bg-white p-2.5 text-[#202C2B] hover:bg-[#F4F5E9] lg:hidden"
               aria-label="Open navigation"
             >
               <Menu size={18} />
             </button>
-            <div>
-              <p className="text-[11px] font-medium text-[#84918D]">VYQORA / Platform</p>
-              <p className="text-sm font-semibold text-[#202C2B]">
+            <div className="min-w-0">
+              <p className="truncate text-[11px] font-medium text-[#84918D]">VYQORA / Platform</p>
+              <p className="truncate text-sm font-semibold text-[#202C2B]">
                 {navigation.find((item) => item.href === pathname)?.label ?? "Organization details"}
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2 rounded-full border border-[#E4EAE5] bg-[#F4F5E9]/70 px-3 py-1.5">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2 rounded-full border border-[#E4EAE5] bg-[#F4F5E9]/70 px-2.5 sm:px-3 py-1.5">
             <span className="h-2 w-2 rounded-full bg-emerald-600" />
             <span className="hidden text-xs font-medium text-[#202C2B] sm:inline">Secure admin session</span>
             <span className="text-xs font-medium text-[#202C2B] sm:hidden">Admin</span>
             <Banknote className="text-[#075B55]" size={14} />
           </div>
         </header>
-        <main className="w-full flex-1 p-4 pb-24 md:p-8 lg:pb-8">
+        <main className="w-full flex-1 p-3 sm:p-4 pb-24 md:p-8 lg:pb-8">
           <div className="mx-auto max-w-[1500px]">{children}</div>
         </main>
         <nav
@@ -221,12 +235,12 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex min-h-11 min-w-[58px] flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1 text-[10px] font-semibold transition ${
+                className={`flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[10px] font-semibold transition ${
                   active ? "bg-[#E8F3EF] text-[#075B55]" : "text-[#84918D] hover:text-[#202C2B]"
                 }`}
               >
                 <Icon size={17} />
-                <span>{shortLabel}</span>
+                <span className="truncate">{shortLabel}</span>
               </Link>
             );
           })}

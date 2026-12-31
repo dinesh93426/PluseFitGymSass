@@ -91,35 +91,36 @@ export function TopNav() {
   return (
     <header className="app-top-nav sticky top-0 z-30 flex min-h-14 items-center justify-between gap-2 border-b border-[#064943] bg-[#075B55] px-3 pt-[env(safe-area-inset-top)] text-white sm:gap-3 sm:px-4 lg:px-6">
       {/* Left: Mobile Trigger + Breadcrumb */}
-      <div className="flex items-center gap-3 min-w-0">
+      <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
         <button
           type="button"
           onClick={() => setMobileNavOpen(true)}
-          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-white/15 bg-[#0B7168] p-2.5 text-white hover:bg-[#064943] lg:hidden cursor-pointer"
+          className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg border border-white/15 bg-[#0B7168] p-2 text-white hover:bg-[#064943] lg:hidden cursor-pointer"
           aria-label="Open menu"
         >
-          <Menu className="h-4 w-4" />
+          <Menu className="h-5 w-5" />
         </button>
 
-        <nav className="flex items-center gap-1.5 text-xs min-w-0">
-          <Link href="/" className="hidden sm:inline text-[#A8D5C8] hover:text-white truncate">
+        <nav className="flex items-center gap-1.5 text-xs min-w-0 flex-1">
+          <Link href="/" className="hidden md:inline text-[#A8D5C8] hover:text-white truncate">
             {routeMeta.group}
           </Link>
-          <ChevronRight className="hidden sm:inline h-3.5 w-3.5 text-[#A8D5C8]/70 shrink-0" />
-          <span className="font-semibold text-white truncate text-sm">{routeMeta.title}</span>
+          <ChevronRight className="hidden md:inline h-3.5 w-3.5 text-[#A8D5C8]/70 shrink-0" />
+          <span className="font-semibold text-white truncate text-xs sm:text-sm">{routeMeta.title}</span>
         </nav>
       </div>
 
       {/* Center / Right Controls */}
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
         {/* Global Search Trigger */}
         <button
           type="button"
           onClick={() => setCommandSearchOpen(true)}
-          className="flex h-9 items-center gap-2 rounded-xl border border-white/15 bg-[#0B7168] px-3 text-xs text-[#DCECE5] hover:bg-[#064943] hover:text-white transition-colors sm:w-52 md:w-64 justify-between cursor-pointer"
+          aria-label="Global search"
+          className="flex min-h-10 min-w-10 sm:h-9 items-center gap-2 rounded-xl border border-white/15 bg-[#0B7168] px-2.5 sm:px-3 text-xs text-[#DCECE5] hover:bg-[#064943] hover:text-white transition-colors sm:w-48 md:w-64 justify-center sm:justify-between cursor-pointer"
         >
           <span className="flex items-center gap-2 truncate">
-            <Search className="h-3.5 w-3.5 text-[#A8D5C8] shrink-0" />
+            <Search className="h-4 w-4 sm:h-3.5 sm:w-3.5 text-[#A8D5C8] shrink-0" />
             <span className="hidden sm:inline truncate">Search members, leads, pages...</span>
           </span>
           <kbd className="hidden md:inline-flex rounded border border-white/20 bg-[#075B55] px-1.5 py-0.5 font-mono text-[10px] text-[#A8D5C8]">
@@ -132,13 +133,14 @@ export function TopNav() {
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              className="flex h-9 items-center gap-2 rounded-xl border border-white/15 bg-[#0B7168] px-2.5 text-xs font-medium text-white hover:bg-[#064943] transition-colors cursor-pointer"
+              aria-label="Select branch"
+              className="flex min-h-10 sm:h-9 items-center gap-1.5 sm:gap-2 rounded-xl border border-white/15 bg-[#0B7168] px-2 sm:px-2.5 text-xs font-medium text-white hover:bg-[#064943] transition-colors cursor-pointer"
             >
               <MapPin className="h-3.5 w-3.5 text-[#A8D5C8] shrink-0" />
               <span className="hidden md:inline max-w-[150px] truncate">
                 {activeBranch ? activeBranch.name : `${activeGym?.name} · All`}
               </span>
-              <span className="md:hidden">
+              <span className="hidden xs:inline md:hidden max-w-[54px] truncate">
                 {activeBranch ? activeBranch.code : "All"}
               </span>
               <ChevronDown className="h-3.5 w-3.5 text-[#A8D5C8]" />
@@ -187,7 +189,7 @@ export function TopNav() {
           <PopoverTrigger asChild>
             <button
               type="button"
-              className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-[#0B7168] text-[#DCECE5] hover:bg-[#064943] hover:text-white transition-colors cursor-pointer"
+              className="relative flex min-h-10 min-w-10 sm:h-9 sm:w-9 items-center justify-center rounded-xl border border-white/15 bg-[#0B7168] text-[#DCECE5] hover:bg-[#064943] hover:text-white transition-colors cursor-pointer"
               aria-label="Notifications"
             >
               <Bell className="h-4 w-4" />
@@ -198,7 +200,7 @@ export function TopNav() {
               )}
             </button>
           </PopoverTrigger>
-          <PopoverContent className="w-80 sm:w-96">
+          <PopoverContent className="w-[min(92vw,24rem)]">
             <div className="flex items-center justify-between border-b border-[#E4EAE5] px-4 py-3">
               <div>
                 <p className="text-sm font-semibold text-[#202C2B]">Notifications</p>
@@ -256,7 +258,8 @@ export function TopNav() {
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              className="flex h-9 items-center gap-2 rounded-xl border border-white/15 bg-[#0B7168] pl-1.5 pr-2.5 hover:bg-[#064943] transition-colors cursor-pointer"
+              aria-label="Account menu"
+              className="flex min-h-10 sm:h-9 items-center gap-1.5 sm:gap-2 rounded-xl border border-white/15 bg-[#0B7168] pl-1.5 pr-2 sm:pr-2.5 hover:bg-[#064943] transition-colors cursor-pointer"
             >
               <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#A8D5C8] text-[11px] font-bold text-[#064943]">
                 {initials}

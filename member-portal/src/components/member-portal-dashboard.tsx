@@ -14,6 +14,7 @@ import {
   LayoutDashboard,
   LogOut,
   MapPin,
+  Menu,
   MessageSquareText,
   Play,
   Printer,
@@ -22,6 +23,7 @@ import {
   Sparkles,
   User,
   Utensils,
+  X,
 } from "lucide-react";
 import { VyqoraLogoMark } from "@/components/vyqora-logo";
 import type { ExerciseModalItem } from "@/components/exercise-animation-modal";
@@ -104,6 +106,7 @@ export function MemberPortalDashboard({
   onLogout: () => Promise<void>;
 }) {
   const [activeNav, setActiveNav] = useState<NavKey>("dashboard");
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [waModal, setWaModal] = useState<WhatsAppPaymentRequestResult | null>(null);
   const [creatingWa, setCreatingWa] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -306,8 +309,93 @@ export function MemberPortalDashboard({
           ? "neutral"
           : "warning";
 
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileMenuOpen(false);
+    };
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [mobileMenuOpen]);
+
   return (
     <div className="flex min-h-screen text-[#182321]">
+      {/* Mobile Slide-In Navigation Drawer */}
+      <div
+        className={`fixed inset-0 z-50 flex lg:hidden transition-opacity duration-200 ${
+          mobileMenuOpen ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"
+        }`}
+        aria-hidden={!mobileMenuOpen}
+      >
+        <div
+          className="fixed inset-0 bg-[#042B27]/55 backdrop-blur-[1px]"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+        <aside
+          className={`relative z-10 flex w-[min(82vw,280px)] flex-col bg-gradient-to-b from-[#06453F] via-[#053A35] to-[#042B27] text-white h-full shadow-2xl transition-transform duration-200 ease-out ${
+            mobileMenuOpen ? "translate-x-0" : "-translate-x-full"
+          }`}
+        >
+          <div className="flex h-16 items-center justify-between gap-2 border-b border-white/10 px-4">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <VyqoraLogoMark className="h-8 w-8 shrink-0" />
+              <div className="min-w-0">
+                <p className="truncate text-sm font-extrabold">{data.profile.gymName}</p>
+                <p className="truncate text-[10px] text-[#A8D5C8]">{data.profile.branchName}</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(false)}
+              aria-label="Close member navigation"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-white/80 hover:bg-white/10"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+          <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const active = activeNav === item.key;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => {
+                    setActiveNav(item.key);
+                    setMobileMenuOpen(false);
+                  }}
+                  className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-sm font-semibold transition ${
+                    active ? "bg-white/15 text-white" : "text-white/75 hover:bg-white/10 hover:text-white"
+                  }`}
+                >
+                  <Icon className={`h-4 w-4 ${active ? "text-[#A8D5C8]" : "text-white/60"}`} />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+          <div className="border-t border-white/10 p-4">
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                void onLogout();
+              }}
+              className="flex min-h-11 w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-white/85 hover:bg-white/10"
+            >
+              <LogOut className="h-4 w-4" />
+              Sign Out
+            </button>
+          </div>
+        </aside>
+      </div>
+
       {/* Desktop Athletic Club Sidebar */}
       <aside className="hidden lg:flex lg:w-[264px] lg:shrink-0 lg:flex-col bg-gradient-to-b from-[#06453F] via-[#053A35] to-[#042B27] text-white shadow-xl">
         <div className="flex h-16 items-center gap-3 border-b border-white/10 px-5">
@@ -370,14 +458,22 @@ export function MemberPortalDashboard({
       </aside>
 
       {/* Main Content Column */}
-      <div className="flex min-w-0 flex-1 flex-col pb-24 lg:pb-8">
+      <div className="flex min-w-0 flex-1 flex-col pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-8">
         {/* Top Bar */}
-        <header className="sticky top-0 z-20 flex h-15 items-center justify-between border-b border-[#E2E9E4]/80 bg-white/85 px-4 backdrop-blur-md lg:px-8">
-          <div className="flex items-center gap-2.5">
+        <header className="sticky top-0 z-20 flex min-h-14 items-center justify-between gap-2 border-b border-[#E2E9E4]/80 bg-white/90 px-3 pt-[env(safe-area-inset-top)] backdrop-blur-md sm:px-4 lg:px-8">
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open member menu"
+              className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl border border-[#DCE5DF] bg-white text-[#182321] hover:bg-[#F2F6F3] lg:hidden"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
             <VyqoraLogoMark className="h-8 w-8 shrink-0 lg:hidden" />
-            <div>
-              <p className="text-xs font-extrabold tracking-tight text-[#182321] lg:hidden">{data.profile.gymName}</p>
-              <p className="text-[11px] font-medium text-[#6C7B75] lg:hidden">{data.profile.branchName}</p>
+            <div className="min-w-0">
+              <p className="truncate text-xs font-extrabold tracking-tight text-[#182321] lg:hidden">{data.profile.gymName}</p>
+              <p className="truncate text-[11px] font-medium text-[#6C7B75] lg:hidden">{data.profile.branchName}</p>
               <div className="hidden items-center gap-2 lg:flex">
                 <span className="text-sm font-extrabold tracking-tight text-[#182321]">
                   {NAV_ITEMS.find((i) => i.key === activeNav)?.label}
@@ -389,46 +485,43 @@ export function MemberPortalDashboard({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={() => void handleRefresh()}
               disabled={refreshing}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#DCE5DF] bg-white px-3 text-xs font-semibold text-[#182321] shadow-2xs transition hover:bg-[#F2F6F3]"
+              aria-label="Sync member data"
+              className="inline-flex min-h-10 min-w-10 sm:h-9 items-center justify-center gap-1.5 rounded-xl border border-[#DCE5DF] bg-white px-2.5 sm:px-3 text-xs font-semibold text-[#182321] shadow-2xs transition hover:bg-[#F2F6F3]"
             >
-              <RefreshCw className={`h-3.5 w-3.5 text-[#075B55] ${refreshing ? "animate-spin" : ""}`} />
+              <RefreshCw className={`h-4 w-4 sm:h-3.5 sm:w-3.5 text-[#075B55] ${refreshing ? "animate-spin" : ""}`} />
               <span className="hidden sm:inline">Sync</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => void onLogout()}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#DCE5DF] bg-white px-3 text-xs font-semibold text-[#182321] shadow-2xs transition hover:bg-red-50 hover:text-red-700 lg:hidden"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              <span>Logout</span>
             </button>
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-5xl space-y-5 p-4 lg:p-8">
-          {/* Mobile Secondary Pill for History */}
-          <div className="flex items-center justify-between gap-2 lg:hidden">
-            <button
-              type="button"
-              onClick={() => setActiveNav("history")}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
-                activeNav === "history"
-                  ? "border-[#075B55] bg-[#075B55] text-white"
-                  : "border-[#DCE5DF] bg-white text-[#182321] shadow-2xs"
-              }`}
-            >
-              <History className="h-3.5 w-3.5" />
-              History ({data.membershipHistory.length})
-            </button>
-            <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 font-mono text-[11px] font-semibold text-[#075B55] border border-[#DCE5DF]">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              {data.profile.memberCode}
-            </span>
+        <main className="mx-auto w-full max-w-5xl space-y-4 p-3 sm:space-y-5 sm:p-4 lg:p-8">
+          {/* Mobile Quick Access Strip for Payments, Visits & History */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 lg:hidden">
+            {(["payments", "attendance", "history"] as const).map((key) => {
+              const item = NAV_ITEMS.find((n) => n.key === key)!;
+              const Icon = item.icon;
+              const active = activeNav === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setActiveNav(key)}
+                  className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+                    active
+                      ? "border-[#075B55] bg-[#075B55] text-white"
+                      : "border-[#DCE5DF] bg-white text-[#182321] shadow-2xs"
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {item.label}
+                </button>
+              );
+            })}
           </div>
 
           {toastMsg && (
@@ -519,7 +612,7 @@ export function MemberPortalDashboard({
                   type="button"
                   disabled={creatingWa || !data.paymentsSummary.whatsappPaymentAvailable}
                   onClick={() => void handleStartWhatsAppPayment(data.currentMembership?.id)}
-                  className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#075B55] to-[#0B7168] px-4 text-xs font-bold text-white shadow-sm transition hover:brightness-105 disabled:opacity-50"
+                  className="inline-flex min-h-11 w-full sm:w-auto items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#075B55] to-[#0B7168] px-4 text-xs font-bold text-white shadow-sm transition hover:brightness-105 disabled:opacity-50"
                 >
                   <MessageSquareText className="h-4 w-4" />
                   {data.paymentsSummary.pendingAmountInr > 0 ? "Pay Now" : "Renew Membership"}
@@ -641,12 +734,12 @@ export function MemberPortalDashboard({
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2.5">
+                  <div className="grid w-full grid-cols-2 gap-2.5 sm:flex sm:w-auto sm:items-center">
                     <button
                       type="button"
                       disabled={attendanceBusy || Boolean(data.attendance.isCheckedIn)}
                       onClick={() => void handleAttendanceAction("in")}
-                      className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#075B55] to-[#0B7168] px-4 text-xs font-bold text-white shadow-sm transition hover:brightness-105 disabled:opacity-45"
+                      className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#075B55] to-[#0B7168] px-4 text-xs font-bold text-white shadow-sm transition hover:brightness-105 disabled:opacity-45"
                     >
                       <CheckCircle2 className="h-4 w-4" />
                       I&apos;m In
@@ -655,7 +748,7 @@ export function MemberPortalDashboard({
                       type="button"
                       disabled={attendanceBusy || !data.attendance.isCheckedIn}
                       onClick={() => void handleAttendanceAction("out")}
-                      className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[#DCE5DF] bg-[#F8FAF7] px-4 text-xs font-bold text-[#182321] transition hover:bg-red-50 hover:text-red-700 disabled:opacity-45"
+                      className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-[#DCE5DF] bg-[#F8FAF7] px-4 text-xs font-bold text-[#182321] transition hover:bg-red-50 hover:text-red-700 disabled:opacity-45"
                     >
                       <LogOut className="h-4 w-4" />
                       I&apos;m Out
@@ -749,7 +842,7 @@ export function MemberPortalDashboard({
                           </div>
                         </div>
 
-                        <div className="grid grid-cols-7 gap-1.5 pt-1">
+                        <div className="grid grid-cols-7 gap-1 sm:gap-1.5 pt-1">
                           {[1, 2, 3, 4, 5, 6, 7].map((dayNum) => {
                             const isToday = dayNum === workoutsData.todayDayNumber;
                             const isSelected = dayNum === activeDayNumber;
@@ -761,7 +854,7 @@ export function MemberPortalDashboard({
                                 key={dayNum}
                                 type="button"
                                 onClick={() => setSelectedDayNum(dayNum)}
-                                className={`flex flex-col items-center rounded-xl border px-1 py-2 text-xs font-semibold transition ${
+                                className={`flex min-h-12 flex-col items-center justify-center rounded-xl border px-0.5 py-2 text-[11px] sm:text-xs font-semibold transition ${
                                   isSelected
                                     ? "border-[#075B55] bg-[#075B55] text-white"
                                     : isToday
@@ -770,7 +863,7 @@ export function MemberPortalDashboard({
                                 }`}
                               >
                                 <span>{dayLabels[dayNum - 1]}</span>
-                                <span className="mt-0.5 text-[10px] opacity-80">
+                                <span className="mt-0.5 text-[9px] sm:text-[10px] opacity-80">
                                   {allDone ? "Done" : isToday ? "Today" : planDay?.isRestDay || !planDay ? "Rest" : `${planDay.exercises.length} ex`}
                                 </span>
                               </button>
@@ -874,7 +967,7 @@ export function MemberPortalDashboard({
                                   onClick={() =>
                                     void handleToggleExerciseProgress(plan.id, selectedDay.id, ex)
                                   }
-                                  className={`shrink-0 rounded-xl px-3 py-2 text-xs font-semibold transition ${
+                                  className={`min-h-11 shrink-0 rounded-xl px-3 py-2 text-xs font-semibold transition ${
                                     ex.completedToday
                                       ? "bg-emerald-600 text-white"
                                       : "border border-[#D4DDD6] bg-white text-[#202C2B] hover:bg-[#EEF2EA]"
@@ -1227,7 +1320,7 @@ export function MemberPortalDashboard({
       </div>
 
       {/* Floating Mobile Dock */}
-      <nav className="fixed inset-x-3 bottom-3 z-30 flex items-center justify-around rounded-2xl border border-[#DCE5DF] bg-white/95 px-1.5 py-1.5 shadow-[0_12px_32px_rgba(7,91,85,0.14)] backdrop-blur-md lg:hidden">
+      <nav className="fixed inset-x-2.5 bottom-2.5 z-30 flex items-center justify-around rounded-2xl border border-[#DCE5DF] bg-white/95 px-1 py-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] shadow-[0_12px_32px_rgba(7,91,85,0.14)] backdrop-blur-md lg:hidden">
         {NAV_ITEMS.filter((i) => MOBILE_BAR_KEYS.includes(i.key)).map((item) => {
           const Icon = item.icon;
           const active = activeNav === item.key;
@@ -1236,12 +1329,12 @@ export function MemberPortalDashboard({
               key={item.key}
               type="button"
               onClick={() => setActiveNav(item.key)}
-              className={`flex min-w-[54px] flex-col items-center gap-0.5 rounded-xl px-2 py-1 text-[10px] font-bold transition ${
+              className={`flex min-h-11 min-w-[52px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1.5 py-1 text-[10px] font-bold transition ${
                 active ? "bg-[#075B55] text-white shadow-xs" : "text-[#6C7B75] hover:text-[#182321]"
               }`}
             >
               <Icon className="h-4 w-4" />
-              <span>{item.shortLabel}</span>
+              <span className="truncate">{item.shortLabel}</span>
             </button>
           );
         })}

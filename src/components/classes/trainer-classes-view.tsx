@@ -71,7 +71,7 @@ export function TrainerClassesView() {
                 </div>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div className="grid grid-cols-4 gap-2 rounded-lg border border-[#E4EAE5] bg-[#EEF2EA] p-2.5 text-center text-xs">
+                <div className="grid grid-cols-2 gap-2 rounded-lg border border-[#E4EAE5] bg-[#EEF2EA] p-2.5 text-center text-xs sm:grid-cols-4">
                   <div>
                     <p className="text-[10px] text-[#84918D]">Assigned</p>
                     <p className="font-semibold tabular-nums">{trainerClasses.length}</p>

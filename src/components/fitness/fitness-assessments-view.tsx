@@ -186,7 +186,7 @@ export function FitnessAssessmentsView() {
                     Assessed on {formatDate(fa.date)} by Coach {fa.trainerName}
                   </CardDescription>
                 </div>
-                <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => openEdit(fa)}>
+                <Button variant="ghost" size="sm" onClick={() => openEdit(fa)}>
                   <Edit3 className="h-3.5 w-3.5" />
                   Edit
                 </Button>
@@ -286,7 +286,7 @@ export function FitnessAssessmentsView() {
                 />
               </div>
             </div>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div className="space-y-1">
                 <Label>Weight (kg)</Label>
                 <Input type="number" step="0.1" value={weightKg} onChange={(e) => setWeightKg(Number(e.target.value))} />
@@ -348,7 +348,7 @@ export function FitnessAssessmentsView() {
             <DialogDescription>Side-by-side comparison between two assessment dates</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 text-xs">
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <SelectField
                 value={compareA}
                 onChange={(e) => setCompareA(e.target.value)}

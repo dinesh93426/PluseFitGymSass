@@ -525,51 +525,74 @@ export function WhatsAppBusinessView() {
                   No WhatsApp messages have been sent for your gym yet.
                 </p>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead>
-                      <tr className="border-b border-[#E4EAE5] text-[#84918D]">
-                        <th className="py-2 pr-3 font-medium">Member / Phone</th>
-                        <th className="py-2 pr-3 font-medium">Template</th>
-                        <th className="py-2 pr-3 font-medium">Status</th>
-                        <th className="py-2 pr-3 font-medium">Credits</th>
-                        <th className="py-2 font-medium">Time</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {recentMessages.map((msg) => {
-                        const member = msg.member as { fullName?: string } | null | undefined;
-                        const tpl = msg.template as { displayName?: string; name?: string } | null | undefined;
-                        return (
-                          <tr key={String(msg.id)} className="border-b border-[#EEF2EA] last:border-0">
-                            <td className="py-2.5 pr-3">
-                              <p className="font-medium text-[#202C2B]">
-                                {member?.fullName ?? "Member"}
-                              </p>
-                              <p className="font-mono text-[11px] text-[#84918D]">
-                                {String(msg.recipientPhone ?? "")}
-                              </p>
-                            </td>
-                            <td className="py-2.5 pr-3 text-[#202C2B]">
-                              {tpl?.displayName ?? String(msg.templateName ?? "Template")}
-                            </td>
-                            <td className="py-2.5 pr-3">
-                              <StatusBadge status={String(msg.status ?? "QUEUED")} />
-                            </td>
-                            <td className="py-2.5 pr-3 tabular-nums font-medium">
-                              {Number(msg.creditsCharged ?? 0)} cr
-                            </td>
-                            <td className="py-2.5 text-[#84918D]">
-                              {msg.createdAt
-                                ? new Date(String(msg.createdAt)).toLocaleString("en-IN")
-                                : "—"}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                <>
+                  <div className="divide-y divide-[#EEF2EA] md:hidden">
+                    {recentMessages.map((msg) => {
+                      const member = msg.member as { fullName?: string } | null | undefined;
+                      const tpl = msg.template as { displayName?: string; name?: string } | null | undefined;
+                      return (
+                        <div key={String(msg.id)} className="py-3 space-y-1.5 text-xs">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="truncate font-semibold text-[#202C2B]">{member?.fullName ?? "Member"}</p>
+                              <p className="font-mono text-[11px] text-[#84918D]">{String(msg.recipientPhone ?? "")}</p>
+                            </div>
+                            <StatusBadge status={String(msg.status ?? "QUEUED")} />
+                          </div>
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#6B7A74]">
+                            <span className="truncate">{tpl?.displayName ?? String(msg.templateName ?? "Template")}</span>
+                            <span className="tabular-nums font-medium">{Number(msg.creditsCharged ?? 0)} cr · {msg.createdAt ? new Date(String(msg.createdAt)).toLocaleDateString("en-IN") : "—"}</span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="hidden overflow-x-auto md:block">
+                    <table className="w-full text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-[#E4EAE5] text-[#84918D]">
+                          <th className="py-2 pr-3 font-medium">Member / Phone</th>
+                          <th className="py-2 pr-3 font-medium">Template</th>
+                          <th className="py-2 pr-3 font-medium">Status</th>
+                          <th className="py-2 pr-3 font-medium">Credits</th>
+                          <th className="py-2 font-medium">Time</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {recentMessages.map((msg) => {
+                          const member = msg.member as { fullName?: string } | null | undefined;
+                          const tpl = msg.template as { displayName?: string; name?: string } | null | undefined;
+                          return (
+                            <tr key={String(msg.id)} className="border-b border-[#EEF2EA] last:border-0">
+                              <td className="py-2.5 pr-3">
+                                <p className="font-medium text-[#202C2B]">
+                                  {member?.fullName ?? "Member"}
+                                </p>
+                                <p className="font-mono text-[11px] text-[#84918D]">
+                                  {String(msg.recipientPhone ?? "")}
+                                </p>
+                              </td>
+                              <td className="py-2.5 pr-3 text-[#202C2B]">
+                                {tpl?.displayName ?? String(msg.templateName ?? "Template")}
+                              </td>
+                              <td className="py-2.5 pr-3">
+                                <StatusBadge status={String(msg.status ?? "QUEUED")} />
+                              </td>
+                              <td className="py-2.5 pr-3 tabular-nums font-medium">
+                                {Number(msg.creditsCharged ?? 0)} cr
+                              </td>
+                              <td className="py-2.5 text-[#84918D]">
+                                {msg.createdAt
+                                  ? new Date(String(msg.createdAt)).toLocaleString("en-IN")
+                                  : "—"}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </CardContent>
           </Card>

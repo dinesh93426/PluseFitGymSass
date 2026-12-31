@@ -302,37 +302,59 @@ function MemberProfileContent() {
               {memberPayments.length === 0 ? (
                 <p className="py-8 text-center text-xs text-[#84918D]">No payment transactions found.</p>
               ) : (
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-[#E4EAE5] text-[#84918D] uppercase text-[10px]">
-                      <th className="py-2.5 pr-4">Transaction ID</th>
-                      <th className="py-2.5 pr-4">Date</th>
-                      <th className="py-2.5 pr-4">Plan / Item</th>
-                      <th className="py-2.5 pr-4">Method</th>
-                      <th className="py-2.5 pr-4">Amount</th>
-                      <th className="py-2.5 pr-4">Status</th>
-                      <th className="py-2.5 text-right">Invoice</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#EEF2EA]">
+                <>
+                  <div className="divide-y divide-[#EEF2EA] md:hidden">
                     {memberPayments.map((p) => (
-                      <tr key={p.id}>
-                        <td className="py-3 pr-4 font-mono font-semibold">{p.receiptNo}</td>
-                        <td className="py-3 pr-4 text-[#84918D]">{formatDate(p.date)}</td>
-                        <td className="py-3 pr-4 font-medium">{p.planName}</td>
-                        <td className="py-3 pr-4">{p.method}</td>
-                        <td className="py-3 pr-4 font-semibold tabular-nums">{formatINR(p.amount)}</td>
-                        <td className="py-3 pr-4"><StatusBadge status={p.status} /></td>
-                        <td className="py-3 text-right">
+                      <div key={p.id} className="py-3 space-y-2 text-xs">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <p className="font-mono font-semibold text-[#202C2B]">{p.receiptNo}</p>
+                            <p className="text-[#84918D]">{formatDate(p.date)} · {p.planName}</p>
+                          </div>
+                          <StatusBadge status={p.status} />
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold tabular-nums">{formatINR(p.amount)} ({p.method})</span>
                           <Button size="sm" variant="outline" onClick={() => setInvoiceTxn(p)}>
                             <FileText className="h-3.5 w-3.5" />
                             Invoice
                           </Button>
-                        </td>
-                      </tr>
+                        </div>
+                      </div>
                     ))}
-                  </tbody>
-                </table>
+                  </div>
+                  <table className="hidden w-full text-left text-xs md:table">
+                    <thead>
+                      <tr className="border-b border-[#E4EAE5] text-[#84918D] uppercase text-[10px]">
+                        <th className="py-2.5 pr-4">Transaction ID</th>
+                        <th className="py-2.5 pr-4">Date</th>
+                        <th className="py-2.5 pr-4">Plan / Item</th>
+                        <th className="py-2.5 pr-4">Method</th>
+                        <th className="py-2.5 pr-4">Amount</th>
+                        <th className="py-2.5 pr-4">Status</th>
+                        <th className="py-2.5 text-right">Invoice</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#EEF2EA]">
+                      {memberPayments.map((p) => (
+                        <tr key={p.id}>
+                          <td className="py-3 pr-4 font-mono font-semibold">{p.receiptNo}</td>
+                          <td className="py-3 pr-4 text-[#84918D]">{formatDate(p.date)}</td>
+                          <td className="py-3 pr-4 font-medium">{p.planName}</td>
+                          <td className="py-3 pr-4">{p.method}</td>
+                          <td className="py-3 pr-4 font-semibold tabular-nums">{formatINR(p.amount)}</td>
+                          <td className="py-3 pr-4"><StatusBadge status={p.status} /></td>
+                          <td className="py-3 text-right">
+                            <Button size="sm" variant="outline" onClick={() => setInvoiceTxn(p)}>
+                              <FileText className="h-3.5 w-3.5" />
+                              Invoice
+                            </Button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </>
               )}
             </CardContent>
           </Card>
@@ -351,28 +373,43 @@ function MemberProfileContent() {
                   Last recorded visit: {formatDate(member.lastVisitDate)} ({member.visitsThisMonth} visits this month).
                 </p>
               ) : (
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-[#E4EAE5] text-[#84918D] uppercase text-[10px]">
-                      <th className="py-2.5 pr-4">Check-in Date &amp; Time</th>
-                      <th className="py-2.5 pr-4">Check-out Time</th>
-                      <th className="py-2.5 pr-4">Attendance Type</th>
-                      <th className="py-2.5">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#EEF2EA]">
+                <>
+                  <div className="divide-y divide-[#EEF2EA] md:hidden">
                     {memberAttendance.map((a) => (
-                      <tr key={a.id}>
-                        <td className="py-3 pr-4 font-mono">{formatDateTime(a.checkInTime)}</td>
-                        <td className="py-3 pr-4 font-mono text-[#84918D]">
-                          {a.checkOutTime ? formatDateTime(a.checkOutTime) : "Active on floor"}
-                        </td>
-                        <td className="py-3 pr-4">{a.method}</td>
-                        <td className="py-3"><StatusBadge status={a.status} /></td>
-                      </tr>
+                      <div key={a.id} className="py-3 flex items-start justify-between gap-2 text-xs">
+                        <div>
+                          <p className="font-mono font-medium">{formatDateTime(a.checkInTime)}</p>
+                          <p className="text-[#84918D]">
+                            {a.checkOutTime ? `Out: ${formatDateTime(a.checkOutTime)}` : "Active on floor"} · {a.method}
+                          </p>
+                        </div>
+                        <StatusBadge status={a.status} />
+                      </div>
                     ))}
-                  </tbody>
-                </table>
+                  </div>
+                  <table className="hidden w-full text-left text-xs md:table">
+                    <thead>
+                      <tr className="border-b border-[#E4EAE5] text-[#84918D] uppercase text-[10px]">
+                        <th className="py-2.5 pr-4">Check-in Date &amp; Time</th>
+                        <th className="py-2.5 pr-4">Check-out Time</th>
+                        <th className="py-2.5 pr-4">Attendance Type</th>
+                        <th className="py-2.5">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#EEF2EA]">
+                      {memberAttendance.map((a) => (
+                        <tr key={a.id}>
+                          <td className="py-3 pr-4 font-mono">{formatDateTime(a.checkInTime)}</td>
+                          <td className="py-3 pr-4 font-mono text-[#84918D]">
+                            {a.checkOutTime ? formatDateTime(a.checkOutTime) : "Active on floor"}
+                          </td>
+                          <td className="py-3 pr-4">{a.method}</td>
+                          <td className="py-3"><StatusBadge status={a.status} /></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </>
               )}
             </CardContent>
           </Card>

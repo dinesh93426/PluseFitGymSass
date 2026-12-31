@@ -197,7 +197,7 @@ export function MemberQrLogin({
                           setRequiresSelection(false);
                           setErrorMsg(null);
                         }}
-                        className="h-12 w-full bg-transparent px-3.5 text-sm font-medium text-[#202C2B] outline-none placeholder:text-[#98A6A0]"
+                        className="h-12 w-full bg-transparent px-3.5 text-base sm:text-sm font-medium text-[#202C2B] outline-none placeholder:text-[#98A6A0]"
                         required
                       />
                     </div>

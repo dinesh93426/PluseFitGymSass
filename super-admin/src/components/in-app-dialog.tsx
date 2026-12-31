@@ -130,9 +130,9 @@ export function InAppDialogProvider({ children }: { children: React.ReactNode })
           <form
             onSubmit={handleSubmit}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md overflow-hidden rounded-2xl border border-[#E4EAE5] bg-white shadow-[0_24px_60px_rgba(7,91,85,0.18)]"
+            className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl border border-[#E4EAE5] bg-white shadow-[0_24px_60px_rgba(7,91,85,0.18)]"
           >
-            <div className="flex items-start justify-between gap-3 border-b border-[#E4EAE5] px-5 py-4">
+            <div className="flex items-start justify-between gap-3 border-b border-[#E4EAE5] px-4 py-3.5 sm:px-5 sm:py-4">
               <div className="flex items-center gap-3">
                 <div
                   className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
@@ -148,7 +148,7 @@ export function InAppDialogProvider({ children }: { children: React.ReactNode })
               <button
                 type="button"
                 onClick={handleCancel}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#84918D] hover:bg-[#F4F5E9] hover:text-[#202C2B]"
+                className="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-lg text-[#84918D] hover:bg-[#F4F5E9] hover:text-[#202C2B]"
                 aria-label="Close dialog"
               >
                 <X className="h-4 w-4" />
@@ -171,7 +171,7 @@ export function InAppDialogProvider({ children }: { children: React.ReactNode })
                       if (validationError) setValidationError("");
                     }}
                     placeholder={active.options.placeholder ?? "Enter value…"}
-                    className="min-h-11 w-full rounded-xl border border-[#E4EAE5] bg-white px-3.5 py-2.5 text-sm text-[#202C2B] outline-none focus:border-[#075B55] focus:ring-4 focus:ring-[#E8F3EF]"
+                    className="min-h-11 w-full rounded-xl border border-[#E4EAE5] bg-white px-3.5 py-2.5 text-base sm:text-sm text-[#202C2B] outline-none focus:border-[#075B55] focus:ring-4 focus:ring-[#E8F3EF]"
                   />
                   {validationError && (
                     <p className="text-xs font-medium text-rose-600">{validationError}</p>

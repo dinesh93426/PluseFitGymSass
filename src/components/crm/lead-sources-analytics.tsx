@@ -109,7 +109,21 @@ export function LeadSourcesAnalyticsView({
           <CardDescription>Cost per lead (CPL) and converted revenue are demo figures</CardDescription>
         </CardHeader>
         <CardContent className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <div className="divide-y divide-[#EEF2EA] md:hidden">
+            {sourceStats.map((s) => (
+              <div key={s.source} className="py-3 space-y-1 text-xs">
+                <div className="flex items-center justify-between font-semibold text-[#202C2B]">
+                  <span>{s.source}</span>
+                  <span className="font-mono text-[#075B55]">{formatINR(s.revenue)}</span>
+                </div>
+                <div className="flex flex-wrap justify-between gap-2 text-[11px] text-[#84918D]">
+                  <span>{s.leads} leads · {s.converted} conv. ({s.convRate}%)</span>
+                  <span>CPL: {s.cpl === 0 ? "Organic (₹0)" : formatINR(s.cpl)}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+          <table className="hidden w-full text-left text-xs md:table">
             <thead>
               <tr className="border-b border-[#E4EAE5] text-[#84918D] uppercase text-[10px]">
                 <th className="py-2.5 pr-4">Lead Source</th>

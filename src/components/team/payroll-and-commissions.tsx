@@ -399,7 +399,39 @@ export function TrainerCommissionsView() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="overflow-x-auto">
+          <div className="divide-y divide-[#E4EAE5] md:hidden">
+            {rows.map(({ trainer, sessionRevenue, earned, paid, pending }) => (
+              <div key={trainer.id} className="py-3 space-y-2 text-xs">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="font-semibold text-[#202C2B]">{trainer.name}</p>
+                    <p className="text-[11px] text-[#84918D]">{getBranchName(trainer.branchId)} · {trainer.monthlySessionsCompleted} sessions</p>
+                  </div>
+                  <Badge variant="default">{trainer.commissionPct}%</Badge>
+                </div>
+                <div className="grid grid-cols-3 gap-2 rounded-xl bg-[#FAFBF9] px-3 py-2 text-center text-[11px]">
+                  <div><p className="text-[#84918D]">Earned</p><p className="font-semibold tabular-nums">{formatINR(earned)}</p></div>
+                  <div><p className="text-[#84918D]">Paid</p><p className="font-semibold tabular-nums text-[#27845C]">{formatINR(paid)}</p></div>
+                  <div><p className="text-[#84918D]">Pending</p><p className="font-semibold tabular-nums text-[#075B55]">{formatINR(pending)}</p></div>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] text-[#84918D]">Session Rev: {formatINR(sessionRevenue)}</span>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setEditingTrainer(trainer);
+                      setPctInput(trainer.commissionPct);
+                    }}
+                  >
+                    <Edit3 className="h-3.5 w-3.5" />
+                    Set %
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-[#E4EAE5] bg-[#EEF2EA] text-[11px] uppercase tracking-wider text-[#84918D]">
                 <tr>
@@ -432,7 +464,6 @@ export function TrainerCommissionsView() {
                       <Button
                         size="sm"
                         variant="outline"
-                        className="h-7 px-2.5 text-xs"
                         onClick={() => {
                           setEditingTrainer(trainer);
                           setPctInput(trainer.commissionPct);

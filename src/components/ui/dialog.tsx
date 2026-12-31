@@ -19,13 +19,13 @@ export function DialogContent({
       <DialogPrimitive.Overlay className="app-dialog-overlay fixed inset-0 z-50 bg-[#1E1F21]/40 backdrop-blur-sm data-[state=open]:animate-in data-[state=closed]:animate-out" />
       <DialogPrimitive.Content
         className={cn(
-          "app-dialog-content fixed left-1/2 top-1/2 z-50 w-[94vw] max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-[28px] border border-white/80 bg-white/95 p-6 shadow-xl focus:outline-none max-h-[88vh] overflow-y-auto",
+          "app-dialog-content fixed left-1/2 top-1/2 z-50 w-[calc(100vw-16px)] sm:w-[94vw] max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-2xl sm:rounded-[28px] border border-white/80 bg-white/95 p-4 sm:p-6 shadow-xl focus:outline-none max-h-[90dvh] overflow-y-auto",
           className
         )}
         {...props}
       >
         {children}
-        <DialogPrimitive.Close className="absolute right-4 top-4 rounded-lg p-1 text-[#84918D] hover:bg-[#EEF2EA] hover:text-[#202C2B] cursor-pointer">
+        <DialogPrimitive.Close className="absolute right-3 top-3 inline-flex min-h-10 min-w-10 items-center justify-center rounded-xl p-1 text-[#84918D] hover:bg-[#EEF2EA] hover:text-[#202C2B] cursor-pointer">
           <X className="h-4 w-4" />
           <span className="sr-only">Close</span>
         </DialogPrimitive.Close>

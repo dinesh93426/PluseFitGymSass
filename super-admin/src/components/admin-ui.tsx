@@ -169,7 +169,7 @@ export function TextInput(props: React.InputHTMLAttributes<HTMLInputElement>) {
   return (
     <input
       {...props}
-      className={`min-h-11 w-full rounded-xl border border-[#E4EAE5] bg-white px-3.5 py-2.5 text-sm text-[#202C2B] outline-none transition placeholder:text-[#84918D]/70 focus:border-[#075B55] focus:ring-4 focus:ring-[#E8F3EF] ${props.className ?? ""}`}
+      className={`min-h-11 w-full rounded-xl border border-[#E4EAE5] bg-white px-3.5 py-2.5 text-base sm:text-sm text-[#202C2B] outline-none transition placeholder:text-[#84918D]/70 focus:border-[#075B55] focus:ring-4 focus:ring-[#E8F3EF] ${props.className ?? ""}`}
     />
   );
 }
@@ -178,7 +178,7 @@ export function SelectInput(props: React.SelectHTMLAttributes<HTMLSelectElement>
   return (
     <select
       {...props}
-      className={`min-h-11 rounded-xl border border-[#E4EAE5] bg-white px-3 py-2.5 text-sm text-[#202C2B] outline-none focus:border-[#075B55] focus:ring-4 focus:ring-[#E8F3EF] ${props.className ?? ""}`}
+      className={`min-h-11 rounded-xl border border-[#E4EAE5] bg-white px-3 py-2.5 text-base sm:text-sm text-[#202C2B] outline-none focus:border-[#075B55] focus:ring-4 focus:ring-[#E8F3EF] ${props.className ?? ""}`}
     />
   );
 }
@@ -220,16 +220,16 @@ export function formatNumber(value: number | null | undefined) {
 
 export function DataTable({ children }: { children: React.ReactNode }) {
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[720px] text-left text-sm">{children}</table>
+    <div className="overflow-x-auto [-webkit-overflow-scrolling:touch]">
+      <table className="w-full min-w-[680px] text-left text-sm">{children}</table>
     </div>
   );
 }
 
 export function TableHead({ children }: { children: React.ReactNode }) {
-  return <th className="bg-[#F4F5E9]/70 px-5 py-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#84918D]">{children}</th>;
+  return <th className="bg-[#F4F5E9]/70 px-3.5 py-3 sm:px-5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#84918D] whitespace-nowrap">{children}</th>;
 }
 
 export function TableCell({ children, className = "" }: { children: React.ReactNode; className?: string }) {
-  return <td className={`border-t border-[#E4EAE5] px-5 py-3.5 text-xs text-[#202C2B] ${className}`}>{children}</td>;
+  return <td className={`border-t border-[#E4EAE5] px-3.5 py-3 sm:px-5 sm:py-3.5 text-xs text-[#202C2B] ${className}`}>{children}</td>;
 }

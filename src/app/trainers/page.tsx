@@ -278,7 +278,7 @@ export default function TrainersPage() {
           <Card>
             <CardContent className="flex flex-wrap items-center gap-3 p-4">
               <div className="relative w-full sm:w-64">
-                <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[#A3ADA8]" />
+                <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-[#A3ADA8]" />
                 <Input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
@@ -286,7 +286,7 @@ export default function TrainersPage() {
                   className="pl-9"
                 />
               </div>
-              <div className="w-56">
+              <div className="w-full sm:w-56">
                 <SelectField
                   value={specFilter}
                   onChange={(e) => setSpecFilter(e.target.value)}
@@ -331,7 +331,7 @@ export default function TrainersPage() {
                         </Badge>
                       ))}
                     </div>
-                    <div className="grid grid-cols-4 gap-2 rounded-lg border border-[#E4EAE5] bg-[#EEF2EA] p-2.5 text-center text-xs">
+                    <div className="grid grid-cols-2 gap-2 rounded-lg border border-[#E4EAE5] bg-[#EEF2EA] p-2.5 text-center text-xs sm:grid-cols-4">
                       <div>
                         <p className="text-[10px] text-[#84918D]">PT Clients</p>
                         <p className="font-semibold tabular-nums">
@@ -469,7 +469,7 @@ export default function TrainersPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div className="space-y-1">
                 <Label>Branch</Label>
                 <SelectField

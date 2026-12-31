@@ -505,7 +505,7 @@ export function WorkoutPlanBuilder() {
                   options={["Beginner", "Intermediate", "Advanced"].map((l) => ({ label: l, value: l }))}
                 />
               </div>
-              <div className="grid grid-cols-3 gap-2 sm:col-span-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:col-span-2">
                 <div className="space-y-1">
                   <Label>Days / Week</Label>
                   <Input
@@ -545,8 +545,8 @@ export function WorkoutPlanBuilder() {
                 <p className="text-xs font-semibold text-[#075B55]">
                   Predefined Templates ({goal} · {PREDEFINED_WORKOUT_TEMPLATES.length} total across 6 goals)
                 </p>
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="w-60">
+                <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+                  <div className="w-full sm:w-60">
                     <SelectField
                       value={selectedTemplateCode}
                       onChange={(e) => setSelectedTemplateCode(e.target.value)}
@@ -573,8 +573,8 @@ export function WorkoutPlanBuilder() {
                   Search &amp; Add Exercises ({filteredExerciseOptions.length} matching)
                 </p>
               </div>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-                <div className="relative col-span-2 sm:col-span-1">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+                <div className="relative sm:col-span-2 lg:col-span-1">
                   <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#84918D]" />
                   <Input
                     value={exSearch}
@@ -628,7 +628,7 @@ export function WorkoutPlanBuilder() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-8">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-8">
                 <SelectField
                   value={addDay}
                   onChange={(e) => setAddDay(e.target.value)}

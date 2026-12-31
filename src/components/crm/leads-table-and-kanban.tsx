@@ -376,7 +376,76 @@ export function LeadsTableAndKanban({
             </div>
           )}
 
-          <div className="overflow-x-auto">
+          <div className="divide-y divide-[#EEF2EA] md:hidden">
+            {paginated.length === 0 ? (
+              <div className="px-4 py-12 text-center text-xs text-[#84918D]">
+                No leads match your filters.
+              </div>
+            ) : (
+              paginated.map((l) => (
+                <div key={l.id} className="p-3.5 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.includes(l.id)}
+                        onChange={() =>
+                          setSelectedIds((prev) =>
+                            prev.includes(l.id) ? prev.filter((x) => x !== l.id) : [...prev, l.id]
+                          )
+                        }
+                        className="mt-1 h-5 w-5 shrink-0 accent-[#075B55] cursor-pointer"
+                      />
+                      <div className="min-w-0">
+                        <Link href={`/crm/${l.id}`} className="block truncate text-sm font-semibold text-[#202C2B]">
+                          {l.fullName}
+                        </Link>
+                        <p className="font-mono text-[11px] text-[#84918D]">{l.phone} · {l.source}</p>
+                      </div>
+                    </div>
+                    <StatusBadge status={l.stage} />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#FAFBF9] px-3 py-2 text-xs">
+                    <div>
+                      <p className="text-[10px] text-[#84918D]">Interested Plan</p>
+                      <p className="truncate font-medium text-[#202C2B]">{l.interestPlan}</p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] text-[#84918D]">Next Follow-up</p>
+                      <p className="font-mono font-medium text-[#202C2B]">{l.nextFollowUp ? formatDate(l.nextFollowUp) : "—"}</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <Link href={`/crm/${l.id}`} className="flex-1">
+                      <Button size="sm" variant="outline" className="w-full"><Eye className="h-3.5 w-3.5" /> View</Button>
+                    </Link>
+                    <Button size="sm" variant="outline" onClick={() => onEditLead(l)}><Edit2 className="h-3.5 w-3.5" /></Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setNoteLead(l);
+                        setNoteBody(l.notes);
+                      }}
+                    >
+                      <StickyNote className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button
+                      size="icon"
+                      variant="outline"
+                      className="text-[#D96C6C]"
+                      onClick={() => setDeleteTarget(l)}
+                      title="Delete Lead"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-[#E4EAE5] bg-[#EEF2EA] text-[11px] font-semibold uppercase tracking-wider text-[#84918D]">
@@ -510,7 +579,7 @@ export function LeadsTableAndKanban({
             </table>
           </div>
 
-          <div className="flex items-center justify-between border-t border-[#E4EAE5] px-4 py-3 text-xs text-[#84918D]">
+          <div className="flex flex-col gap-2 border-t border-[#E4EAE5] px-4 py-3 text-xs text-[#84918D] sm:flex-row sm:items-center sm:justify-between">
             <span className="tabular-nums">
               Showing {sorted.length === 0 ? 0 : (safePage - 1) * pageSize + 1}–
               {Math.min(safePage * pageSize, sorted.length)} of {sorted.length}

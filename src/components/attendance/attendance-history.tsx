@@ -322,7 +322,7 @@ export function AttendanceHistoryView({
                       setFromDate(e.target.value);
                       setPage(1);
                     }}
-                    className="h-8 w-36 text-xs"
+                    className="h-9 w-full sm:w-36 text-xs"
                   />
                   <span className="font-medium text-[#6B7A74]">To:</span>
                   <Input
@@ -332,7 +332,7 @@ export function AttendanceHistoryView({
                       setToDate(e.target.value);
                       setPage(1);
                     }}
-                    className="h-8 w-36 text-xs"
+                    className="h-9 w-full sm:w-36 text-xs"
                   />
                 </>
               )}
@@ -350,7 +350,46 @@ export function AttendanceHistoryView({
       </div>
 
       <div className="rounded-xl border border-[#E4EAE5] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)] overflow-hidden">
-        <div className="overflow-x-auto">
+        <div className="divide-y divide-[#EEF2EA] md:hidden">
+          {paginated.length === 0 ? (
+            <div className="px-4 py-12 text-center text-xs text-[#84918D]">
+              No attendance logs match your filters.
+            </div>
+          ) : (
+            paginated.map((a) => {
+              const mem = memberMap.get(a.memberId);
+              const inTime = new Date(a.checkInTime).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
+              const outTime = a.checkOutTime
+                ? new Date(a.checkOutTime).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })
+                : "—";
+              return (
+                <div key={a.id} className="p-3.5 space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <Link href={`/attendance/${a.memberId}`} className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-[#202C2B]">{a.memberName}</p>
+                      <p className="font-mono text-[11px] text-[#84918D]">
+                        {a.memberCode} · {a.planName ?? mem?.currentPlanName ?? "—"}
+                      </p>
+                    </Link>
+                    <StatusBadge status={a.status} />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#FAFBF9] px-3 py-2 text-xs">
+                    <div>
+                      <p className="text-[10px] text-[#84918D]">{formatDate(a.checkInTime.slice(0, 10))}</p>
+                      <p className="font-mono font-medium text-[#202C2B]">{inTime} → {outTime}</p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] text-[#84918D]">{a.method}</p>
+                      <p className="font-mono font-semibold text-[#075B55]">{calcDuration(a.checkInTime, a.checkOutTime)}</p>
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-[#E4EAE5] bg-[#EEF2EA] text-[11px] font-semibold uppercase tracking-wider text-[#84918D]">
@@ -426,7 +465,7 @@ export function AttendanceHistoryView({
           </table>
         </div>
 
-        <div className="flex items-center justify-between border-t border-[#E4EAE5] px-4 py-3 text-xs text-[#84918D]">
+        <div className="flex flex-col gap-2 border-t border-[#E4EAE5] px-4 py-3 text-xs text-[#84918D] sm:flex-row sm:items-center sm:justify-between">
           <span className="tabular-nums">
             Showing {sorted.length === 0 ? 0 : (safePage - 1) * pageSize + 1}–
             {Math.min(safePage * pageSize, sorted.length)} of {sorted.length}

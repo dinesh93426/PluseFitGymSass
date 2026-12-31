@@ -485,10 +485,10 @@ export function CampaignsManager({ preselectedSegmentName }: CampaignsManagerPro
 
       {/* Filters & Action Bar */}
       <Card>
-        <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
-          <div className="flex flex-1 flex-wrap items-center gap-3 min-w-[260px]">
+        <CardContent className="flex flex-col gap-3 p-4 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between">
+          <div className="flex flex-1 flex-wrap items-center gap-2.5 min-w-0">
             <div className="relative w-full sm:w-64">
-              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[#A3ADA8]" />
+              <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-[#A3ADA8]" />
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -496,7 +496,7 @@ export function CampaignsManager({ preselectedSegmentName }: CampaignsManagerPro
                 className="pl-9"
               />
             </div>
-            <div className="w-40">
+            <div className="w-full sm:w-40">
               <SelectField
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
@@ -511,7 +511,7 @@ export function CampaignsManager({ preselectedSegmentName }: CampaignsManagerPro
                 ]}
               />
             </div>
-            <div className="w-36">
+            <div className="w-full sm:w-36">
               <SelectField
                 value={channelFilter}
                 onChange={(e) => setChannelFilter(e.target.value)}
@@ -567,7 +567,7 @@ export function CampaignsManager({ preselectedSegmentName }: CampaignsManagerPro
                   </div>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                  <div className="grid grid-cols-4 gap-2 rounded-lg border border-[#E4EAE5] bg-[#EEF2EA] p-3 text-center text-xs">
+                  <div className="grid grid-cols-2 gap-2 rounded-lg border border-[#E4EAE5] bg-[#EEF2EA] p-3 text-center text-xs sm:grid-cols-4">
                     <div>
                       <p className="text-[10px] text-[#84918D]">Audience</p>
                       <p className="font-semibold tabular-nums">{cmp.audienceSize}</p>

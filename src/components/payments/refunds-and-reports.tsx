@@ -69,34 +69,54 @@ export function RefundsManagementView({
           {refunds.length === 0 ? (
             <p className="py-8 text-center text-xs text-[#84918D]">No refunds recorded yet.</p>
           ) : (
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-[#E4EAE5] text-[#84918D] uppercase text-[10px]">
-                  <th className="py-2.5 pr-4">Transaction ID</th>
-                  <th className="py-2.5 pr-4">Member Name</th>
-                  <th className="py-2.5 pr-4">Original Paid</th>
-                  <th className="py-2.5 pr-4">Refund Amount</th>
-                  <th className="py-2.5 pr-4">Reason</th>
-                  <th className="py-2.5 pr-4">Date</th>
-                  <th className="py-2.5">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#EEF2EA]">
+            <>
+              <div className="divide-y divide-[#EEF2EA] md:hidden">
                 {refunds.map((r) => (
-                  <tr key={r.id}>
-                    <td className="py-3 pr-4 font-mono font-semibold">{r.receiptNo}</td>
-                    <td className="py-3 pr-4 font-medium">{r.memberName}</td>
-                    <td className="py-3 pr-4 font-mono tabular-nums">{formatINR(r.originalAmount)}</td>
-                    <td className="py-3 pr-4 font-mono font-semibold text-[#D96C6C] tabular-nums">
-                      {formatINR(r.refundAmount)}
-                    </td>
-                    <td className="py-3 pr-4 text-[#84918D] max-w-xs truncate">{r.reason}</td>
-                    <td className="py-3 pr-4 font-mono text-[#84918D]">{formatDate(r.refundDate)}</td>
-                    <td className="py-3"><StatusBadge status={r.status} /></td>
-                  </tr>
+                  <div key={r.id} className="py-3 space-y-1.5 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-mono font-semibold text-[#202C2B]">{r.receiptNo}</p>
+                        <p className="font-medium text-[#202C2B]">{r.memberName}</p>
+                      </div>
+                      <StatusBadge status={r.status} />
+                    </div>
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="font-mono text-[#D96C6C] font-semibold">Refund: {formatINR(r.refundAmount)}</span>
+                      <span className="font-mono text-[#84918D]">{formatDate(r.refundDate)}</span>
+                    </div>
+                    <p className="text-[11px] text-[#84918D]">{r.reason}</p>
+                  </div>
                 ))}
-              </tbody>
-            </table>
+              </div>
+              <table className="hidden w-full text-left text-xs md:table">
+                <thead>
+                  <tr className="border-b border-[#E4EAE5] text-[#84918D] uppercase text-[10px]">
+                    <th className="py-2.5 pr-4">Transaction ID</th>
+                    <th className="py-2.5 pr-4">Member Name</th>
+                    <th className="py-2.5 pr-4">Original Paid</th>
+                    <th className="py-2.5 pr-4">Refund Amount</th>
+                    <th className="py-2.5 pr-4">Reason</th>
+                    <th className="py-2.5 pr-4">Date</th>
+                    <th className="py-2.5">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#EEF2EA]">
+                  {refunds.map((r) => (
+                    <tr key={r.id}>
+                      <td className="py-3 pr-4 font-mono font-semibold">{r.receiptNo}</td>
+                      <td className="py-3 pr-4 font-medium">{r.memberName}</td>
+                      <td className="py-3 pr-4 font-mono tabular-nums">{formatINR(r.originalAmount)}</td>
+                      <td className="py-3 pr-4 font-mono font-semibold text-[#D96C6C] tabular-nums">
+                        {formatINR(r.refundAmount)}
+                      </td>
+                      <td className="py-3 pr-4 text-[#84918D] max-w-xs truncate">{r.reason}</td>
+                      <td className="py-3 pr-4 font-mono text-[#84918D]">{formatDate(r.refundDate)}</td>
+                      <td className="py-3"><StatusBadge status={r.status} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
           )}
         </CardContent>
       </Card>
