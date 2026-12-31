@@ -43,12 +43,13 @@ router.get(
   requirePermission("whatsapp.view"),
   async (req, res, next) => {
     try {
-      const [connection, wallet, schedules, stats, recentMessages] = await Promise.all([
+      const [connection, wallet, schedules, stats, recentMessages, consentSummary] = await Promise.all([
         waService.getWhatsAppConnection(req.auth!),
         waService.getWhatsAppWallet(req.auth!),
         automationsService.getCentralizedScheduleStates(req.auth!),
         waService.getWhatsAppMessageStats(req.auth!),
         waService.listWhatsAppMessages(req.auth!, { page: 1, limit: 25 }),
+        waService.getWhatsAppConsentSummary(req.auth!.organizationId, req.auth!),
       ]);
 
       const exhausted = wallet.wallet.balanceCredits <= 0 || wallet.wallet.autoPaused;
@@ -86,6 +87,7 @@ router.get(
         schedules,
         stats,
         recentMessages: recentMessages.items,
+        consentSummary,
       });
     } catch (err) {
       next(err);
@@ -263,6 +265,19 @@ router.post(
     try {
       const consent = await waService.upsertWhatsAppConsent(req.auth!, req.body, req.ip);
       return sendSuccess(res, "WhatsApp consent updated", consent);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.post(
+  "/consent/sync-members",
+  requirePermission("whatsapp.send"),
+  async (req, res, next) => {
+    try {
+      const result = await waService.syncMemberWhatsAppConsents(req.auth!, req.ip);
+      return sendSuccess(res, "Member WhatsApp consents synchronized", result);
     } catch (err) {
       next(err);
     }

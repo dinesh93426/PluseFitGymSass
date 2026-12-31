@@ -71,6 +71,7 @@ export function WhatsAppBusinessView() {
   const [error, setError] = useState("");
   const [togglingKey, setTogglingKey] = useState<string | null>(null);
   const [syncingTemplates, setSyncingTemplates] = useState(false);
+  const [syncingConsents, setSyncingConsents] = useState(false);
 
   // Optional test delivery check (uses VYQORA managed sender; never exposes tokens)
   const [testRecipient, setTestRecipient] = useState("");
@@ -218,6 +219,23 @@ export function WhatsAppBusinessView() {
     }
   };
 
+  const handleSyncMemberConsents = async () => {
+    setSyncingConsents(true);
+    try {
+      const res = await whatsappService.syncMemberConsents();
+      toast.success(
+        `Opted in ${res.updatedCount} member(s) for WhatsApp reminders & offers${
+          res.skippedOptOutCount > 0 ? ` (${res.skippedOptOutCount} opted-out preserved)` : ""
+        }.`
+      );
+      await loadOverview(true);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not sync member WhatsApp consents");
+    } finally {
+      setSyncingConsents(false);
+    }
+  };
+
   const handleSendTest = async (e: FormEvent) => {
     e.preventDefault();
     if (!testRecipient.trim()) return;
@@ -250,6 +268,7 @@ export function WhatsAppBusinessView() {
   const schedules = overview?.schedules ?? [];
   const stats = overview?.stats;
   const recentMessages = overview?.recentMessages ?? [];
+  const consentSummary = overview?.consentSummary;
   const anyScheduleEnabled = schedules.some((s) => s.enabled);
 
   const isExhausted =
@@ -305,7 +324,7 @@ export function WhatsAppBusinessView() {
               {loading && !overview ? "…" : (wallet?.availableCredits ?? 0).toLocaleString("en-IN")}
             </p>
             <p className="mt-1 text-[11px] text-[#84918D]">
-              Utility: {wallet?.utilityCostCredits ?? 1} cr · Marketing: {wallet?.marketingCostCredits ?? 2} cr
+              Utility: {wallet?.utilityCostCredits ?? 1} cr · Marketing: {wallet?.marketingCostCredits ?? 1} cr
             </p>
           </CardContent>
         </Card>
@@ -404,6 +423,44 @@ export function WhatsAppBusinessView() {
             </CardHeader>
 
             <CardContent className="space-y-3">
+              {consentSummary && consentSummary.totalMembers > 0 ? (
+                <div
+                  className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs ${
+                    consentSummary.missingConsentCount + consentSummary.transactionalOnlyCount > 0
+                      ? "border-amber-300 bg-amber-50 text-amber-900"
+                      : "border-[#CFE2DA] bg-[#F1F8F5] text-[#0F332E]"
+                  }`}
+                >
+                  <div>
+                    <span className="font-semibold">
+                      Member Consent Coverage: {consentSummary.optedInCount} / {consentSummary.totalMembers} opted in
+                    </span>
+                    {consentSummary.missingConsentCount + consentSummary.transactionalOnlyCount > 0 ? (
+                      <span className="ml-2">
+                        ({consentSummary.missingConsentCount + consentSummary.transactionalOnlyCount}{" "}
+                        member(s) need opt-in so expiry, renewal, and birthday automations don&apos;t skip them)
+                      </span>
+                    ) : null}
+                  </div>
+                  {consentSummary.missingConsentCount + consentSummary.transactionalOnlyCount > 0 ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void handleSyncMemberConsents()}
+                      disabled={syncingConsents}
+                    >
+                      {syncingConsents ? (
+                        <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <CheckCircle2 className="h-3.5 w-3.5 text-[#075B55]" />
+                      )}
+                      Opt-in All Registered Members
+                    </Button>
+                  ) : (
+                    <Badge variant="success">Ready for automations</Badge>
+                  )}
+                </div>
+              ) : null}
               {schedules.length === 0 ? (
                 <p className="text-xs text-[#84918D]">
                   {loading ? "Loading automation schedules..." : "No centralized schedules found."}

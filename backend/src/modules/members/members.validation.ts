@@ -75,6 +75,8 @@ export const createMemberSchema = z
     medicalNotes: z.string().trim().max(2000).nullable().optional(),
     notes: z.string().trim().max(2000).nullable().optional(),
     tags: z.array(z.string().trim().min(1).max(40)).max(25).default([]),
+    whatsappOptIn: z.boolean().default(true),
+    whatsappPromotionalOptIn: z.boolean().default(false),
   })
   .refine((data) => Boolean(data.fullName || data.firstName), {
     message: "Either fullName or firstName is required",

@@ -34,8 +34,13 @@ async function handleWebhookEvent(req: Request, res: Response, next: NextFunctio
       payload: (req.body as Record<string, unknown>) ?? {},
     });
 
-    // Queue lightweight async post-processing if Redis + BullMQ workers are active
-    if (!result.deduplicated && result.eventId && env.isRedisConfigured) {
+    // Queue lightweight async post-processing only when a dedicated Redis worker is explicitly active
+    if (
+      !result.deduplicated &&
+      result.eventId &&
+      env.isRedisConfigured &&
+      process.env.DEDICATED_WORKER_ACTIVE === "true"
+    ) {
       void enqueueBackgroundJob({
         queueName: QUEUE_NAMES.WHATSAPP_DELIVERY,
         jobName: "whatsapp-webhook-followup",

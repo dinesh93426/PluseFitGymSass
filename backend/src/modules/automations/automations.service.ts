@@ -6,6 +6,7 @@ import {
   Prisma,
 } from "@prisma/client";
 import { prisma } from "../../config/database";
+import { env } from "../../config/env";
 import {
   cancelBackgroundJob,
   enqueueBackgroundJob,
@@ -616,6 +617,16 @@ export async function triggerAutomationEvent(input: TriggerAutomationEventInput)
       },
     });
 
+    if (
+      delayMs === 0 &&
+      process.env.DEDICATED_WORKER_ACTIVE !== "true" &&
+      env.NODE_ENV !== "test"
+    ) {
+      void processAutomationExecutionJob(execution.id, job.jobRecordId, {
+        deliverImmediately: true,
+      }).catch(() => undefined);
+    }
+
     executions.push({ execution, job });
   }
 
@@ -638,8 +649,14 @@ export async function safeEmitAutomationEvent(input: TriggerAutomationEventInput
   }
 }
 
+function formatZonedYmd(date: Date, timeZone = "Asia/Kolkata"): string {
+  const parts = getZonedDateParts(date, timeZone);
+  return `${parts.year}-${String(parts.month).padStart(2, "0")}-${String(parts.day).padStart(2, "0")}`;
+}
+
 async function resolveTemplateParametersForExecution(params: {
   orgName: string;
+  timeZone?: string | null;
   templateKey?: string | null;
   execution: {
     memberId: string | null;
@@ -654,7 +671,9 @@ async function resolveTemplateParametersForExecution(params: {
   payment?: { amountInr: Prisma.Decimal; paidAt: Date; receiptNo: string | null } | null;
   trial?: { startTime: Date } | null;
 }): Promise<string[]> {
-  const expiryStr = params.membership?.endDate.toISOString().slice(0, 10) ?? "";
+  const tz = params.timeZone || "Asia/Kolkata";
+  const expiryStr = params.membership?.endDate ? formatZonedYmd(params.membership.endDate, tz) : "";
+  const todayStr = formatZonedYmd(new Date(), tz);
   const planName = params.membership?.membershipPlan?.name ?? "Gym Membership";
 
   switch (params.templateKey) {
@@ -673,13 +692,13 @@ async function resolveTemplateParametersForExecution(params: {
         String(params.payment?.amountInr ?? "Pending"),
         planName,
         params.orgName,
-        new Date().toISOString().slice(0, 10),
+        todayStr,
       ];
     case "PAYMENT_CONFIRMATION":
       return [
         params.member?.fullName ?? "Member",
         String(params.payment?.amountInr ?? "0"),
-        params.payment?.paidAt.toISOString().slice(0, 10) ?? new Date().toISOString().slice(0, 10),
+        params.payment?.paidAt ? formatZonedYmd(params.payment.paidAt, tz) : todayStr,
         params.orgName,
         params.payment?.receiptNo ?? "CONFIRMED",
       ];
@@ -689,7 +708,7 @@ async function resolveTemplateParametersForExecution(params: {
       return [
         params.lead?.fullName ?? "Guest",
         params.orgName,
-        params.trial?.startTime.toISOString().slice(0, 10) ?? "",
+        params.trial?.startTime ? formatZonedYmd(params.trial.startTime, tz) : "",
         params.trial?.startTime.toISOString().slice(11, 16) ?? "",
       ];
     case "TRIAL_REMINDER":
@@ -718,7 +737,7 @@ export async function processAutomationExecutionJob(
     where: { id: executionId },
     include: {
       automation: { include: { template: true } },
-      organization: { select: { id: true, name: true } },
+      organization: { select: { id: true, name: true, timezone: true } },
       member: { select: { id: true, fullName: true, phone: true, branchId: true, status: true, deletedAt: true } },
       lead: { select: { id: true, fullName: true, phone: true, branchId: true, stage: true, isArchived: true, deletedAt: true } },
     },
@@ -827,6 +846,7 @@ export async function processAutomationExecutionJob(
     const caller = systemAutomationCaller(execution.organizationId, execution.branchId);
     const paramsArr = await resolveTemplateParametersForExecution({
       orgName: execution.organization.name,
+      timeZone: execution.organization.timezone,
       templateKey: execution.automation.template.templateKey,
       execution,
       member: execution.member,
@@ -935,7 +955,7 @@ export async function runAutomationSweeps(
 
   let queuedCount = 0;
 
-  // 1. Membership Expiry & Renewal Sweeps
+  // 1. Membership Expiry Status Sync & Renewal Sweeps
   if (input.sweepType === "ALL" || input.sweepType === "MEMBERSHIP_EXPIRY") {
     const expiryRules = await prisma.automation.findMany({
       where: {
@@ -944,6 +964,41 @@ export async function runAutomationSweeps(
       },
       include: { organization: { select: { timezone: true } } },
     });
+
+    // Automatically transition overdue ACTIVE memberships to EXPIRED in each gym's timezone
+    const checkedOrgZones = new Map<string, string>();
+    for (const r of expiryRules) {
+      checkedOrgZones.set(r.organizationId, r.organization.timezone || "Asia/Kolkata");
+    }
+    for (const [orgId, tz] of checkedOrgZones.entries()) {
+      const todayParts = getZonedDateParts(now, tz);
+      const todayStart = zonedStartOfDayUtc(todayParts.year, todayParts.month, todayParts.day, tz);
+      const overdue = await prisma.membership.findMany({
+        where: {
+          organizationId: orgId,
+          status: "ACTIVE",
+          endDate: { lt: todayStart },
+          ...(input.branchId ? { branchId: input.branchId } : {}),
+        },
+        select: { id: true, memberId: true },
+      });
+      if (overdue.length > 0) {
+        await prisma.membership.updateMany({
+          where: { id: { in: overdue.map((m) => m.id) }, status: "ACTIVE" },
+          data: { status: "EXPIRED" },
+        });
+        const memberIdsToCheck = Array.from(new Set(overdue.map((m) => m.memberId)));
+        await prisma.member.updateMany({
+          where: {
+            organizationId: orgId,
+            id: { in: memberIdsToCheck },
+            status: { in: ["ACTIVE", "EXPIRING_SOON"] },
+            memberships: { none: { status: "ACTIVE", endDate: { gte: todayStart } } },
+          },
+          data: { status: "EXPIRED" },
+        });
+      }
+    }
 
     for (const rule of expiryRules) {
       const tz = rule.organization.timezone || "Asia/Kolkata";
@@ -959,6 +1014,11 @@ export async function runAutomationSweeps(
       const parts = getZonedDateParts(targetAnchor, tz);
       const dayStart = zonedStartOfDayUtc(parts.year, parts.month, parts.day, tz);
       const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000 - 1);
+      // For MEMBERSHIP_EXPIRED (offset 0), catch memberships expired up to 3 days ago if a sweep was missed
+      const windowStart =
+        rule.triggerEvent === "MEMBERSHIP_EXPIRED" && offsetDays === 0
+          ? new Date(dayStart.getTime() - 3 * 24 * 60 * 60 * 1000)
+          : dayStart;
 
       const memberships = await prisma.membership.findMany({
         where: {
@@ -969,14 +1029,14 @@ export async function runAutomationSweeps(
             rule.triggerEvent === "MEMBERSHIP_EXPIRING"
               ? "ACTIVE"
               : { in: ["EXPIRED", "ACTIVE"] },
-          endDate: { gte: dayStart, lte: dayEnd },
+          endDate: { gte: windowStart, lte: dayEnd },
           renewedTo: { none: {} }, // Skip if member already has a renewal record
         },
-        select: { id: true, branchId: true, memberId: true },
+        select: { id: true, branchId: true, memberId: true, endDate: true },
       });
 
-      const periodTag = `${parts.year}-${String(parts.month).padStart(2, "0")}-${String(parts.day).padStart(2, "0")}`;
       for (const m of memberships) {
+        const expiryTag = formatZonedYmd(m.endDate, tz);
         const res = await triggerAutomationEvent({
           organizationId: rule.organizationId,
           branchId: m.branchId,
@@ -984,7 +1044,7 @@ export async function runAutomationSweeps(
           triggerEvent: rule.triggerEvent,
           memberId: m.memberId,
           membershipId: m.id,
-          dedupKeySuffix: `${m.id}:d${offsetDays}:${periodTag}`,
+          dedupKeySuffix: `${m.id}:d${offsetDays}:${expiryTag}`,
         });
         queuedCount += res.queuedExecutions;
       }

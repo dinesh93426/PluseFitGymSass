@@ -810,6 +810,197 @@ export async function upsertWhatsAppConsent(
   return saved;
 }
 
+export async function recordMemberRegistrationConsentIfAllowed(params: {
+  organizationId: string;
+  memberId: string;
+  phone: string;
+  promotionalOptIn?: boolean;
+}) {
+  const normalized = normalizePhone(params.phone);
+  if (!normalized || normalized === "+") return null;
+
+  const existing = await prisma.whatsAppConsent.findUnique({
+    where: {
+      organizationId_phone: {
+        organizationId: params.organizationId,
+        phone: normalized,
+      },
+    },
+    select: { id: true, optedOut: true, promotionalStatus: true },
+  });
+  if (existing?.optedOut) return existing;
+
+  const now = new Date();
+  if (!existing) {
+    return prisma.whatsAppConsent.create({
+      data: {
+        organizationId: params.organizationId,
+        memberId: params.memberId,
+        phone: normalized,
+        transactionalStatus: ConsentStatus.OPTED_IN,
+        promotionalStatus: params.promotionalOptIn
+          ? ConsentStatus.OPTED_IN
+          : ConsentStatus.UNKNOWN,
+        optedOut: false,
+        optInAt: now,
+        optInSource: "MEMBER_REGISTRATION",
+      },
+    });
+  }
+
+  return prisma.whatsAppConsent.update({
+    where: { id: existing.id },
+    data: {
+      memberId: params.memberId,
+      transactionalStatus: ConsentStatus.OPTED_IN,
+      ...(params.promotionalOptIn ? { promotionalStatus: ConsentStatus.OPTED_IN } : {}),
+      optInAt: now,
+    },
+  });
+}
+
+export async function getWhatsAppConsentSummary(
+  organizationId: string,
+  caller?: AuthenticatedContext
+) {
+  const branchFilter =
+    caller && !caller.allBranchesAccess ? { branchId: { in: caller.branchIds } } : {};
+  const members = await prisma.member.findMany({
+    where: {
+      organizationId,
+      deletedAt: null,
+      phone: { not: "" },
+      ...branchFilter,
+    },
+    select: { id: true, phone: true },
+  });
+  const phones = Array.from(
+    new Set(members.map((m) => normalizePhone(m.phone)).filter((ph) => ph.length > 3))
+  );
+  if (phones.length === 0) {
+    return { totalMembers: 0, optedInCount: 0, transactionalOnlyCount: 0, optedOutCount: 0, missingConsentCount: 0 };
+  }
+  const consents = await prisma.whatsAppConsent.findMany({
+    where: { organizationId, phone: { in: phones } },
+    select: { phone: true, optedOut: true, transactionalStatus: true, promotionalStatus: true },
+  });
+  const byPhone = new Map(consents.map((c) => [c.phone, c]));
+
+  let optedInCount = 0;
+  let transactionalOnlyCount = 0;
+  let optedOutCount = 0;
+  let missingConsentCount = 0;
+
+  for (const m of members) {
+    const ph = normalizePhone(m.phone);
+    const consent = byPhone.get(ph);
+    if (consent?.optedOut) {
+      optedOutCount += 1;
+    } else if (
+      consent &&
+      consent.transactionalStatus === ConsentStatus.OPTED_IN &&
+      consent.promotionalStatus === ConsentStatus.OPTED_IN
+    ) {
+      optedInCount += 1;
+    } else if (consent && consent.transactionalStatus === ConsentStatus.OPTED_IN) {
+      transactionalOnlyCount += 1;
+    } else {
+      missingConsentCount += 1;
+    }
+  }
+
+  return {
+    totalMembers: members.length,
+    optedInCount,
+    transactionalOnlyCount,
+    optedOutCount,
+    missingConsentCount,
+  };
+}
+
+export async function syncMemberWhatsAppConsents(
+  caller: AuthenticatedContext,
+  ipAddress?: string
+) {
+  const members = await prisma.member.findMany({
+    where: {
+      organizationId: caller.organizationId,
+      deletedAt: null,
+      phone: { not: "" },
+      ...(caller.allBranchesAccess ? {} : { branchId: { in: caller.branchIds } }),
+    },
+    select: { id: true, phone: true },
+  });
+
+  const phones = Array.from(
+    new Set(members.map((m) => normalizePhone(m.phone)).filter((ph) => ph.length > 3))
+  );
+  const existing = phones.length
+    ? await prisma.whatsAppConsent.findMany({
+        where: { organizationId: caller.organizationId, phone: { in: phones } },
+        select: { phone: true, optedOut: true },
+      })
+    : [];
+  const optedOutPhones = new Set(existing.filter((c) => c.optedOut).map((c) => c.phone));
+
+  const now = new Date();
+  let updatedCount = 0;
+  let skippedOptOutCount = 0;
+  const eligible = members.filter((m) => {
+    const ph = normalizePhone(m.phone);
+    if (!ph || ph.length <= 3) return false;
+    if (optedOutPhones.has(ph)) {
+      skippedOptOutCount += 1;
+      return false;
+    }
+    return true;
+  });
+
+  for (let i = 0; i < eligible.length; i += 20) {
+    await Promise.all(
+      eligible.slice(i, i + 20).map(async (m) => {
+        const ph = normalizePhone(m.phone);
+        await prisma.whatsAppConsent.upsert({
+          where: {
+            organizationId_phone: { organizationId: caller.organizationId, phone: ph },
+          },
+          create: {
+            organizationId: caller.organizationId,
+            memberId: m.id,
+            phone: ph,
+            transactionalStatus: ConsentStatus.OPTED_IN,
+            promotionalStatus: ConsentStatus.OPTED_IN,
+            optedOut: false,
+            optInAt: now,
+            optInSource: "OWNER_BULK_CONSENT_SYNC",
+          },
+          update: {
+            memberId: m.id,
+            transactionalStatus: ConsentStatus.OPTED_IN,
+            promotionalStatus: ConsentStatus.OPTED_IN,
+            optInAt: now,
+            optInSource: "OWNER_BULK_CONSENT_SYNC",
+          },
+        });
+        updatedCount += 1;
+      })
+    );
+  }
+
+  await recordAuditLog({
+    organizationId: caller.organizationId,
+    actorUserId: caller.userId,
+    action: "WHATSAPP_MEMBER_CONSENTS_SYNCED",
+    targetType: "WhatsAppConsent",
+    targetId: caller.organizationId,
+    metadata: { updatedCount, skippedOptOutCount },
+    ipAddress,
+  });
+
+  const summary = await getWhatsAppConsentSummary(caller.organizationId, caller);
+  return { updatedCount, skippedOptOutCount, summary };
+}
+
 export async function assertWhatsAppCompliancePolicy(params: {
   organizationId: string;
   phone: string;

@@ -113,6 +113,13 @@ export interface CentralizedWhatsAppOverview {
   schedules: CentralizedScheduleItem[];
   stats: WhatsAppMessageStats;
   recentMessages: Array<Record<string, unknown>>;
+  consentSummary?: {
+    totalMembers: number;
+    optedInCount: number;
+    transactionalOnlyCount: number;
+    optedOutCount: number;
+    missingConsentCount: number;
+  };
 }
 
 export interface WhatsAppMessageStats {
@@ -155,6 +162,15 @@ export const whatsappService = {
       API_ENDPOINTS.WHATSAPP.CONSENT,
       payload
     );
+    return res.data;
+  },
+
+  async syncMemberConsents() {
+    const res = await apiClient.post<{
+      updatedCount: number;
+      skippedOptOutCount: number;
+      summary: NonNullable<CentralizedWhatsAppOverview["consentSummary"]>;
+    }>(API_ENDPOINTS.WHATSAPP.SYNC_MEMBER_CONSENTS, {});
     return res.data;
   },
 

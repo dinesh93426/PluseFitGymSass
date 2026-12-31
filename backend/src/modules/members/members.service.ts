@@ -4,6 +4,7 @@ import { recordAuditLog } from "../../services/audit.service";
 import { AuthenticatedContext } from "../../middleware/tenantContext";
 import { AppError } from "../../utils/apiResponse";
 import { safeEmitAutomationEvent } from "../automations/automations.service";
+import { recordMemberRegistrationConsentIfAllowed } from "../whatsapp/whatsapp.service";
 import { invalidateOrgAnalyticsCache } from "../../utils/cache";
 import { assertOrganizationCapacity } from "../saas/entitlements.service";
 import { getZonedDateParts, zonedStartOfDayUtc } from "../memberships/membership.utils";
@@ -195,6 +196,15 @@ export async function createMember(
     metadata: { memberCode: created.memberCode, branchId: created.branchId },
     ipAddress,
   });
+
+  if (input.whatsappOptIn !== false && created.phone) {
+    await recordMemberRegistrationConsentIfAllowed({
+      organizationId: caller.organizationId,
+      memberId: created.id,
+      phone: created.phone,
+      promotionalOptIn: input.whatsappPromotionalOptIn,
+    }).catch(() => undefined);
+  }
 
   await safeEmitAutomationEvent({
     organizationId: caller.organizationId,

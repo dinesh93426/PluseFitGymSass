@@ -152,6 +152,7 @@ export const API_ENDPOINTS = {
     WALLET: "/whatsapp/wallet",
     WALLET_TRANSACTIONS: "/whatsapp/wallet/transactions",
     CONSENT: "/whatsapp/consent",
+    SYNC_MEMBER_CONSENTS: "/whatsapp/consent/sync-members",
     MESSAGES: "/whatsapp/messages",
     SEND_MESSAGE: "/whatsapp/messages/send",
     TEST_MESSAGE: "/whatsapp/test-message",

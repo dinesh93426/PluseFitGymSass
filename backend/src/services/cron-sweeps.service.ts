@@ -87,6 +87,9 @@ export async function drainPendingDatabaseJobs(limit = 50): Promise<{
           deliverImmediately: true,
         });
         result = { execResult };
+      } else if (job.jobName === "whatsapp-webhook-followup") {
+        // Webhook status updates & inbound processing already executed synchronously on webhook POST
+        result = { acknowledged: true, jobName: job.jobName };
       } else {
         const whatsappMessageId =
           typeof payload.whatsappMessageId === "string" ? payload.whatsappMessageId : "";
@@ -212,7 +215,8 @@ async function runLockedCronSweepBody(
       runCreditMaintenanceSweep(),
     ]);
 
-    const shouldDrain = options?.drainDbJobs ?? !env.isRedisConfigured;
+    const shouldDrain =
+      options?.drainDbJobs ?? (process.env.DEDICATED_WORKER_ACTIVE !== "true");
     const dbFallbackJobs = shouldDrain ? await drainPendingDatabaseJobs() : undefined;
 
     await releaseSweepLease(lockId);

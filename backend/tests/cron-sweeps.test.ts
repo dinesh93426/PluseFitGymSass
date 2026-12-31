@@ -486,3 +486,68 @@ test("Email delivery skips duplicate SENT dedupeKey in test outbox mode", async 
     clearTestEmailOutbox();
   }
 });
+
+test("drainPendingDatabaseJobs completes whatsapp-webhook-followup cleanly and executeCronSweeps drains jobs even when Redis env is set", async () => {
+  const origBgFindMany = prisma.backgroundJobRecord.findMany;
+  const origBgFindUnique = prisma.backgroundJobRecord.findUnique;
+  const origBgUpdateMany = prisma.backgroundJobRecord.updateMany;
+  const origBgUpdate = prisma.backgroundJobRecord.update;
+  const origMembershipFindMany = prisma.membership.findMany;
+  const origAutomationFindMany = prisma.automation.findMany;
+  const origSubFindMany = prisma.organizationSubscription.findMany;
+  const origCreditFindMany = prisma.organizationCreditAccount.findMany;
+  const origCreditResFindMany = prisma.creditReservation.findMany;
+  const origIsRedis = env.isRedisConfigured;
+
+  const completedUpdates: Array<Record<string, unknown>> = [];
+  (prisma.backgroundJobRecord as unknown as Record<string, unknown>).findUnique = async () => ({
+    id: "lock-row-drain-redis",
+    status: "COMPLETED",
+    startedAt: null,
+  });
+  (prisma.backgroundJobRecord as unknown as Record<string, unknown>).findMany = async () => [
+    {
+      id: "job-webhook-followup",
+      queueName: "whatsapp-delivery",
+      jobName: "whatsapp-webhook-followup",
+      payloadJson: { webhookEventId: "evt-1" },
+      attempts: 1,
+      maxAttempts: 2,
+    },
+  ];
+  (prisma.backgroundJobRecord as unknown as Record<string, unknown>).updateMany = async () => ({
+    count: 1,
+  });
+  (prisma.backgroundJobRecord as unknown as Record<string, unknown>).update = async (args: {
+    data: Record<string, unknown>;
+  }) => {
+    completedUpdates.push(args.data);
+    return { id: "job-webhook-followup", ...args.data };
+  };
+  (prisma.membership as unknown as Record<string, unknown>).findMany = async () => [];
+  (prisma.automation as unknown as Record<string, unknown>).findMany = async () => [];
+  (prisma.organizationSubscription as unknown as Record<string, unknown>).findMany = async () => [];
+  (prisma.organizationCreditAccount as unknown as Record<string, unknown>).findMany = async () => [];
+  (prisma.creditReservation as unknown as Record<string, unknown>).findMany = async () => [];
+
+  try {
+    (env as { isRedisConfigured: boolean }).isRedisConfigured = true;
+    const sweepRes = await executeCronSweeps();
+    assert.equal(sweepRes.locked, true);
+    assert.equal(sweepRes.dbFallbackJobs?.claimed, 1);
+    assert.equal(sweepRes.dbFallbackJobs?.completed, 1);
+    assert.equal(sweepRes.dbFallbackJobs?.retriedOrFailed, 0);
+    assert.ok(completedUpdates.some((u) => u.status === "COMPLETED"));
+  } finally {
+    (env as { isRedisConfigured: boolean }).isRedisConfigured = origIsRedis;
+    (prisma.backgroundJobRecord as unknown as Record<string, unknown>).findMany = origBgFindMany;
+    (prisma.backgroundJobRecord as unknown as Record<string, unknown>).findUnique = origBgFindUnique;
+    (prisma.backgroundJobRecord as unknown as Record<string, unknown>).updateMany = origBgUpdateMany;
+    (prisma.backgroundJobRecord as unknown as Record<string, unknown>).update = origBgUpdate;
+    (prisma.membership as unknown as Record<string, unknown>).findMany = origMembershipFindMany;
+    (prisma.automation as unknown as Record<string, unknown>).findMany = origAutomationFindMany;
+    (prisma.organizationSubscription as unknown as Record<string, unknown>).findMany = origSubFindMany;
+    (prisma.organizationCreditAccount as unknown as Record<string, unknown>).findMany = origCreditFindMany;
+    (prisma.creditReservation as unknown as Record<string, unknown>).findMany = origCreditResFindMany;
+  }
+});
