@@ -198,12 +198,30 @@ if (raw.NODE_ENV === "production" && encryptionKey.length < 32) {
 const isPlaceholderRedis = (url: string) =>
   !url || url.includes("REPLACE_WITH") || url.includes("YOUR_REDIS");
 
+const isHostedRuntime =
+  raw.NODE_ENV === "production" ||
+  Boolean(process.env.RENDER) ||
+  Boolean(process.env.RENDER_EXTERNAL_URL) ||
+  Boolean(process.env.VERCEL);
+
+const isLocalRedisUrl = (url: string) =>
+  /redis(s)?:\/\/(127\.0\.0\.1|localhost|0\.0\.0\.0)(:|\/|$)/i.test(url.trim());
+
+const isLocalRedisHost = (host: string) =>
+  ["127.0.0.1", "localhost", "0.0.0.0"].includes(host.trim().toLowerCase());
+
 const isPlaceholderAiKey = (key: string) =>
   !key || key.includes("REPLACE_WITH") || key.includes("YOUR_OPENAI") || key.includes("YOUR_GROQ");
 
 const isRedisConfigured =
-  (!isPlaceholderRedis(raw.REDIS_URL) && raw.REDIS_URL.startsWith("redis")) ||
-  Boolean(raw.REDIS_HOST && !raw.REDIS_HOST.includes("YOUR_REDIS"));
+  (!isPlaceholderRedis(raw.REDIS_URL) &&
+    raw.REDIS_URL.startsWith("redis") &&
+    !(isHostedRuntime && isLocalRedisUrl(raw.REDIS_URL))) ||
+  Boolean(
+    raw.REDIS_HOST &&
+      !raw.REDIS_HOST.includes("YOUR_REDIS") &&
+      !(isHostedRuntime && isLocalRedisHost(raw.REDIS_HOST))
+  );
 
 const resolvedAiProvider = raw.AI_PROVIDER ?? (raw.GROQ_API_KEY ? "groq" : "openai_compatible");
 const resolvedAiApiKey =

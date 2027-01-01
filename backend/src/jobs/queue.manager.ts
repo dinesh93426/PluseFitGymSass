@@ -121,17 +121,29 @@ class BullMqDispatcher implements QueueDispatcherAdapter {
     const customBullId = sanitizeBullJobId(input.dedupKey ? `${input.queueName}-${input.dedupKey}` : record.id);
 
     if (env.isRedisConfigured) {
-      const queue = getOrCreateQueue(input.queueName);
-      const opts: JobsOptions = {
-        jobId: customBullId,
-        delay: delayMs,
-        attempts: maxAttempts,
-        backoff: {
-          type: "exponential",
-          delay: input.backoffDelayMs ?? 60000,
-        },
-      };
-      await queue.add(input.jobName, { jobRecordId: record.id, ...input.payload }, opts);
+      try {
+        const queue = getOrCreateQueue(input.queueName);
+        const opts: JobsOptions = {
+          jobId: customBullId,
+          delay: delayMs,
+          attempts: maxAttempts,
+          backoff: {
+            type: "exponential",
+            delay: input.backoffDelayMs ?? 60000,
+          },
+        };
+        await Promise.race([
+          queue.add(input.jobName, { jobRecordId: record.id, ...input.payload }, opts),
+          new Promise((_, reject) =>
+            setTimeout(() => reject(new Error("Redis queue.add timed out")), 2000)
+          ),
+        ]);
+      } catch (redisErr) {
+        console.warn(
+          "[queue.manager] BullMQ enqueue skipped/fallback to PostgreSQL job record:",
+          redisErr instanceof Error ? redisErr.message : redisErr
+        );
+      }
     }
 
     const updated = await prisma.backgroundJobRecord.update({
