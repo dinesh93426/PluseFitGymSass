@@ -187,6 +187,38 @@ export async function assertWhatsAppMessagingAllowed(organizationId: string) {
   return wallet;
 }
 
+function isSerializationConflict(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const rec = err as { code?: unknown; message?: unknown; meta?: { code?: unknown; message?: unknown } };
+  const code = String(rec.code ?? "");
+  const metaCode = String(rec.meta?.code ?? "");
+  const msg = String(rec.message ?? "") + " " + String(rec.meta?.message ?? "");
+  return (
+    code === "P2034" ||
+    code === "40001" ||
+    metaCode === "40001" ||
+    msg.includes("40001") ||
+    msg.toLowerCase().includes("could not serialize access due to concurrent update")
+  );
+}
+
+async function withSerializableRetry<T>(fn: () => Promise<T>, maxAttempts = 5): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastError = err;
+      if (!isSerializationConflict(err) || attempt >= maxAttempts) {
+        throw err;
+      }
+      const jitterMs = 30 * attempt + Math.floor(Math.random() * 35);
+      await new Promise((resolve) => setTimeout(resolve, jitterMs));
+    }
+  }
+  throw lastError;
+}
+
 export async function authorizeAndDebitWhatsAppMessage(params: {
   organizationId: string;
   whatsappMessageId: string;
@@ -197,8 +229,9 @@ export async function authorizeAndDebitWhatsAppMessage(params: {
   const category = (params.category ?? "UTILITY").toUpperCase();
   const metaEstimatedCostInr = estimateMetaCostInr(category);
 
-  const outcome = await prisma.$transaction(
-    async (tx) => {
+  const outcome = await withSerializableRetry(() =>
+    prisma.$transaction(
+      async (tx) => {
       const wallet = await lockOrCreateWallet(tx, params.organizationId);
 
       if (wallet.adminSuspended) {
@@ -334,6 +367,7 @@ export async function authorizeAndDebitWhatsAppMessage(params: {
       };
     },
     { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
+  )
   );
 
   if (outcome.lowBalanceTriggered || outcome.depletedTriggered) {

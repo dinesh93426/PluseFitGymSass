@@ -1759,27 +1759,24 @@ export async function createWhatsAppCampaign(
   let failedCount = 0;
   let firstError: string | null = null;
   if (status === "RUNNING" && process.env.DEDICATED_WORKER_ACTIVE !== "true" && queuedItems.length > 0) {
-    for (let offset = 0; offset < queuedItems.length; offset += 5) {
-      const batch = queuedItems.slice(offset, offset + 5);
-      const settled = await Promise.all(
-        batch.map(async (item) => {
-          try {
-            const res = await processWhatsAppDeliveryJob(item.messageId, item.jobRecordId);
-            const ok =
-              res.status === "SENT" || res.status === "DELIVERED" || res.status === "READ";
-            return { ok, error: res.skippedReason ?? null };
-          } catch (err) {
-            return {
-              ok: false,
-              error: err instanceof Error ? err.message : "Delivery failed",
-            };
+    for (const item of queuedItems) {
+      try {
+        const res = await processWhatsAppDeliveryJob(item.messageId, item.jobRecordId);
+        const ok =
+          res.status === "SENT" || res.status === "DELIVERED" || res.status === "READ";
+        if (ok) {
+          sentCount += 1;
+        } else {
+          failedCount += 1;
+          if (!firstError && res.skippedReason) {
+            firstError = res.skippedReason;
           }
-        })
-      );
-      sentCount += settled.filter((s) => s.ok).length;
-      failedCount += settled.filter((s) => !s.ok).length;
-      if (!firstError) {
-        firstError = settled.find((s) => !s.ok && s.error)?.error ?? null;
+        }
+      } catch (err) {
+        failedCount += 1;
+        if (!firstError) {
+          firstError = err instanceof Error ? err.message : "Delivery failed";
+        }
       }
     }
     await prisma.whatsAppCampaign.update({
