@@ -29,20 +29,73 @@ export function RevenueAnalyticsCard({ branchScale = 1 }: { branchScale?: number
   const { filterByScope } = useTenantContext();
 
   const chartData = useMemo(() => {
-    const scoped = filterByScope(payments).filter((p) => p.status === "Paid");
-    const buckets = new Map<string, { revenue: number; membership: number; pt: number; other: number }>();
+    const scoped = filterByScope(payments).filter(
+      (p) => p.status === "Paid" || p.status === "Partially Paid"
+    );
+    const now = new Date();
+    const bucketDefs: { key: string; label: string; prevKey: string }[] = [];
 
+    if (granularity === "daily") {
+      for (let i = 6; i >= 0; i--) {
+        const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+        const prev = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i - 7);
+        const fmtKey = (dt: Date) =>
+          `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+        bucketDefs.push({
+          key: fmtKey(d),
+          prevKey: fmtKey(prev),
+          label: d.toLocaleDateString("en-IN", { day: "numeric", month: "short" }),
+        });
+      }
+    } else if (granularity === "weekly") {
+      const startOfWeek = (dt: Date) => {
+        const copy = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate());
+        copy.setDate(copy.getDate() - ((copy.getDay() + 6) % 7));
+        return copy;
+      };
+      const currWeek = startOfWeek(now);
+      for (let i = 5; i >= 0; i--) {
+        const d = new Date(currWeek);
+        d.setDate(d.getDate() - i * 7);
+        const prev = new Date(d);
+        prev.setDate(prev.getDate() - 42);
+        const fmtKey = (dt: Date) =>
+          `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+        bucketDefs.push({
+          key: fmtKey(d),
+          prevKey: fmtKey(prev),
+          label: d.toLocaleDateString("en-IN", { day: "numeric", month: "short" }),
+        });
+      }
+    } else {
+      for (let i = 5; i >= 0; i--) {
+        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        const prev = new Date(d.getFullYear(), d.getMonth() - 1, 1);
+        const fmtKey = (dt: Date) =>
+          `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`;
+        bucketDefs.push({
+          key: fmtKey(d),
+          prevKey: fmtKey(prev),
+          label: d.toLocaleDateString("en-IN", { month: "short", year: "2-digit" }),
+        });
+      }
+    }
+
+    const sums = new Map<string, { revenue: number; membership: number; pt: number; other: number }>();
     for (const p of scoped) {
-      const dateStr = p.date || new Date().toISOString().slice(0, 10);
-      const key =
-        granularity === "daily"
-          ? dateStr.slice(5)
-          : granularity === "weekly"
-            ? `W${Math.ceil(Number(dateStr.slice(8, 10)) / 7)} ${dateStr.slice(5, 7)}`
-            : dateStr.slice(0, 7);
-
-      const entry = buckets.get(key) ?? { revenue: 0, membership: 0, pt: 0, other: 0 };
-      const amt = Math.round(p.amount * branchScale);
+      const dateStr = (p.date || "").slice(0, 10);
+      if (!dateStr) continue;
+      let bucketKey = dateStr.slice(0, 7);
+      if (granularity === "daily") {
+        bucketKey = dateStr;
+      } else if (granularity === "weekly") {
+        const [y, m, day] = dateStr.split("-").map(Number);
+        const dt = new Date(y, m - 1, day);
+        dt.setDate(dt.getDate() - ((dt.getDay() + 6) % 7));
+        bucketKey = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+      }
+      const entry = sums.get(bucketKey) ?? { revenue: 0, membership: 0, pt: 0, other: 0 };
+      const amt = Math.round((p.amountPaid ?? p.amount) * branchScale);
       entry.revenue += amt;
       if (p.planName.toLowerCase().includes("pt") || p.planName.toLowerCase().includes("trainer")) {
         entry.pt += amt;
@@ -51,22 +104,21 @@ export function RevenueAnalyticsCard({ branchScale = 1 }: { branchScale?: number
       } else {
         entry.membership += amt;
       }
-      buckets.set(key, entry);
+      sums.set(bucketKey, entry);
     }
 
-    if (buckets.size === 0) {
-      return [{ name: "Current", revenue: 0, prevPeriod: 0, membership: 0, pt: 0, other: 0 }];
-    }
-
-    const entries = Array.from(buckets.entries()).sort((a, b) => a[0].localeCompare(b[0]));
-    return entries.map(([name, val], idx) => ({
-      name,
-      revenue: val.revenue,
-      prevPeriod: idx > 0 ? entries[idx - 1]![1].revenue : 0,
-      membership: val.membership,
-      pt: val.pt,
-      other: val.other,
-    }));
+    return bucketDefs.map((b) => {
+      const cur = sums.get(b.key) ?? { revenue: 0, membership: 0, pt: 0, other: 0 };
+      const prev = sums.get(b.prevKey) ?? { revenue: 0, membership: 0, pt: 0, other: 0 };
+      return {
+        name: b.label,
+        revenue: cur.revenue,
+        prevPeriod: prev.revenue,
+        membership: cur.membership,
+        pt: cur.pt,
+        other: cur.other,
+      };
+    });
   }, [payments, filterByScope, granularity, branchScale]);
 
   const totals = useMemo(() => {

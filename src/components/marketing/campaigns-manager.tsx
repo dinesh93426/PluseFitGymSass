@@ -25,7 +25,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { useGymStore } from "@/store/useGymStore";
 import { useTenantContext } from "@/hooks/useFilteredData";
 import { CommunicationChannel, WhatsAppCampaign, WhatsAppTemplate } from "@/types/gym";
-import { formatDate } from "@/lib/format";
+import { formatDate, getLocalYmd } from "@/lib/format";
 import { mapWhatsAppTemplate } from "@/lib/backend-mappers";
 import {
   evaluateAudienceSegment,
@@ -93,10 +93,10 @@ export function CampaignsManager({ preselectedSegmentName }: CampaignsManagerPro
   );
   const channel: CommunicationChannel = "WhatsApp";
   const [templateName, setTemplateName] = useState("");
-  const [scheduledDate, setScheduledDate] = useState(new Date().toISOString().slice(0, 10));
+  const [scheduledDate, setScheduledDate] = useState(() => getLocalYmd());
   const [scheduledTime, setScheduledTime] = useState("10:00");
   const [offerDetails, setOfferDetails] = useState("");
-  const [offerValidTill, setOfferValidTill] = useState("31 Dec 2026");
+  const [offerValidTill, setOfferValidTill] = useState(() => formatDate(getLocalYmd(10)));
   const [offerMediaUrl, setOfferMediaUrl] = useState("");
   const [offerImagePreview, setOfferImagePreview] = useState("");
   const [uploadingImage, setUploadingImage] = useState(false);
@@ -371,6 +371,12 @@ export function CampaignsManager({ preselectedSegmentName }: CampaignsManagerPro
       toast.error("Enter the offer message text to send along with your offer image");
       return;
     }
+    if (offerDetails.trim().length > 900) {
+      toast.error(
+        `Offer text is ${offerDetails.trim().length} characters. Keep it within 900 characters for Meta WhatsApp approval.`
+      );
+      return;
+    }
     let audienceType: string;
     let memberIds: string[] = [];
     const segment = audienceSegments.find((item) => item.name === segmentChoice);
@@ -430,14 +436,24 @@ export function CampaignsManager({ preselectedSegmentName }: CampaignsManagerPro
       const usage = result.usage as Record<string, unknown> | undefined;
       const count = Number(created?.audienceSize ?? audienceStats.count);
       const sentNow = Number(usage?.sent ?? 0);
+      const failedNow = Number(usage?.failed ?? 0);
+      const firstError = typeof usage?.firstError === "string" ? usage.firstError : "";
       await refreshCampaigns();
-      toast.success(
-        targetStatus === "Scheduled"
-          ? `Offer scheduled for ${formatDate(scheduledDate)} ${scheduledTime} (${count} recipients)`
-          : sentNow > 0
-            ? `Sent to ${sentNow} of ${count} members (1 credit deducted per delivered message)`
-            : `Campaign queued for ${count} recipients (1 credit per message)`
-      );
+      if (targetStatus === "Scheduled") {
+        toast.success(`Offer scheduled for ${formatDate(scheduledDate)} ${scheduledTime} (${count} recipients)`);
+      } else if (sentNow > 0 && failedNow === 0) {
+        toast.success(`Sent to ${sentNow} of ${count} members (1 credit deducted per delivered message)`);
+      } else if (sentNow > 0 && failedNow > 0) {
+        toast.warning(
+          `Sent to ${sentNow} member(s), ${failedNow} failed${firstError ? `: ${firstError}` : ""}`
+        );
+      } else if (failedNow > 0) {
+        toast.error(
+          `WhatsApp delivery failed for ${failedNow} member(s)${firstError ? `: ${firstError}` : ""}`
+        );
+      } else {
+        toast.success(`Campaign queued for ${count} recipients (1 credit per message)`);
+      }
       setName("");
       setDescription("");
       setOfferDetails("");
@@ -714,9 +730,18 @@ export function CampaignsManager({ preselectedSegmentName }: CampaignsManagerPro
               </div>
 
               <div className="space-y-1 sm:col-span-2">
-                <Label>Offer Text {hasOfferVars ? "*" : "(Optional note)"}</Label>
+                <div className="flex items-center justify-between">
+                  <Label>Offer Text {hasOfferVars ? "*" : "(Optional note)"}</Label>
+                  <span
+                    className={`text-[11px] font-medium tabular-nums ${
+                      offerDetails.trim().length > 900 ? "text-red-600" : "text-[#84918D]"
+                    }`}
+                  >
+                    {offerDetails.trim().length}/900 chars
+                  </span>
+                </div>
                 <Textarea
-                  rows={2}
+                  rows={3}
                   value={offerDetails}
                   onChange={(e) => setOfferDetails(e.target.value)}
                   placeholder="e.g., Flat 20% off annual renewal + free 1-week PT session!"

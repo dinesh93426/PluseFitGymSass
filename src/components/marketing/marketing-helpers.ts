@@ -115,7 +115,7 @@ export function getAgeGroup(dob?: string): string {
   if (!dob) return "Unknown";
   const birth = new Date(dob);
   if (Number.isNaN(birth.getTime())) return "Unknown";
-  const age = Math.floor((new Date("2026-12-11").getTime() - birth.getTime()) / (365.25 * 86400000));
+  const age = Math.floor((Date.now() - birth.getTime()) / (365.25 * 86400000));
   if (age <= 25) return "18-25";
   if (age <= 35) return "26-35";
   if (age <= 45) return "36-45";
@@ -147,7 +147,7 @@ export function evaluateAudienceSegment(
       if (filters.lastAttendanceDays && filters.lastAttendanceDays !== "Any") {
         const minDays = Number(filters.lastAttendanceDays.replace("+", ""));
         const lastVisit = m.lastVisitDate ? new Date(m.lastVisitDate).getTime() : 0;
-        const diffDays = Math.floor((new Date("2026-12-11").getTime() - lastVisit) / 86400000);
+        const diffDays = Math.floor((Date.now() - lastVisit) / 86400000);
         if (diffDays < minDays) continue;
       }
 
@@ -225,7 +225,7 @@ export function evaluatePresetAudience(
       candidates = members.filter((m) => {
         if (m.gymId !== gymId || !branchMatch(m.branchId)) return false;
         const lastVisit = m.lastVisitDate ? new Date(m.lastVisitDate).getTime() : 0;
-        return Math.floor((new Date("2026-12-11").getTime() - lastVisit) / 86400000) >= 7;
+        return Math.floor((Date.now() - lastVisit) / 86400000) >= 7;
       });
       break;
     case "Members with pending payments":

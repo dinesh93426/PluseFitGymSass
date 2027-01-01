@@ -11,12 +11,12 @@ import { Badge } from "@/components/ui/badge";
 import { MembershipBadge } from "@/components/members/membership-badge";
 import { useGymStore } from "@/store/useGymStore";
 import { Member, MembershipPlan, PaymentTransaction } from "@/types/gym";
-import { formatDate, formatINR } from "@/lib/format";
+import { formatDate, formatINR, getLocalYmd } from "@/lib/format";
 import { toast } from "sonner";
 
 function addDuration(startIso: string, months: number, customDays: number | null): string {
   const d = new Date(startIso);
-  if (Number.isNaN(d.getTime())) return "2027-01-11";
+  if (Number.isNaN(d.getTime())) return getLocalYmd(30);
   if (customDays && customDays > 0) {
     d.setDate(d.getDate() + customDays);
   } else {
@@ -44,7 +44,8 @@ export function RenewalWizard({
   );
   const [selectedPlanId, setSelectedPlanId] = useState(plans[1]?.id ?? plans[0]?.id ?? "");
   const [renewalMode, setRenewalMode] = useState<"standard" | "early" | "custom">("standard");
-  const [startDate, setStartDate] = useState("2026-12-11");
+  const todayYmd = getLocalYmd();
+  const [startDate, setStartDate] = useState(todayYmd);
   const [customDays, setCustomDays] = useState(45);
   const [discountInr, setDiscountInr] = useState(0);
   const [regFeeInr, setRegFeeInr] = useState(0);
@@ -77,7 +78,7 @@ export function RenewalWizard({
   );
 
   const effectiveStart =
-    renewalMode === "early" && activeMember && activeMember.planEndDate > "2026-12-11"
+    renewalMode === "early" && activeMember && activeMember.planEndDate > todayYmd
       ? activeMember.planEndDate
       : startDate;
 

@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { StatusBadge } from "@/components/shared/status-badge";
 import { useGymStore } from "@/store/useGymStore";
 import { Lead, LeadFollowUp } from "@/types/gym";
+import { getLocalYmd } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -35,33 +36,34 @@ export function FollowUpsView({
   const [tab, setTab] = useState<FollowUpTab>("today");
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [rescheduleTarget, setRescheduleTarget] = useState<LeadFollowUp | null>(null);
-  const [rescheduleAt, setRescheduleAt] = useState("2026-12-12 11:00");
+  const todayYmd = getLocalYmd();
+  const [rescheduleAt, setRescheduleAt] = useState(`${getLocalYmd(1)} 11:00`);
 
   const [leadId, setLeadId] = useState(leads[0]?.id ?? "");
   const [assignedTo, setAssignedTo] = useState(staffNames[0] ?? "Priya Menon");
-  const [scheduledDate, setScheduledDate] = useState("2026-12-11");
+  const [scheduledDate, setScheduledDate] = useState(todayYmd);
   const [scheduledTime, setScheduledTime] = useState("17:30");
   const [fuType, setFuType] = useState<LeadFollowUp["type"]>("WhatsApp");
   const [notes, setNotes] = useState("");
 
   const counts = useMemo(
     () => ({
-      today: followUps.filter((f) => f.status !== "Completed" && f.scheduledAt.startsWith("2026-12-11")).length,
-      overdue: followUps.filter((f) => f.status === "Overdue" || (f.status === "Pending" && f.scheduledAt < "2026-12-11")).length,
-      upcoming: followUps.filter((f) => f.status === "Pending" && f.scheduledAt > "2026-12-11 23:59").length,
+      today: followUps.filter((f) => f.status !== "Completed" && f.scheduledAt.startsWith(todayYmd)).length,
+      overdue: followUps.filter((f) => f.status === "Overdue" || (f.status === "Pending" && f.scheduledAt < todayYmd)).length,
+      upcoming: followUps.filter((f) => f.status === "Pending" && f.scheduledAt > `${todayYmd} 23:59`).length,
       completed: followUps.filter((f) => f.status === "Completed").length,
     }),
-    [followUps]
+    [followUps, todayYmd]
   );
 
   const filtered = useMemo(() => {
     return followUps.filter((f) => {
-      if (tab === "today") return f.status !== "Completed" && f.scheduledAt.startsWith("2026-12-11");
-      if (tab === "overdue") return f.status === "Overdue" || (f.status === "Pending" && f.scheduledAt < "2026-12-11");
-      if (tab === "upcoming") return f.status === "Pending" && f.scheduledAt > "2026-12-11 23:59";
+      if (tab === "today") return f.status !== "Completed" && f.scheduledAt.startsWith(todayYmd);
+      if (tab === "overdue") return f.status === "Overdue" || (f.status === "Pending" && f.scheduledAt < todayYmd);
+      if (tab === "upcoming") return f.status === "Pending" && f.scheduledAt > `${todayYmd} 23:59`;
       return f.status === "Completed";
     });
-  }, [followUps, tab]);
+  }, [followUps, tab, todayYmd]);
 
   const handleSchedule = (e: React.FormEvent) => {
     e.preventDefault();
@@ -76,7 +78,7 @@ export function FollowUpsView({
       assignedTo,
       scheduledAt: `${scheduledDate} ${scheduledTime}`,
       type: fuType,
-      status: scheduledDate < "2026-12-11" ? "Overdue" : "Pending",
+      status: scheduledDate < todayYmd ? "Overdue" : "Pending",
       notes,
     });
     toast.success(`Scheduled ${fuType} follow-up for ${lead.fullName}`);

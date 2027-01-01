@@ -16,6 +16,7 @@ import { CrmSettingsView } from "@/components/crm/crm-settings";
 import { useGymStore } from "@/store/useGymStore";
 import { useTenantContext } from "@/hooks/useFilteredData";
 import { Lead } from "@/types/gym";
+import { getLocalYmd } from "@/lib/format";
 import { toast } from "sonner";
 
 export default function CrmPage() {
@@ -113,7 +114,7 @@ export default function CrmPage() {
                 estimatedValue: values.estimatedValue,
                 stage: "New",
                 assignedTo: values.assignedTo,
-                nextFollowUp: "2026-12-12",
+                nextFollowUp: getLocalYmd(1),
                 notes: values.notes ?? "",
               });
               if (!res.ok) {

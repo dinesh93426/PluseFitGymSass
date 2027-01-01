@@ -27,7 +27,7 @@ import { StatusBadge } from "@/components/shared/status-badge";
 import { LEAD_SOURCES } from "./lead-form";
 import { useGymStore } from "@/store/useGymStore";
 import { Lead, LeadStage } from "@/types/gym";
-import { formatDate, formatINR } from "@/lib/format";
+import { formatDate, formatINR, getLocalYmd } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -106,8 +106,8 @@ export function LeadsTableAndKanban({
       if (statusFilter !== "all" && l.stage !== statusFilter) return false;
       if (sourceFilter !== "all" && l.source !== sourceFilter) return false;
       if (staffFilter !== "all" && l.assignedTo !== staffFilter) return false;
-      if (dateFilter === "today" && l.createdAt !== "2026-12-11") return false;
-      if (dateFilter === "7d" && l.createdAt < "2026-12-05") return false;
+      if (dateFilter === "today" && l.createdAt !== getLocalYmd()) return false;
+      if (dateFilter === "7d" && l.createdAt < getLocalYmd(-6)) return false;
       if (q) {
         if (
           !l.fullName.toLowerCase().includes(q) &&

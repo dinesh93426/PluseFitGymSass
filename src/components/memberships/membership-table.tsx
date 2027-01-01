@@ -154,7 +154,7 @@ export function MembershipTable({
                     <p className="text-[10px] text-[#84918D]">Expiry</p>
                     <p className="font-mono font-medium text-[#202C2B]">{formatDate(m.planEndDate)}</p>
                     <p className={cn("text-[10px] font-semibold", remDays <= 0 ? "text-[#D96C6C]" : remDays <= 7 ? "text-[#B88D1B]" : "text-[#27845C]")}>
-                      {remDays <= 0 ? `${Math.abs(remDays)}d overdue` : `${remDays}d left`}
+                      {remDays < 0 ? `${Math.abs(remDays)}d overdue` : remDays === 0 ? "Expires today" : `${remDays}d left`}
                     </p>
                   </div>
                   <div>
@@ -276,7 +276,7 @@ export function MembershipTable({
                               : "text-[#27845C]"
                         )}
                       >
-                        {remDays <= 0 ? `${Math.abs(remDays)}d overdue` : `${remDays}d left`}
+                        {remDays < 0 ? `${Math.abs(remDays)}d overdue` : remDays === 0 ? "Expires today" : `${remDays}d left`}
                       </span>
                     </td>
                     <td className="px-3 py-3 text-xs font-semibold text-[#202C2B] tabular-nums whitespace-nowrap">

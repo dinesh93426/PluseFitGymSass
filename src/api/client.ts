@@ -243,9 +243,15 @@ async function parseErrorResponse(res: Response): Promise<ApiClientError> {
           ? "Requested resource was not found."
           : `Request failed with status ${res.status}`);
 
-  const code = payload?.error?.code || `HTTP_${res.status}`;
   const fieldErrors = Array.isArray(payload?.errors) ? payload.errors : [];
-  return new ApiClientError(message, res.status, code, fieldErrors);
+  const firstField = fieldErrors[0];
+  const detailedMessage =
+    firstField?.message && message.toLowerCase().includes("validation failed")
+      ? `${firstField.field ? `${firstField.field}: ` : ""}${firstField.message}`
+      : message;
+
+  const code = payload?.error?.code || `HTTP_${res.status}`;
+  return new ApiClientError(detailedMessage, res.status, code, fieldErrors);
 }
 
 export async function apiRequest<T>(

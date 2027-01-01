@@ -41,6 +41,8 @@ import { classesService } from "@/services/classes.service";
 import { aiService } from "@/services/ai.service";
 import { notificationsService } from "@/services/notifications.service";
 import { organizationsService } from "@/services/organizations.service";
+import { getLocalYmd } from "@/lib/format";
+import { toast } from "sonner";
 import {
   AccessDevice,
   AiAutomationSuggestion,
@@ -773,6 +775,15 @@ export const useGymStore = create<GymState>((set, get) => ({
           latestAuth.hasPermission("users.view")
             ? organizationsService.listUsers()
             : Promise.resolve(null),
+          latestAuth.hasPermission("followups.view")
+            ? crmService.listFollowUpsByWindow("today", { branchId: scopedBranch, limit: 50 })
+            : Promise.resolve(null),
+          latestAuth.hasPermission("followups.view")
+            ? crmService.listFollowUpsByWindow("upcoming", { branchId: scopedBranch, limit: 50 })
+            : Promise.resolve(null),
+          latestAuth.hasPermission("followups.view")
+            ? crmService.listFollowUpsByWindow("overdue", { branchId: scopedBranch, limit: 50 })
+            : Promise.resolve(null),
         ]).then(
           ([
             staffRes,
@@ -789,6 +800,9 @@ export const useGymStore = create<GymState>((set, get) => ({
             waMsgsRes,
             aiRecsRes,
             usersRes,
+            fuTodayRes,
+            fuUpcomingRes,
+            fuOverdueRes,
           ]) => {
             if (currentVersion !== activeHydrationVersion) return;
             const secondaryPatch: Partial<GymState> = {};
@@ -856,6 +870,52 @@ export const useGymStore = create<GymState>((set, get) => ({
             }
             if (usersRes.status === "fulfilled" && usersRes.value) {
               secondaryPatch.users = usersRes.value.map((u) => mapGymUser({ ...u }));
+            }
+
+            const fuBuckets = [fuTodayRes, fuUpcomingRes, fuOverdueRes];
+            if (fuBuckets.some((r) => r.status === "fulfilled" && r.value)) {
+              const mergedFu = new Map<string, LeadFollowUp>();
+              for (const bucket of fuBuckets) {
+                if (bucket.status !== "fulfilled" || !bucket.value) continue;
+                for (const item of bucket.value.items) {
+                  const id = String(item.id || "");
+                  if (!id) continue;
+                  const leadObj = (item.lead as Record<string, unknown> | undefined) ?? {};
+                  const scheduledIso = String(item.scheduledAt || "");
+                  const statusRaw = String(item.status || "PENDING").toUpperCase();
+                  const typeRaw = String(item.type || "PHONE_CALL").toUpperCase();
+                  mergedFu.set(id, {
+                    id,
+                    gymId: String(item.organizationId || orgId),
+                    branchId: String(item.branchId || leadObj.branchId || ""),
+                    leadId: String(item.leadId || leadObj.id || ""),
+                    leadName: String(leadObj.fullName || "Lead"),
+                    phone: String(leadObj.phone || ""),
+                    assignedTo: String(item.assignedTo || "Staff"),
+                    scheduledAt: scheduledIso
+                      ? `${scheduledIso.slice(0, 10)} ${scheduledIso.slice(11, 16)}`
+                      : "",
+                    type:
+                      typeRaw === "WHATSAPP"
+                        ? "WhatsApp"
+                        : typeRaw === "SMS"
+                          ? "SMS"
+                          : typeRaw === "EMAIL"
+                            ? "Email"
+                            : typeRaw === "IN_PERSON" || typeRaw === "IN_PERSON_VISIT"
+                              ? "In-person Visit"
+                              : "Phone Call",
+                    status:
+                      statusRaw === "COMPLETED"
+                        ? "Completed"
+                        : statusRaw === "OVERDUE"
+                          ? "Overdue"
+                          : "Pending",
+                    notes: String(item.notes || ""),
+                  });
+                }
+              }
+              secondaryPatch.followUps = Array.from(mergedFu.values());
             }
 
             if (Object.keys(secondaryPatch).length > 0) {
@@ -1953,6 +2013,7 @@ export const useGymStore = create<GymState>((set, get) => ({
       state.crmSettings.duplicateCheckPhone &&
       state.leads.some((l) => l.phone.replace(/\s+/g, "") === cleanPhone);
     const dupEmail =
+      Boolean(lead.email) &&
       state.crmSettings.duplicateCheckEmail &&
       state.leads.some((l) => l.email.toLowerCase() === lead.email.toLowerCase());
     if (dupPhone || dupEmail) {
@@ -1961,10 +2022,12 @@ export const useGymStore = create<GymState>((set, get) => ({
         message: `Duplicate lead blocked: a lead with matching ${dupPhone ? "phone" : "email"} already exists.`,
       };
     }
+    const tempId = uid("lead");
+    const todayYmd = getLocalYmd();
     const created: Lead = {
       ...lead,
-      id: uid("lead"),
-      createdAt: "2026-12-11",
+      id: tempId,
+      createdAt: todayYmd,
       activities: [
         {
           id: uid("la"),
@@ -1976,17 +2039,67 @@ export const useGymStore = create<GymState>((set, get) => ({
       ],
     };
     set((s) => ({ leads: [created, ...s.leads] }));
+
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      lead.branchId
+    );
+    if (isUuid && useAuthStore.getState().isAuthenticated) {
+      const srcMap: Record<string, string> = {
+        Website: "WEBSITE",
+        "Walk-in": "WALK_IN",
+        Instagram: "INSTAGRAM",
+        Facebook: "FACEBOOK",
+        Google: "GOOGLE",
+        Referral: "REFERRAL",
+        WhatsApp: "WHATSAPP",
+        Advertisement: "ADVERTISEMENT",
+        Other: "OTHER",
+      };
+      void crmService
+        .createLead({
+          branchId: lead.branchId,
+          fullName: lead.fullName,
+          phone: lead.phone,
+          email: lead.email || undefined,
+          gender:
+            lead.gender === "Female"
+              ? "FEMALE"
+              : lead.gender === "Other"
+                ? "OTHER"
+                : "MALE",
+          age: lead.age,
+          location: lead.location || undefined,
+          source: srcMap[lead.source] ?? "WALK_IN",
+          interestPlan: lead.interestPlan || undefined,
+          fitnessGoal: lead.fitnessGoal || undefined,
+          estimatedValueInr: lead.estimatedValue,
+          nextFollowUpAt: lead.nextFollowUp ? new Date(lead.nextFollowUp).toISOString() : undefined,
+          notes: lead.notes || undefined,
+        })
+        .then((saved) => {
+          const mapped = mapLead(saved, state.activeGymId);
+          set((s) => ({
+            leads: s.leads.map((l) => (l.id === tempId ? { ...mapped, activities: l.activities } : l)),
+          }));
+        })
+        .catch((err) => {
+          set((s) => ({ leads: s.leads.filter((l) => l.id !== tempId) }));
+          toast.error(err instanceof Error ? err.message : "Failed to save lead to database");
+        });
+    }
+
     return { ok: true, message: `Added lead ${lead.fullName}`, lead: created };
   },
 
-  updateLeadStage: (leadId, stage) =>
+  updateLeadStage: (leadId, stage) => {
+    const todayYmd = getLocalYmd();
     set((s) => ({
       leads: s.leads.map((l) =>
         l.id === leadId
           ? {
               ...l,
               stage,
-              lastContacted: "2026-12-11",
+              lastContacted: todayYmd,
               activities: [
                 {
                   id: uid("la"),
@@ -2000,26 +2113,89 @@ export const useGymStore = create<GymState>((set, get) => ({
             }
           : l
       ),
-    })),
+    }));
+    if (
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(leadId) &&
+      useAuthStore.getState().isAuthenticated
+    ) {
+      const stageMap: Record<LeadStage, string> = {
+        New: "NEW",
+        Contacted: "CONTACTED",
+        Interested: "INTERESTED",
+        "Trial Scheduled": "TRIAL_SCHEDULED",
+        "Trial Completed": "TRIAL_COMPLETED",
+        Negotiation: "NEGOTIATION",
+        Converted: "CONVERTED",
+        Lost: "LOST",
+      };
+      void crmService
+        .updateLead(leadId, { stage: stageMap[stage] ?? "NEW" })
+        .catch((err) => {
+          toast.error(err instanceof Error ? err.message : "Failed to update lead stage");
+        });
+    }
+  },
 
-  updateLead: (leadId, patch) =>
+  updateLead: (leadId, patch) => {
     set((s) => ({
       leads: s.leads.map((l) => (l.id === leadId ? { ...l, ...patch } : l)),
-    })),
+    }));
+    if (
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(leadId) &&
+      useAuthStore.getState().isAuthenticated
+    ) {
+      const srcMap: Record<string, string> = {
+        Website: "WEBSITE",
+        "Walk-in": "WALK_IN",
+        Instagram: "INSTAGRAM",
+        Facebook: "FACEBOOK",
+        Google: "GOOGLE",
+        Referral: "REFERRAL",
+        WhatsApp: "WHATSAPP",
+        Advertisement: "ADVERTISEMENT",
+        Other: "OTHER",
+      };
+      const payload: Record<string, unknown> = {};
+      if (patch.fullName !== undefined) payload.fullName = patch.fullName;
+      if (patch.phone !== undefined) payload.phone = patch.phone;
+      if (patch.email !== undefined) payload.email = patch.email;
+      if (patch.location !== undefined) payload.location = patch.location;
+      if (patch.interestPlan !== undefined) payload.interestPlan = patch.interestPlan;
+      if (patch.fitnessGoal !== undefined) payload.fitnessGoal = patch.fitnessGoal;
+      if (patch.estimatedValue !== undefined) payload.estimatedValueInr = patch.estimatedValue;
+      if (patch.notes !== undefined) payload.notes = patch.notes;
+      if (patch.source !== undefined) payload.source = srcMap[patch.source] ?? "OTHER";
+      if (Object.keys(payload).length > 0) {
+        void crmService.updateLead(leadId, payload).catch((err) => {
+          toast.error(err instanceof Error ? err.message : "Failed to update lead");
+        });
+      }
+    }
+  },
 
-  deleteLead: (leadId) =>
+  deleteLead: (leadId) => {
     set((s) => ({
       leads: s.leads.filter((l) => l.id !== leadId),
-    })),
+    }));
+    if (
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(leadId) &&
+      useAuthStore.getState().isAuthenticated
+    ) {
+      void crmService.archiveLead(leadId).catch((err) => {
+        toast.error(err instanceof Error ? err.message : "Failed to archive lead");
+      });
+    }
+  },
 
-  addLeadNote: (leadId, title, description) =>
+  addLeadNote: (leadId, title, description) => {
+    const todayYmd = getLocalYmd();
     set((s) => ({
       leads: s.leads.map((l) =>
         l.id === leadId
           ? {
               ...l,
               notes: description,
-              lastContacted: "2026-12-11",
+              lastContacted: todayYmd,
               activities: [
                 { id: uid("la"), title, description, actor: s.activeRole, timestamp: "Just now" },
                 ...(l.activities ?? []),
@@ -2027,7 +2203,14 @@ export const useGymStore = create<GymState>((set, get) => ({
             }
           : l
       ),
-    })),
+    }));
+    if (
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(leadId) &&
+      useAuthStore.getState().isAuthenticated
+    ) {
+      void crmService.updateLead(leadId, { notes: description }).catch(() => undefined);
+    }
+  },
 
   assignLeadStaff: (leadId, staffName) =>
     set((s) => ({
@@ -2045,9 +2228,10 @@ export const useGymStore = create<GymState>((set, get) => ({
       ),
     })),
 
-  addFollowUp: (fu) =>
+  addFollowUp: (fu) => {
+    const tempId = uid("fu");
     set((s) => ({
-      followUps: [{ ...fu, id: uid("fu") }, ...s.followUps],
+      followUps: [{ ...fu, id: tempId }, ...s.followUps],
       leads: s.leads.map((l) =>
         l.id === fu.leadId
           ? {
@@ -2060,7 +2244,40 @@ export const useGymStore = create<GymState>((set, get) => ({
             }
           : l
       ),
-    })),
+    }));
+    if (
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(fu.leadId) &&
+      useAuthStore.getState().isAuthenticated
+    ) {
+      const typeMap: Record<LeadFollowUp["type"], string> = {
+        "Phone Call": "PHONE_CALL",
+        WhatsApp: "WHATSAPP",
+        SMS: "SMS",
+        Email: "EMAIL",
+        "In-person Visit": "IN_PERSON_VISIT",
+      };
+      const isoDt = fu.scheduledAt.includes("T")
+        ? fu.scheduledAt
+        : `${fu.scheduledAt.slice(0, 10)}T${fu.scheduledAt.slice(11, 16) || "11:00"}:00`;
+      void crmService
+        .scheduleFollowUp(fu.leadId, {
+          scheduledAt: new Date(isoDt).toISOString(),
+          type: typeMap[fu.type] ?? "PHONE_CALL",
+          notes: fu.notes || undefined,
+        })
+        .then((saved) => {
+          const savedId = String(saved.id || "");
+          if (savedId) {
+            set((s) => ({
+              followUps: s.followUps.map((f) => (f.id === tempId ? { ...f, id: savedId } : f)),
+            }));
+          }
+        })
+        .catch((err) => {
+          toast.error(err instanceof Error ? err.message : "Failed to save follow-up");
+        });
+    }
+  },
 
   rescheduleFollowUp: (id, scheduledAt) =>
     set((s) => ({
@@ -2069,16 +2286,24 @@ export const useGymStore = create<GymState>((set, get) => ({
       ),
     })),
 
-  completeFollowUp: (id, notes) =>
+  completeFollowUp: (id, notes) => {
     set((s) => ({
       followUps: s.followUps.map((f) =>
         f.id === id ? { ...f, status: "Completed", notes: notes ?? f.notes } : f
       ),
-    })),
+    }));
+    if (
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) &&
+      useAuthStore.getState().isAuthenticated
+    ) {
+      void crmService.completeFollowUp(id, notes || "Completed").catch(() => undefined);
+    }
+  },
 
-  addTrialBooking: (tb) =>
+  addTrialBooking: (tb) => {
+    const tempId = uid("trb");
     set((s) => ({
-      trialBookings: [{ ...tb, id: uid("trb") }, ...s.trialBookings],
+      trialBookings: [{ ...tb, id: tempId }, ...s.trialBookings],
       leads: s.leads.map((l) =>
         l.id === tb.leadId
           ? {
@@ -2092,7 +2317,43 @@ export const useGymStore = create<GymState>((set, get) => ({
             }
           : l
       ),
-    })),
+    }));
+    if (
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(tb.leadId) &&
+      useAuthStore.getState().isAuthenticated
+    ) {
+      const parsedStart = new Date(`${tb.trialDate}T09:00:00`);
+      void crmService
+        .bookTrial(tb.leadId, {
+          branchId: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(tb.branchId)
+            ? tb.branchId
+            : undefined,
+          trainerId: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(tb.trainerId)
+            ? tb.trainerId
+            : undefined,
+          startTime: Number.isNaN(parsedStart.getTime())
+            ? new Date().toISOString()
+            : parsedStart.toISOString(),
+          workoutCategory: tb.workoutCategory,
+          trialType: tb.isPaid ? "PAID" : "FREE",
+          feeInr: tb.feeInr,
+          notes: tb.notes || undefined,
+        })
+        .then((saved) => {
+          const savedId = String(saved.id || "");
+          if (savedId) {
+            set((s) => ({
+              trialBookings: s.trialBookings.map((t) =>
+                t.id === tempId ? { ...t, id: savedId } : t
+              ),
+            }));
+          }
+        })
+        .catch((err) => {
+          toast.error(err instanceof Error ? err.message : "Failed to save trial booking");
+        });
+    }
+  },
 
   updateTrialStatus: (id, status, feedback) =>
     set((s) => {

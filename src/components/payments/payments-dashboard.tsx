@@ -68,13 +68,9 @@ export function PaymentsDashboardView({
   const paidSum = payments
     .reduce((sum, payment) => sum + settledAmount(payment), 0);
   const now = new Date();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-  const nextMonthStart = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  const currentMonthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   const collectedThisMonth = payments
-    .filter((payment) => {
-      const date = new Date(payment.date);
-      return date >= monthStart && date < nextMonthStart;
-    })
+    .filter((payment) => (payment.date || "").slice(0, 7) === currentMonthPrefix)
     .reduce((sum, payment) => sum + settledAmount(payment), 0);
   const openInvoices = invoices.filter((inv) => {
     if (inv.status === "Paid") return false;

@@ -11,7 +11,7 @@ export default function AnalyticsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Advanced Business Analytics & Exports"
-        description="Executive revenue, P&L, membership retention, attendance, CRM, staff analytics, and centralized CSV/JSON exports (Demo Data)."
+        description="Executive revenue, P&L, membership retention, attendance, CRM, staff analytics, and centralized CSV/JSON exports."
       />
       <Tabs defaultValue="analytics" className="space-y-5">
         <TabsList className="bg-white border border-[#E4EAE5]">

@@ -188,8 +188,8 @@ export const createWhatsAppCampaignSchema = z.object({
   renewalWithinDays: z.coerce.number().int().min(1).max(90).default(14),
   inactiveDays: z.coerce.number().int().min(1).max(365).default(30),
   mediaUrl: mediaReferenceSchema.optional(),
-  offerDetails: z.string().trim().max(500).optional(),
-  offerValidTill: z.string().trim().max(80).optional(),
+  offerDetails: z.string().trim().max(900, "Offer text must be 900 characters or fewer (Meta template limit)").optional(),
+  offerValidTill: z.string().trim().max(120).optional(),
   autoOptInMembers: z.boolean().default(false),
   scheduledFor: z
     .string()

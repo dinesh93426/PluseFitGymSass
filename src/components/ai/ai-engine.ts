@@ -30,7 +30,8 @@ export function evaluateMemberChurn(
   plans: MembershipPlan[],
   inactivityThresholdDays = 10
 ): MemberChurnAnalysis {
-  const refMs = new Date("2026-12-11").getTime();
+  const now = new Date();
+  const refMs = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
   const lastVisitMs = member.lastVisitDate ? new Date(member.lastVisitDate).getTime() : refMs - 20 * 86400000;
   const daysSinceLastVisit = Math.max(0, Math.floor((refMs - lastVisitMs) / 86400000));
   const endMs = new Date(member.planEndDate).getTime();

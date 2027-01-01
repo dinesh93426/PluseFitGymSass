@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { SelectField } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Branch, Lead, LeadSource, MembershipPlan } from "@/types/gym";
+import { getLocalYmd } from "@/lib/format";
 
 const phoneRegex = /^(\+91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}$/;
 
@@ -93,7 +94,7 @@ export function LeadForm({
           branchId: initialLead.branchId,
           interestPlan: initialLead.interestPlan,
           fitnessGoal: initialLead.fitnessGoal ?? "Fat Loss",
-          preferredJoiningDate: initialLead.preferredJoiningDate ?? "2026-12-15",
+          preferredJoiningDate: initialLead.preferredJoiningDate ?? getLocalYmd(3),
           preferredContactMethod: initialLead.preferredContactMethod ?? "WhatsApp",
           source: initialLead.source,
           assignedTo: initialLead.assignedTo,
@@ -111,7 +112,7 @@ export function LeadForm({
           branchId: branches[0]?.id ?? "",
           interestPlan: plans[1]?.name ?? "Quarterly Pro",
           fitnessGoal: "Fat Loss",
-          preferredJoiningDate: "2026-12-15",
+          preferredJoiningDate: getLocalYmd(3),
           preferredContactMethod: "WhatsApp",
           source: "Walk-in",
           assignedTo: staffNames[0] ?? "Priya Menon",

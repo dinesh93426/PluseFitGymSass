@@ -54,12 +54,13 @@ function TxnSortHeader({
   );
 }
 
-const TODAY = new Date("2026-12-11");
-
 function daysAgo(iso: string): number {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return 999;
-  return Math.floor((TODAY.getTime() - d.getTime()) / (1000 * 60 * 60 * 24));
+  const now = new Date();
+  const todayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const dUtc = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  return Math.floor((todayUtc - dUtc) / (1000 * 60 * 60 * 24));
 }
 
 export function TransactionsTableView({
@@ -86,7 +87,7 @@ export function TransactionsTableView({
     return payments.filter((p) => {
       if (statusFilter !== "all" && p.status !== statusFilter) return false;
       if (methodFilter !== "all" && p.method !== methodFilter) return false;
-      if (dateFilter === "today" && p.date !== "2026-12-11") return false;
+      if (dateFilter === "today" && daysAgo(p.date) !== 0) return false;
       if (dateFilter === "7d" && daysAgo(p.date) > 7) return false;
       if (dateFilter === "dec" && !p.date.startsWith("2026-12")) return false;
       if (amountFilter === "lt5k" && p.amount >= 5000) return false;

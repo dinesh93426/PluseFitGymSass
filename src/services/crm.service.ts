@@ -67,9 +67,34 @@ export const crmService = {
     return res.data;
   },
 
-  async getDashboard(branchId?: string) {
+  async archiveLead(id: string) {
+    const res = await apiClient.post<Record<string, unknown>>(API_ENDPOINTS.CRM.LEAD_ARCHIVE(id), {});
+    return res.data;
+  },
+
+  async listFollowUpsByWindow(
+    bucket: "today" | "upcoming" | "overdue",
+    query?: { branchId?: string; page?: number; limit?: number }
+  ) {
+    const endpoint =
+      bucket === "today"
+        ? API_ENDPOINTS.CRM.FOLLOW_UPS_TODAY
+        : bucket === "overdue"
+          ? API_ENDPOINTS.CRM.FOLLOW_UPS_OVERDUE
+          : API_ENDPOINTS.CRM.FOLLOW_UPS_UPCOMING;
+    const res = await apiClient.get<PaginatedListData<Record<string, unknown>>>(endpoint, {
+      query: query as Record<string, unknown>,
+    });
+    return normalizePaginatedList(res);
+  },
+
+  async getDashboard(params?: string | { branchId?: string; dateFrom?: string; dateTo?: string }) {
+    const query =
+      typeof params === "string"
+        ? { branchId: params }
+        : params;
     const res = await apiClient.get<Record<string, unknown>>(API_ENDPOINTS.CRM.DASHBOARD, {
-      query: { branchId },
+      query: query as Record<string, unknown>,
     });
     return res.data;
   },

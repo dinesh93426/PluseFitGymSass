@@ -27,7 +27,7 @@ import { LeadForm } from "@/components/crm/lead-form";
 import { useGymStore } from "@/store/useGymStore";
 import { useTenantContext } from "@/hooks/useFilteredData";
 import { LeadFollowUp, LeadStage, TrialBooking } from "@/types/gym";
-import { formatDate, formatINR, getInitials } from "@/lib/format";
+import { formatDate, formatINR, getInitials, getLocalYmd } from "@/lib/format";
 import { toast } from "sonner";
 
 export default function LeadDetailsPage() {
@@ -77,12 +77,12 @@ function LeadDetailsContent() {
   const [noteTitle, setNoteTitle] = useState("");
   const [noteBody, setNoteBody] = useState("");
 
-  const [fuDate, setFuDate] = useState("2026-12-12");
+  const [fuDate, setFuDate] = useState(() => getLocalYmd(1));
   const [fuTime, setFuTime] = useState("11:30");
   const [fuType, setFuType] = useState<LeadFollowUp["type"]>("Phone Call");
   const [fuNotes, setFuNotes] = useState("");
 
-  const [trialDate, setTrialDate] = useState("2026-12-13");
+  const [trialDate, setTrialDate] = useState(() => getLocalYmd(2));
   const [trialTime, setTrialTime] = useState("08:00 AM");
   const [trialTrainerId, setTrialTrainerId] = useState("");
   const [trialCat, setTrialCat] = useState<TrialBooking["workoutCategory"]>("Strength");

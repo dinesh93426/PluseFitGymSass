@@ -18,6 +18,8 @@ import { decryptSecret, encryptSecret } from "../../utils/encryption";
 import { generateNextDocumentNumber } from "../billing/sequence.service";
 import { MemberPortalAuthContext } from "./member-portal.auth";
 import { resolveCatalogExercise } from "../fitness/exercise-catalog";
+import { getDaysUntilInZone } from "../memberships/membership.utils";
+import { invalidateOrgAnalyticsCache } from "../../utils/cache";
 import {
   buildPortalQrUrl,
   buildWhatsAppClickToChatUrl,
@@ -333,6 +335,8 @@ export async function triggerMemberAccountRecovery(
     });
     return revoked.count;
   });
+
+  invalidateOrgAnalyticsCache(auth.organizationId);
 
   await logMemberActivity({
     organizationId: auth.organizationId,
@@ -977,20 +981,22 @@ export async function logoutMemberPortalSession(rawRefreshToken?: string) {
 // AUTHENTICATED MEMBER DASHBOARD & DATA
 // =============================================================================
 
-function daysRemainingFrom(endDate: Date): number {
-  const diffMs = endDate.getTime() - Date.now();
-  return Math.max(0, Math.ceil(diffMs / (24 * 60 * 60 * 1000)));
+function daysRemainingFrom(endDate: Date, timeZone = "Asia/Kolkata"): number {
+  return Math.max(0, getDaysUntilInZone(endDate, new Date(), timeZone));
 }
 
-function classifyMembershipBadge(m: {
-  status: string;
-  endDate: Date;
-}): "Active" | "Expiring Soon" | "Expired" | "Frozen" | "Cancelled" | "Pending Payment" {
+function classifyMembershipBadge(
+  m: {
+    status: string;
+    endDate: Date;
+  },
+  timeZone = "Asia/Kolkata"
+): "Active" | "Expiring Soon" | "Expired" | "Frozen" | "Cancelled" | "Pending Payment" {
   if (m.status === "FROZEN") return "Frozen";
   if (m.status === "CANCELLED") return "Cancelled";
   if (m.status === "PENDING_PAYMENT") return "Pending Payment";
-  if (m.status === "EXPIRED" || m.endDate.getTime() < Date.now()) return "Expired";
-  const remaining = daysRemainingFrom(m.endDate);
+  const remaining = getDaysUntilInZone(m.endDate, new Date(), timeZone);
+  if (m.status === "EXPIRED" || remaining < 0) return "Expired";
   if (remaining <= 7) return "Expiring Soon";
   return "Active";
 }
@@ -1023,6 +1029,7 @@ export async function getMemberDashboard(auth: MemberPortalAuthContext) {
           phone: true,
           email: true,
           currency: true,
+          timezone: true,
           whatsappBusinessNumber: true,
           whatsappConnection: { select: { displayPhoneNumber: true, status: true } },
         },
@@ -1089,8 +1096,10 @@ export async function getMemberDashboard(auth: MemberPortalAuthContext) {
     memberships[0] ??
     null;
 
+  const orgTimeZone = org.timezone || "Asia/Kolkata";
+
   const expiredMemberships = memberships
-    .filter((m) => m.status === "EXPIRED" || m.endDate.getTime() < Date.now())
+    .filter((m) => m.status === "EXPIRED" || getDaysUntilInZone(m.endDate, new Date(), orgTimeZone) < 0)
     .map((m) => ({
       id: m.id,
       planName: m.membershipPlan.name,
@@ -1157,11 +1166,11 @@ export async function getMemberDashboard(auth: MemberPortalAuthContext) {
           startDate: currentMembership.startDate,
           endDate: currentMembership.endDate,
           totalDurationDays: currentMembership.membershipPlan.durationDays,
-          remainingDays: daysRemainingFrom(currentMembership.endDate),
+          remainingDays: daysRemainingFrom(currentMembership.endDate, orgTimeZone),
           finalAmountInr: Number(currentMembership.finalAmountInr),
           paymentStatus: currentMembership.paymentStatus,
           status: currentMembership.status,
-          displayStatus: classifyMembershipBadge(currentMembership),
+          displayStatus: classifyMembershipBadge(currentMembership, orgTimeZone),
         }
       : null,
     membershipHistory: memberships.map((m) => ({
@@ -1173,7 +1182,7 @@ export async function getMemberDashboard(auth: MemberPortalAuthContext) {
       finalAmountInr: Number(m.finalAmountInr),
       paymentStatus: m.paymentStatus,
       status: m.status,
-      displayStatus: classifyMembershipBadge(m),
+      displayStatus: classifyMembershipBadge(m, orgTimeZone),
     })),
     expiredMemberships,
     paymentsSummary: {
@@ -1186,7 +1195,7 @@ export async function getMemberDashboard(auth: MemberPortalAuthContext) {
         totalPendingAmount > 0 ||
         !currentMembership ||
         ["Expired", "Expiring Soon", "Pending Payment"].includes(
-          currentMembership ? classifyMembershipBadge(currentMembership) : "Expired"
+          currentMembership ? classifyMembershipBadge(currentMembership, orgTimeZone) : "Expired"
         ),
     },
     recentPayments: payments.map((p) => ({
@@ -1488,6 +1497,8 @@ export async function createWhatsAppPaymentRequest(
     },
   });
 
+  invalidateOrgAnalyticsCache(auth.organizationId);
+
   await logMemberActivity({
     organizationId: auth.organizationId,
     branchId: auth.branchId,
@@ -1587,6 +1598,42 @@ export async function verifyOwnerPaymentRequest(
   }
 
   const result = await prisma.$transaction(async (tx) => {
+    let targetInvoice = existing.invoiceId
+      ? await tx.invoice.findFirst({
+          where: { id: existing.invoiceId, organizationId: auth.organizationId },
+        })
+      : null;
+
+    if (targetInvoice && targetInvoice.status !== "VOID" && Number(targetInvoice.balanceDueInr) <= 0) {
+      throw new AppError(
+        "This invoice is already fully paid. Reject or close the duplicate payment request.",
+        409
+      );
+    }
+
+    if (!targetInvoice && existing.membershipId) {
+      const membership = await tx.membership.findUnique({
+        where: { id: existing.membershipId },
+      });
+      const openMembershipInvoice = await tx.invoice.findFirst({
+        where: {
+          organizationId: auth.organizationId,
+          membershipId: existing.membershipId,
+          status: { not: "VOID" },
+          balanceDueInr: { gt: 0 },
+        },
+        orderBy: { issueDate: "desc" },
+      });
+      if (openMembershipInvoice) {
+        targetInvoice = openMembershipInvoice;
+      } else if (membership && membership.paymentStatus === "PAID") {
+        throw new AppError(
+          "This membership is already fully paid. Reject or close the duplicate payment request.",
+          409
+        );
+      }
+    }
+
     const receiptNo = await generateNextDocumentNumber(tx, {
       organizationId: auth.organizationId,
       prefix: "RCP",
@@ -1598,7 +1645,7 @@ export async function verifyOwnerPaymentRequest(
         branchId: existing.branchId,
         memberId: existing.memberId,
         membershipId: existing.membershipId,
-        invoiceId: existing.invoiceId,
+        invoiceId: targetInvoice?.id ?? existing.invoiceId,
         receiptNo,
         amountInr: existing.amountInr,
         method: input.method,
@@ -1609,31 +1656,26 @@ export async function verifyOwnerPaymentRequest(
       },
     });
 
-    if (existing.invoiceId) {
-      const invoice = await tx.invoice.findFirst({
-        where: { id: existing.invoiceId, organizationId: auth.organizationId },
+    if (targetInvoice && targetInvoice.status !== "VOID") {
+      await tx.paymentAllocation.create({
+        data: {
+          organizationId: auth.organizationId,
+          paymentId: payment.id,
+          invoiceId: targetInvoice.id,
+          memberId: existing.memberId,
+          allocatedAmountInr: existing.amountInr,
+        },
       });
-      if (invoice && invoice.status !== "VOID") {
-        await tx.paymentAllocation.create({
-          data: {
-            organizationId: auth.organizationId,
-            paymentId: payment.id,
-            invoiceId: invoice.id,
-            memberId: existing.memberId,
-            allocatedAmountInr: existing.amountInr,
-          },
-        });
-        const newPaid = Number(invoice.amountPaidInr) + Number(existing.amountInr);
-        const newBalance = Math.max(0, Number(invoice.totalInr) - newPaid);
-        await tx.invoice.update({
-          where: { id: invoice.id },
-          data: {
-            amountPaidInr: newPaid,
-            balanceDueInr: newBalance,
-            status: newBalance <= 0 ? "PAID" : "PARTIALLY_PAID",
-          },
-        });
-      }
+      const newPaid = Number(targetInvoice.amountPaidInr) + Number(existing.amountInr);
+      const newBalance = Math.max(0, Number(targetInvoice.totalInr) - newPaid);
+      await tx.invoice.update({
+        where: { id: targetInvoice.id },
+        data: {
+          amountPaidInr: newPaid,
+          balanceDueInr: newBalance,
+          status: newBalance <= 0 ? "PAID" : "PARTIALLY_PAID",
+        },
+      });
     }
 
     if (existing.membershipId) {
@@ -1678,6 +1720,8 @@ export async function verifyOwnerPaymentRequest(
     },
     ipAddress: input.ipAddress,
   });
+
+  invalidateOrgAnalyticsCache(auth.organizationId);
 
   await logMemberActivity({
     organizationId: auth.organizationId,

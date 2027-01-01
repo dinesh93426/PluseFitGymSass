@@ -16,7 +16,7 @@ export function MemberStats({
     member.visitsThisMonth * 3;
 
   const join = new Date(member.joinDate);
-  const now = new Date("2026-12-11");
+  const now = new Date();
   const monthsTenured = Math.max(
     1,
     (now.getFullYear() - join.getFullYear()) * 12 + (now.getMonth() - join.getMonth())

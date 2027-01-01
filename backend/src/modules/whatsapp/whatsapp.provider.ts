@@ -176,6 +176,19 @@ function normalizeE164Digits(phone: string): string {
   return digits;
 }
 
+/**
+ * Meta Cloud API rejects template text parameters (#132018) containing
+ * newline/tab characters or more than 4 consecutive spaces.
+ */
+function sanitizeMetaTemplateParam(val: unknown): string {
+  const normalized = String(val ?? "")
+    .replace(/[\r\n\t]+/g, " · ")
+    .replace(/ {2,}/g, " ")
+    .trim()
+    .slice(0, 900);
+  return normalized.length > 0 ? normalized : "-";
+}
+
 function mapMetaTemplateStatus(rawStatus: string | undefined): WhatsAppTemplateStatus {
   switch ((rawStatus ?? "").toUpperCase()) {
     case "APPROVED":
@@ -410,7 +423,7 @@ export class MetaCloudWhatsAppProvider implements WhatsAppProviderAdapter {
           type: "body",
           parameters: input.templateParameters.map((val) => ({
             type: "text",
-            text: String(val),
+            text: sanitizeMetaTemplateParam(val),
           })),
         });
       }

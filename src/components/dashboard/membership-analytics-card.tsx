@@ -6,6 +6,7 @@ import { ArrowUpRight } from "lucide-react";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { ChartCard } from "@/components/shared/chart-card";
 import { MembershipPlan, Member } from "@/types/gym";
+import { getLocalYmd } from "@/lib/format";
 
 const DIST_COLORS = ["#10B981", "#22D3EE", "#059669", "#6EE7B7", "#A5F3FC"];
 
@@ -19,12 +20,21 @@ export function MembershipAnalyticsCard({
   const activeCount = members.filter((m) => m.status === "Active").length;
   const expiredCount = members.filter((m) => m.status === "Expired").length;
   const renewingCount = members.filter((m) => m.status === "Expiring Soon").length;
-  const newCount = members.filter((m) => m.joinDate >= "2026-10-01").length;
+  const currentMonthPrefix = getLocalYmd().slice(0, 7);
+  const newCount = members.filter((m) => m.joinDate?.startsWith(currentMonthPrefix)).length;
 
-  const distribution = plans.map((p) => ({
-    name: p.name,
-    value: p.activeSubscribers,
-  }));
+  const liveCountsByPlan = new Map<string, number>();
+  members.forEach((m) => {
+    if (!m.currentPlanId || m.status === "Expired") return;
+    liveCountsByPlan.set(m.currentPlanId, (liveCountsByPlan.get(m.currentPlanId) ?? 0) + 1);
+  });
+  const distribution = plans.map((p) => {
+    const live = liveCountsByPlan.get(p.id) ?? 0;
+    return {
+      name: p.name,
+      value: live > 0 ? live : p.activeSubscribers,
+    };
+  });
 
   return (
     <ChartCard
@@ -54,7 +64,7 @@ export function MembershipAnalyticsCard({
           <p className="mt-0.5 text-base font-bold text-[#202C2B] tabular-nums">{renewingCount}</p>
         </div>
         <div className="rounded-xl border border-[#DCECE5] bg-[#DCECE5]/70 px-2.5 py-2">
-          <p className="text-[10px] font-medium text-[#075B55]">New (Q4)</p>
+          <p className="text-[10px] font-medium text-[#075B55]">New This Mo</p>
           <p className="mt-0.5 text-base font-bold text-[#202C2B] tabular-nums">{newCount}</p>
         </div>
       </div>

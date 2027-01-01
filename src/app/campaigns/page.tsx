@@ -30,7 +30,7 @@ export default function CampaignsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Campaigns & Audience Segmentation"
-        description="Build targeted member/lead segments, launch simulated multi-channel campaigns, and measure ROI."
+        description="Build targeted member/lead segments, launch live WhatsApp campaigns, and track delivery."
         actions={
           <Link href="/whatsapp">
             <Button variant="outline">

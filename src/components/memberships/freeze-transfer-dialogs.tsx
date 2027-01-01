@@ -9,7 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useGymStore } from "@/store/useGymStore";
 import { Branch, Member, MembershipPlan } from "@/types/gym";
-import { formatDate } from "@/lib/format";
+import { formatDate, getLocalYmd } from "@/lib/format";
 import { toast } from "sonner";
 
 export function FreezeMembershipDialog({
@@ -24,8 +24,8 @@ export function FreezeMembershipDialog({
   plan?: MembershipPlan;
 }) {
   const freezeMembershipWithDates = useGymStore((s) => s.freezeMembershipWithDates);
-  const [startDate, setStartDate] = useState("2026-12-12");
-  const [endDate, setEndDate] = useState("2026-12-22");
+  const [startDate, setStartDate] = useState(() => getLocalYmd(1));
+  const [endDate, setEndDate] = useState(() => getLocalYmd(11));
   const [reason, setReason] = useState("Outstation travel");
 
   const freezeDays = useMemo(() => {
@@ -132,7 +132,7 @@ export function TransferMembershipDialog({
   const [toBranchId, setToBranchId] = useState(
     branches.find((b) => b.id !== member?.branchId)?.id ?? branches[0]?.id ?? ""
   );
-  const [transferDate, setTransferDate] = useState("2026-12-11");
+  const [transferDate, setTransferDate] = useState(() => getLocalYmd());
   const [reason, setReason] = useState("Residential / workplace relocation");
 
   if (!member) return null;

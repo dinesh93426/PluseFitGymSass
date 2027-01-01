@@ -179,7 +179,7 @@ function MembershipDetailContent() {
             <div>
               <p className="text-[#84918D]">Remaining Days</p>
               <p className={`font-mono font-bold ${remDays <= 0 ? "text-[#D96C6C]" : "text-[#27845C]"}`}>
-                {remDays <= 0 ? `${Math.abs(remDays)} days overdue` : `${remDays} days left`}
+                {remDays < 0 ? `${Math.abs(remDays)} days overdue` : remDays === 0 ? "Expires today" : `${remDays} days left`}
               </p>
             </div>
             <div>

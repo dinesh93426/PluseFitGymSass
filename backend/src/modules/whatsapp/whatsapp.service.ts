@@ -1757,23 +1757,30 @@ export async function createWhatsAppCampaign(
 
   let sentCount = 0;
   let failedCount = 0;
-  if (status === "RUNNING" && !env.isRedisConfigured && queuedItems.length > 0) {
+  let firstError: string | null = null;
+  if (status === "RUNNING" && process.env.DEDICATED_WORKER_ACTIVE !== "true" && queuedItems.length > 0) {
     for (let offset = 0; offset < queuedItems.length; offset += 5) {
       const batch = queuedItems.slice(offset, offset + 5);
       const settled = await Promise.all(
         batch.map(async (item) => {
           try {
             const res = await processWhatsAppDeliveryJob(item.messageId, item.jobRecordId);
-            return res.status === "SENT" || res.status === "DELIVERED" || res.status === "READ"
-              ? "SENT"
-              : "FAILED";
-          } catch {
-            return "FAILED";
+            const ok =
+              res.status === "SENT" || res.status === "DELIVERED" || res.status === "READ";
+            return { ok, error: res.skippedReason ?? null };
+          } catch (err) {
+            return {
+              ok: false,
+              error: err instanceof Error ? err.message : "Delivery failed",
+            };
           }
         })
       );
-      sentCount += settled.filter((s) => s === "SENT").length;
-      failedCount += settled.filter((s) => s === "FAILED").length;
+      sentCount += settled.filter((s) => s.ok).length;
+      failedCount += settled.filter((s) => !s.ok).length;
+      if (!firstError) {
+        firstError = settled.find((s) => !s.ok && s.error)?.error ?? null;
+      }
     }
     await prisma.whatsAppCampaign.update({
       where: { id: campaign.id },
@@ -1796,6 +1803,7 @@ export async function createWhatsAppCampaign(
       queuedCount: queuedItems.length,
       sentCount,
       failedCount,
+      ...(firstError ? { firstError } : {}),
     },
     ipAddress,
   });
@@ -1809,6 +1817,7 @@ export async function createWhatsAppCampaign(
       delivered: 0,
       read: 0,
       failed: failedCount,
+      ...(firstError ? { firstError } : {}),
       estimatedMetaCost: null,
     },
   };
@@ -2079,10 +2088,17 @@ export async function processWhatsAppDeliveryJob(
     const sender = await resolveWhatsAppSender(msg.organizationId);
     const provider = getWhatsAppProviderAdapter();
 
-    await prisma.whatsAppMessage.update({
-      where: { id: msg.id },
+    const claim = await prisma.whatsAppMessage.updateMany({
+      where: {
+        id: msg.id,
+        status: { in: [WhatsAppMessageStatus.QUEUED, WhatsAppMessageStatus.SCHEDULED] },
+      },
       data: { status: WhatsAppMessageStatus.SENDING, attempts: { increment: 1 } },
     });
+    if (claim.count === 0) {
+      if (jobRecordId) await markJobCompleted(jobRecordId, { alreadyClaimed: msg.status });
+      return { status: msg.status, metaMessageId: msg.metaMessageId ?? undefined };
+    }
 
     await authorizeAndDebitWhatsAppMessage({
       organizationId: msg.organizationId,

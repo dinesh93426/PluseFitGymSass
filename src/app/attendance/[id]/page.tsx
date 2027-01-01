@@ -26,8 +26,6 @@ import { cn } from "@/lib/utils";
 import { attendanceService } from "@/services/attendance.service";
 import { toast } from "sonner";
 
-const TODAY = new Date("2026-12-11");
-
 export default function MemberAttendanceProfilePage() {
   return (
     <Suspense
@@ -88,9 +86,10 @@ function MemberAttendanceProfileContent() {
 
   const memberLogs = attendance.filter((a) => a.memberId === member.id);
   const lastVisitDate = new Date(member.lastVisitDate);
+  const now = new Date();
   const daysAbsent = Number.isNaN(lastVisitDate.getTime())
     ? 0
-    : Math.max(0, Math.floor((TODAY.getTime() - lastVisitDate.getTime()) / (1000 * 60 * 60 * 24)));
+    : Math.max(0, Math.floor((now.getTime() - lastVisitDate.getTime()) / (1000 * 60 * 60 * 24)));
 
   const totalVisits = member.visitsThisMonth * 4 + memberLogs.filter((l) => l.status === "Granted").length;
   const avgPerWeek = (member.visitsThisMonth / 2).toFixed(1);

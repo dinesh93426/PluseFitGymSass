@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "../../config/database";
 import { AuthenticatedContext } from "../../middleware/tenantContext";
 import { AppError } from "../../utils/apiResponse";
-import { getZonedDateParts, zonedStartOfDayUtc } from "../memberships/membership.utils";
+import { getZonedDateParts, zonedEndOfDayUtc, zonedStartOfDayUtc } from "../memberships/membership.utils";
 import { CrmDashboardQuery } from "./crm.validation";
 
 export async function getLeadStats(caller: AuthenticatedContext, branchId?: string) {
@@ -63,7 +63,36 @@ export async function getCrmDashboard(
   const now = new Date();
   const parts = getZonedDateParts(now, tz);
   const todayStart = zonedStartOfDayUtc(parts.year, parts.month, parts.day, tz);
+  const todayEnd = zonedEndOfDayUtc(parts.year, parts.month, parts.day, tz);
   const monthStart = zonedStartOfDayUtc(parts.year, parts.month, 1, tz);
+
+  const prevMonthAnchor = new Date(Date.UTC(parts.year, parts.month - 2, 1));
+  const prevMonthStart = zonedStartOfDayUtc(
+    prevMonthAnchor.getUTCFullYear(),
+    prevMonthAnchor.getUTCMonth() + 1,
+    1,
+    tz
+  );
+
+  const sixMonthsAnchor = new Date(Date.UTC(parts.year, parts.month - 6, 1));
+  const sixMonthStart = zonedStartOfDayUtc(
+    sixMonthsAnchor.getUTCFullYear(),
+    sixMonthsAnchor.getUTCMonth() + 1,
+    1,
+    tz
+  );
+
+  const monthBuckets = Array.from({ length: 6 }, (_, idx) => {
+    const d = new Date(Date.UTC(parts.year, parts.month - 6 + idx, 1));
+    const y = d.getUTCFullYear();
+    const m = d.getUTCMonth() + 1;
+    return {
+      monthKey: `${y}-${String(m).padStart(2, "0")}`,
+      label: new Intl.DateTimeFormat("en", { month: "short", timeZone: "UTC" }).format(d),
+      leads: 0,
+      converted: 0,
+    };
+  });
 
   const dateFilter =
     query.dateFrom || query.dateTo
@@ -73,7 +102,7 @@ export async function getCrmDashboard(
         }
       : undefined;
 
-  const branchWhere: Prisma.LeadWhereInput = query.branchId
+  const branchWhere = query.branchId
     ? { branchId: query.branchId }
     : caller.allBranchesAccess
       ? {}
@@ -101,6 +130,12 @@ export async function getCrmDashboard(
     staffLeads,
     branchGroups,
     branches,
+    previousMonthLeadsCount,
+    trendLeads,
+    trialBookingsCount,
+    upcomingTrials,
+    dueFollowUpsToday,
+    recentLeads,
   ] = await Promise.all([
     prisma.lead.count({ where: baseLeadWhere }),
     prisma.lead.count({
@@ -170,6 +205,73 @@ export async function getCrmDashboard(
       },
       select: { id: true, code: true, name: true },
     }),
+    prisma.lead.count({
+      where: {
+        organizationId: caller.organizationId,
+        deletedAt: null,
+        isArchived: false,
+        ...branchWhere,
+        createdAt: { gte: prevMonthStart, lt: monthStart },
+      },
+    }),
+    prisma.lead.findMany({
+      where: {
+        organizationId: caller.organizationId,
+        deletedAt: null,
+        isArchived: false,
+        ...branchWhere,
+        createdAt: { gte: sixMonthStart },
+      },
+      select: { createdAt: true, stage: true },
+    }),
+    prisma.leadTrial.count({
+      where: {
+        organizationId: caller.organizationId,
+        ...branchWhere,
+        status: { not: "CANCELLED" },
+        ...(dateFilter ? { trialDate: dateFilter } : {}),
+      },
+    }),
+    prisma.leadTrial.findMany({
+      where: {
+        organizationId: caller.organizationId,
+        ...branchWhere,
+        status: { in: ["SCHEDULED", "CONFIRMED"] },
+      },
+      orderBy: { startTime: "asc" },
+      take: 6,
+      include: {
+        lead: { select: { id: true, fullName: true, phone: true } },
+        trainer: { select: { id: true, fullName: true } },
+      },
+    }),
+    prisma.followUp.findMany({
+      where: {
+        organizationId: caller.organizationId,
+        status: { in: ["PENDING", "OVERDUE"] },
+        scheduledAt: { gte: todayStart, lte: todayEnd },
+        lead: { deletedAt: null, isArchived: false, ...branchWhere },
+      },
+      orderBy: { scheduledAt: "asc" },
+      take: 6,
+      include: {
+        lead: { select: { id: true, fullName: true, phone: true } },
+      },
+    }),
+    prisma.lead.findMany({
+      where: baseLeadWhere,
+      orderBy: { createdAt: "desc" },
+      take: 6,
+      select: {
+        id: true,
+        fullName: true,
+        source: true,
+        interestPlan: true,
+        stage: true,
+        estimatedValueInr: true,
+        createdAt: true,
+      },
+    }),
   ]);
 
   // Documented conversion rate formula: (convertedLeads / totalLeads) * 100
@@ -213,13 +315,31 @@ export async function getCrmDashboard(
     branchPerfMap.set(row.branchId, curr);
   }
 
+  const bucketMap = new Map(monthBuckets.map((b) => [b.monthKey, b]));
+  for (const row of trendLeads) {
+    const p = getZonedDateParts(row.createdAt, tz);
+    const key = `${p.year}-${String(p.month).padStart(2, "0")}`;
+    const bucket = bucketMap.get(key);
+    if (!bucket) continue;
+    bucket.leads += 1;
+    if (row.stage === "CONVERTED") bucket.converted += 1;
+  }
+
+  const newLeadsMomPct =
+    previousMonthLeadsCount > 0
+      ? Math.round(((leadsThisMonth - previousMonthLeadsCount) / previousMonthLeadsCount) * 100)
+      : null;
+
   return {
     timezone: tz,
     totalLeads,
     newLeadsToday,
     leadsThisMonth,
+    previousMonthLeadsCount,
+    newLeadsMomPct,
     convertedLeads,
     lostLeads,
+    trialBookingsCount,
     conversionRatePct,
     conversionFormula: "convertedLeads / totalLeads * 100",
     pendingFollowUps,
@@ -227,6 +347,40 @@ export async function getCrmDashboard(
     unassignedLeads,
     leadsByStatus: byStatus.map((s) => ({ status: s.stage, count: s._count._all })),
     leadsBySource: bySource.map((s) => ({ source: s.source, count: s._count._all })),
+    monthlyTrend: monthBuckets,
+    upcomingTrials: upcomingTrials.map((t) => ({
+      id: t.id,
+      leadId: t.leadId,
+      leadName: t.lead.fullName,
+      phone: t.lead.phone,
+      trialDate: t.trialDate.toISOString().slice(0, 10),
+      trialTime: new Intl.DateTimeFormat("en-IN", {
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZone: tz,
+      }).format(t.startTime),
+      trainerName: t.trainer?.fullName ?? "Assigned Coach",
+      status: t.status,
+    })),
+    dueFollowUpsToday: dueFollowUpsToday.map((f) => ({
+      id: f.id,
+      leadId: f.leadId,
+      leadName: f.lead.fullName,
+      phone: f.lead.phone,
+      type: f.type,
+      assignedTo: f.assignedTo,
+      status: f.status,
+      scheduledAt: f.scheduledAt.toISOString(),
+    })),
+    recentLeads: recentLeads.map((l) => ({
+      id: l.id,
+      fullName: l.fullName,
+      source: l.source,
+      interestPlan: l.interestPlan ?? "General",
+      stage: l.stage,
+      estimatedValueInr: Number(l.estimatedValueInr ?? 0),
+      createdAt: l.createdAt.toISOString(),
+    })),
     staffPerformance: Array.from(staffPerfMap.values()).map((s) => ({
       ...s,
       conversionRatePct:

@@ -14,7 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { StatusBadge } from "@/components/shared/status-badge";
 import { useGymStore } from "@/store/useGymStore";
 import { Lead, MembershipPlan, Trainer, TrialBooking } from "@/types/gym";
-import { formatDate, formatINR } from "@/lib/format";
+import { formatDate, formatINR, getLocalYmd } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -41,7 +41,7 @@ export function TrialBookingsView({
   const [convertPlanId, setConvertPlanId] = useState(plans[0]?.id ?? "");
 
   const [leadId, setLeadId] = useState(leads[0]?.id ?? "");
-  const [trialDate, setTrialDate] = useState("2026-12-13");
+  const [trialDate, setTrialDate] = useState(() => getLocalYmd(2));
   const [trialTime, setTrialTime] = useState("08:00 AM");
   const [trainerId, setTrainerId] = useState(trainers[0]?.id ?? "");
   const [category, setCategory] = useState<TrialBooking["workoutCategory"]>("Strength");
@@ -171,7 +171,7 @@ export function TrialBookingsView({
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          {["2026-12-10", "2026-12-12", "2026-12-13"].map((dateKey) => {
+          {[getLocalYmd(), getLocalYmd(1), getLocalYmd(2)].map((dateKey) => {
             const items = trialBookings.filter((t) => t.trialDate === dateKey);
             return (
               <Card key={dateKey}>
