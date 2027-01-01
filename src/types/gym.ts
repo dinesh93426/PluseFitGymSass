@@ -589,6 +589,7 @@ export interface WhatsAppCampaign {
   sent: number;
   delivered: number;
   read: number;
+  failedCount?: number;
   replied: number;
   revenueGenerated: number;
   leadsConverted?: number;

@@ -263,6 +263,16 @@ export const whatsappService = {
     return res.data;
   },
 
+  async retryCampaignFailed(campaignId: string) {
+    const res = await apiClient.post<{
+      retriedCount: number;
+      sentCount: number;
+      failedCount: number;
+      firstError: string | null;
+    }>(API_ENDPOINTS.WHATSAPP.CAMPAIGN_RETRY_FAILED(campaignId), {});
+    return res.data;
+  },
+
   async uploadOfferMedia(payload: {
     fileName: string;
     mimeType: "image/jpeg" | "image/png" | "image/webp";

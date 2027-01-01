@@ -1711,12 +1711,30 @@ export async function createWhatsAppCampaign(
     where: { id: caller.organizationId },
     select: { name: true, phone: true, locale: true },
   });
+  const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const recentInboundRows = await prisma.whatsAppMessage.findMany({
+    where: {
+      organizationId: caller.organizationId,
+      direction: WhatsAppMessageDirection.INBOUND,
+      createdAt: { gte: twentyFourHoursAgo },
+      OR: [
+        { memberId: { in: eligibleMembers.map((m) => m.id) } },
+        { recipientPhone: { in: eligibleMembers.map((m) => normalizePhone(m.phone)) } },
+      ],
+    },
+    select: { memberId: true, recipientPhone: true },
+  });
+  const engagedMemberIds = new Set(recentInboundRows.map((r) => r.memberId).filter(Boolean));
+  const engagedPhones = new Set(recentInboundRows.map((r) => normalizePhone(r.recipientPhone)));
+
   const queuedItems: Array<{ messageId: string; jobRecordId?: string }> = [];
   for (let offset = 0; offset < eligibleMembers.length; offset += 10) {
     const batch = eligibleMembers.slice(offset, offset + 10);
     const results = await Promise.all(batch.map(async (member) => {
       const membership = member.memberships[0];
       const firstName = member.firstName ?? member.fullName.split(/\s+/)[0] ?? member.fullName;
+      const offerDetails = input.offerDetails ?? input.description ?? "Special member offer";
+      const offerValidTill = input.offerValidTill ?? "this weekend";
       const values: Record<string, string> = {
         member_name: member.fullName,
         first_name: firstName,
@@ -1724,23 +1742,38 @@ export async function createWhatsAppCampaign(
         gym_phone: organization.phone,
         membership_plan: membership?.membershipPlan.name ?? "",
         expiry_date: membership?.endDate.toLocaleDateString(organization.locale) ?? "",
-        offer_details: input.offerDetails ?? input.description ?? "Special member offer",
-        offer_valid_till: input.offerValidTill ?? "this weekend",
+        offer_details: offerDetails,
+        offer_valid_till: offerValidTill,
       };
+      const hasOpenServiceWindow =
+        Boolean(input.mediaUrl) &&
+        (engagedMemberIds.has(member.id) || engagedPhones.has(normalizePhone(member.phone)));
       const result = await queueWhatsAppMessage(
         caller,
-        {
-          memberId: member.id,
-          branchId: member.branchId,
-          messageType: "TEMPLATE",
-          templateId: template.id,
-          language: template.language,
-          templateParameters: template.variables.map((variable) => values[variable] ?? ""),
-          ...(input.mediaUrl ? { mediaUrl: input.mediaUrl } : {}),
-          ...(input.offerDetails ? { mediaCaption: input.offerDetails } : {}),
-          scheduledFor: scheduledAt.toISOString(),
-          idempotencyKey: `cmp:${campaign.id}:${member.id}`,
-        },
+        hasOpenServiceWindow
+          ? {
+              memberId: member.id,
+              branchId: member.branchId,
+              messageType: "IMAGE",
+              language: template.language || "en",
+              templateParameters: [],
+              mediaUrl: input.mediaUrl,
+              mediaCaption: `Hi ${member.fullName}, special offer at ${organization.name}!\n\n${offerDetails}\n\nOffer valid till ${offerValidTill}. Reply or visit us today.`,
+              scheduledFor: scheduledAt.toISOString(),
+              idempotencyKey: `cmp:${campaign.id}:${member.id}`,
+            }
+          : {
+              memberId: member.id,
+              branchId: member.branchId,
+              messageType: "TEMPLATE",
+              templateId: template.id,
+              language: template.language,
+              templateParameters: template.variables.map((variable) => values[variable] ?? ""),
+              ...(input.mediaUrl ? { mediaUrl: input.mediaUrl } : {}),
+              ...(input.offerDetails ? { mediaCaption: input.offerDetails } : {}),
+              scheduledFor: scheduledAt.toISOString(),
+              idempotencyKey: `cmp:${campaign.id}:${member.id}`,
+            },
         undefined,
         {
           campaignId: campaign.id,
@@ -1817,6 +1850,174 @@ export async function createWhatsAppCampaign(
       ...(firstError ? { firstError } : {}),
       estimatedMetaCost: null,
     },
+  };
+}
+
+export async function retryFailedCampaignMessages(
+  caller: AuthenticatedContext,
+  campaignId: string,
+  ipAddress?: string
+) {
+  const campaign = await prisma.whatsAppCampaign.findFirst({
+    where: { id: campaignId, organizationId: caller.organizationId },
+    include: { template: true },
+  });
+  if (!campaign) throw new AppError("WhatsApp campaign not found", 404);
+
+  const allCampaignMessages = await prisma.whatsAppMessage.findMany({
+    where: {
+      organizationId: caller.organizationId,
+      campaignId: campaign.id,
+      direction: WhatsAppMessageDirection.OUTBOUND,
+    },
+    orderBy: { createdAt: "desc" },
+  });
+
+  const reachedPhones = new Set(
+    allCampaignMessages
+      .filter((m) => m.status === "SENT" || m.status === "DELIVERED" || m.status === "READ")
+      .map((m) => normalizePhone(m.recipientPhone))
+  );
+
+  const failedMessages = allCampaignMessages.filter(
+    (m) =>
+      (m.status === "FAILED" || m.status === "QUEUED" || m.status === "CANCELLED") &&
+      !reachedPhones.has(normalizePhone(m.recipientPhone))
+  );
+
+  // Deduplicate per phone in case retried multiple times before
+  const seenPhones = new Set<string>();
+  const targets = failedMessages.filter((m) => {
+    const phone = normalizePhone(m.recipientPhone);
+    if (seenPhones.has(phone)) return false;
+    seenPhones.add(phone);
+    return true;
+  });
+
+  if (targets.length === 0) {
+    return {
+      retriedCount: 0,
+      sentCount: 0,
+      failedCount: 0,
+      firstError: null,
+    };
+  }
+
+  const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const recentInbound = await prisma.whatsAppMessage.findMany({
+    where: {
+      organizationId: caller.organizationId,
+      direction: WhatsAppMessageDirection.INBOUND,
+      createdAt: { gte: twentyFourHoursAgo },
+    },
+    select: { memberId: true, recipientPhone: true },
+  });
+  const engagedMemberIds = new Set(recentInbound.map((r) => r.memberId).filter(Boolean));
+  const engagedPhones = new Set(recentInbound.map((r) => normalizePhone(r.recipientPhone)));
+  const organization = await prisma.organization.findUniqueOrThrow({
+    where: { id: caller.organizationId },
+    select: { name: true },
+  });
+
+  const filterMeta = (campaign.audienceFilter as Record<string, unknown> | null) ?? {};
+  const offerDetails = typeof filterMeta.offerDetails === "string" ? filterMeta.offerDetails : "";
+  const offerValidTill =
+    typeof filterMeta.offerValidTill === "string" ? filterMeta.offerValidTill : "this weekend";
+
+  let sentCount = 0;
+  let failedCount = 0;
+  let firstError: string | null = null;
+  const retryStamp = Date.now();
+
+  for (const prevMsg of targets) {
+    try {
+      const phone = normalizePhone(prevMsg.recipientPhone);
+      const hasOpenServiceWindow =
+        Boolean(prevMsg.mediaUrl) &&
+        ((prevMsg.memberId && engagedMemberIds.has(prevMsg.memberId)) || engagedPhones.has(phone));
+
+      const paramsArray = Array.isArray(prevMsg.templateParamsJson)
+        ? (prevMsg.templateParamsJson as Array<string | number>)
+        : [];
+      const memberName = String(paramsArray[0] ?? "Member");
+
+      const queued = await queueWhatsAppMessage(
+        caller,
+        hasOpenServiceWindow && prevMsg.mediaUrl
+          ? {
+              memberId: prevMsg.memberId ?? undefined,
+              recipientPhone: prevMsg.memberId ? undefined : phone,
+              branchId: prevMsg.branchId ?? undefined,
+              messageType: "IMAGE",
+              language: campaign.template?.language ?? "en",
+              templateParameters: [],
+              mediaUrl: prevMsg.mediaUrl,
+              mediaCaption: offerDetails
+                ? `Hi ${memberName}, special offer at ${organization.name}!\n\n${offerDetails}\n\nOffer valid till ${offerValidTill}. Reply or visit us today.`
+                : prevMsg.mediaCaption ?? prevMsg.textBody ?? "Special offer",
+              idempotencyKey: `cmp-retry:${campaign.id}:${prevMsg.id}:${retryStamp}`,
+            }
+          : {
+              memberId: prevMsg.memberId ?? undefined,
+              recipientPhone: prevMsg.memberId ? undefined : phone,
+              branchId: prevMsg.branchId ?? undefined,
+              messageType:
+                prevMsg.messageType === "TEXT" ||
+                prevMsg.messageType === "IMAGE" ||
+                prevMsg.messageType === "DOCUMENT"
+                  ? prevMsg.messageType
+                  : "TEMPLATE",
+              templateId: prevMsg.templateId ?? undefined,
+              templateName: prevMsg.templateName ?? undefined,
+              language: campaign.template?.language ?? "en",
+              templateParameters: paramsArray,
+              ...(prevMsg.mediaUrl ? { mediaUrl: prevMsg.mediaUrl } : {}),
+              ...(prevMsg.mediaCaption ? { mediaCaption: prevMsg.mediaCaption } : {}),
+              textBody: prevMsg.textBody ?? undefined,
+              idempotencyKey: `cmp-retry:${campaign.id}:${prevMsg.id}:${retryStamp}`,
+            },
+        ipAddress,
+        {
+          campaignId: campaign.id,
+          dedupKey: `wa-campaign-retry:${campaign.id}:${phone}:${retryStamp}`,
+        }
+      );
+
+      if (process.env.DEDICATED_WORKER_ACTIVE !== "true") {
+        const res = await processWhatsAppDeliveryJob(
+          queued.message.id,
+          "job" in queued ? queued.job?.jobRecordId : undefined
+        );
+        const ok =
+          res.status === "SENT" || res.status === "DELIVERED" || res.status === "READ";
+        if (ok) sentCount += 1;
+        else {
+          failedCount += 1;
+          if (!firstError && res.skippedReason) firstError = res.skippedReason;
+        }
+      } else {
+        sentCount += 1;
+      }
+    } catch (err) {
+      failedCount += 1;
+      if (!firstError) {
+        firstError = err instanceof Error ? err.message : "Retry failed";
+      }
+    }
+  }
+
+  await prisma.whatsAppCampaign.update({
+    where: { id: campaign.id },
+    data: {
+      status: sentCount > 0 || reachedPhones.size > 0 ? "COMPLETED" : "FAILED",
+    },
+  }).catch(() => undefined);
+
+  return {
+    retriedCount: targets.length,
+    sentCount,
+    failedCount,
+    firstError,
   };
 }
 

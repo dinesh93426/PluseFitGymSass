@@ -364,6 +364,27 @@ router.post(
   }
 );
 
+const campaignIdParamSchema = z.object({ id: z.string().uuid() });
+
+router.post(
+  "/campaigns/:id/retry-failed",
+  whatsappSendRateLimiter,
+  requirePermission("whatsapp.send"),
+  validateRequest({ params: campaignIdParamSchema }),
+  async (req, res, next) => {
+    try {
+      const result = await waService.retryFailedCampaignMessages(
+        req.auth!,
+        String(req.params.id),
+        req.ip
+      );
+      return sendSuccess(res, "Campaign retry completed", result);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
 router.get(
   "/campaigns",
   requirePermission("whatsapp.view"),

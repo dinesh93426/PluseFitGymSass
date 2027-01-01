@@ -399,8 +399,9 @@ export async function refundWhatsAppMessageCharge(params: {
   const debitKey = `wa-debit:${params.whatsappMessageId}`;
   const refundKey = `wa-refund:${params.whatsappMessageId}`;
 
-  return prisma.$transaction(
-    async (tx) => {
+  return withSerializableRetry(() =>
+    prisma.$transaction(
+      async (tx) => {
       const existingRefund = await tx.whatsAppWalletTransaction.findUnique({
         where: {
           organizationId_idempotencyKey: {
@@ -472,6 +473,7 @@ export async function refundWhatsAppMessageCharge(params: {
       return { refunded: true, creditsRefunded: debitTxn.amountCredits };
     },
     { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
+  )
   );
 }
 
@@ -540,6 +542,14 @@ export async function reconcileMetaUsageFromWebhook(params: {
       });
     }
   });
+
+  if (params.status === "FAILED") {
+    await refundWhatsAppMessageCharge({
+      organizationId: params.organizationId,
+      whatsappMessageId: msg.id,
+      reason: "Meta webhook reported delivery failure (auto-refunded)",
+    }).catch(() => undefined);
+  }
 }
 
 // -----------------------------------------------------------------------------

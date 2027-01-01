@@ -108,6 +108,7 @@ export function CampaignsManager({ preselectedSegmentName }: CampaignsManagerPro
   // Delete confirmation
   const [liveCampaigns, setLiveCampaigns] = useState<WhatsAppCampaign[]>([]);
   const [campaignsLoading, setCampaignsLoading] = useState(true);
+  const [retryingCampaignId, setRetryingCampaignId] = useState<string | null>(null);
 
   const mergedTemplates = useMemo(
     () => (liveTemplates.length > 0 ? liveTemplates : waTemplates),
@@ -141,6 +142,8 @@ export function CampaignsManager({ preselectedSegmentName }: CampaignsManagerPro
         };
         const sent = Number(progress?.sent ?? 0);
         const delivered = Number(progress?.delivered ?? 0);
+        const failed = Number(progress?.failed ?? 0);
+        const queued = Number(progress?.queued ?? 0);
         return {
           id: String(item.id),
           gymId: String(item.organizationId ?? activeGymId),
@@ -156,6 +159,7 @@ export function CampaignsManager({ preselectedSegmentName }: CampaignsManagerPro
           sent: sent + delivered,
           delivered,
           read: Number(progress?.read ?? 0),
+          failedCount: failed + queued,
           replied: 0,
           revenueGenerated: 0,
           status: statusLabels[status] ?? "Failed",
@@ -467,6 +471,31 @@ export function CampaignsManager({ preselectedSegmentName }: CampaignsManagerPro
     }
   };
 
+  const handleRetryUnreached = async (cmp: WhatsAppCampaign) => {
+    setRetryingCampaignId(cmp.id);
+    try {
+      const res = await whatsappService.retryCampaignFailed(cmp.id);
+      await refreshCampaigns();
+      if (res.retriedCount === 0) {
+        toast.info("All members in this campaign were already reached.");
+      } else if (res.sentCount > 0 && res.failedCount === 0) {
+        toast.success(`Retried and sent to ${res.sentCount} previously unreached member(s)!`);
+      } else if (res.sentCount > 0 && res.failedCount > 0) {
+        toast.warning(
+          `Retried ${res.retriedCount}: sent to ${res.sentCount}, ${res.failedCount} failed${res.firstError ? `: ${res.firstError}` : ""}`
+        );
+      } else {
+        toast.error(
+          `Retry failed for ${res.failedCount} member(s)${res.firstError ? `: ${res.firstError}` : ""}`
+        );
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to retry unreached recipients");
+    } finally {
+      setRetryingCampaignId(null);
+    }
+  };
+
   const audienceOptions = [
     ...PRESET_AUDIENCES.filter((a) =>
       [
@@ -607,9 +636,26 @@ export function CampaignsManager({ preselectedSegmentName }: CampaignsManagerPro
                     <span>
                       Template: <code className="rounded bg-[#EEF2EA] px-1.5 py-0.5">{cmp.templateName}</code>
                     </span>
-                    <span className="text-xs text-[#84918D]">
-                      Read: <strong className="text-[#202C2B]">{cmp.read}</strong>
-                    </span>
+                    <div className="flex items-center gap-2">
+                      {(cmp.failedCount ?? 0) > 0 ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={retryingCampaignId === cmp.id}
+                          onClick={() => void handleRetryUnreached(cmp)}
+                          className="h-7 px-2.5 text-[11px]"
+                        >
+                          <RefreshCw
+                            className={`h-3 w-3 ${retryingCampaignId === cmp.id ? "animate-spin" : ""}`}
+                          />
+                          Retry Unreached ({cmp.failedCount})
+                        </Button>
+                      ) : null}
+                      <span className="text-xs text-[#84918D]">
+                        Read: <strong className="text-[#202C2B]">{cmp.read}</strong>
+                      </span>
+                    </div>
                   </div>
                 </CardContent>
               </Card>
